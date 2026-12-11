@@ -1,0 +1,157 @@
+{
+  "version": "0.13.1",
+  "validation_kind": "SYNTHETIC SOFTWARE REGRESSION; NOT HUMAN DRAWING ACCURACY",
+  "pages": 3,
+  "expected_per_page": 4,
+  "expected_angles": [
+    0,
+    90,
+    180,
+    270
+  ],
+  "runs": [
+    {
+      "page": 0,
+      "found": 4,
+      "engine": "geometry-v2"
+    },
+    {
+      "page": 1,
+      "found": 4,
+      "engine": "geometry-v2"
+    },
+    {
+      "page": 2,
+      "found": 4,
+      "engine": "geometry-v2"
+    }
+  ],
+  "candidate_metrics": {
+    "f1": 1.0,
+    "fn": 0,
+    "fp": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "tp": 12
+  },
+  "scope_metrics": [
+    {
+      "category_id": "SDAI-001",
+      "confirmed_only": {
+        "f1": 0.4,
+        "fn": 3,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 0.25,
+        "tp": 1
+      },
+      "f1": 1.0,
+      "false_positive_ids": [],
+      "file_sha256": "0c0b22e0f125db0957e0aaf1532bc086e9142c48d92282a3594af0715e81a6ca",
+      "fn": 0,
+      "fp": 0,
+      "matches": [
+        {
+          "prediction_id": "e87138179d2c4d93bee25765982c861a",
+          "truth_id": "bf1ca4236ef344c49533be559d4d9447"
+        },
+        {
+          "prediction_id": "6a54de43016a40dca8938afd9c660236",
+          "truth_id": "210c916e6f2f4d599a9945253b5c934c"
+        },
+        {
+          "prediction_id": "ef496cc743c14851a8b6a71a044232b8",
+          "truth_id": "4d7dd31716b34c57bd4d8ba9a9ad951a"
+        },
+        {
+          "prediction_id": "cd2b0aad57634eaea3ba16eb0287ca2a",
+          "truth_id": "06e6772b308045a3ba9a2fffa42c1f99"
+        }
+      ],
+      "missed_truth_ids": [],
+      "page": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 4
+    },
+    {
+      "category_id": "SDAI-001",
+      "confirmed_only": {
+        "f1": 0.4,
+        "fn": 3,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 0.25,
+        "tp": 1
+      },
+      "f1": 1.0,
+      "false_positive_ids": [],
+      "file_sha256": "0c0b22e0f125db0957e0aaf1532bc086e9142c48d92282a3594af0715e81a6ca",
+      "fn": 0,
+      "fp": 0,
+      "matches": [
+        {
+          "prediction_id": "b0048c09905d4acfb0989c9dd1233a75",
+          "truth_id": "eddc54acbd5d4e7f9ae3038b3cea2626"
+        },
+        {
+          "prediction_id": "fa60b8ce6ab245a087481d15fefdb5be",
+          "truth_id": "51ea3ea3bc904114a811aea96e216ae6"
+        },
+        {
+          "prediction_id": "3acf7ac9aed149168cf01c0cd859cdd3",
+          "truth_id": "865ac40651e0481d9f0e9463b9b86dd7"
+        },
+        {
+          "prediction_id": "491a704ef324438898c8458f26c70e96",
+          "truth_id": "c2356e0bb2d14e1e90bedebe16f5fbe9"
+        }
+      ],
+      "missed_truth_ids": [],
+      "page": 1,
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 4
+    },
+    {
+      "category_id": "SDAI-001",
+      "confirmed_only": {
+        "f1": 0.4,
+        "fn": 3,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 0.25,
+        "tp": 1
+      },
+      "f1": 1.0,
+      "false_positive_ids": [],
+      "file_sha256": "0c0b22e0f125db0957e0aaf1532bc086e9142c48d92282a3594af0715e81a6ca",
+      "fn": 0,
+      "fp": 0,
+      "matches": [
+        {
+          "prediction_id": "a45a98739f184877bd6a288bafebbb7b",
+          "truth_id": "2547532719504f03b578be847dd2887f"
+        },
+        {
+          "prediction_id": "15eabbbd22fb4f02b6ff47b12b84da2c",
+          "truth_id": "71822514c74c4acb8c2bf2422b96f659"
+        },
+        {
+          "prediction_id": "f6d69a00df174d009ff001a070672ca5",
+          "truth_id": "81c26dc16cfc4bcd80380e86e0fb32e9"
+        },
+        {
+          "prediction_id": "57ff4a362de442fc970fbbd563b469eb",
+          "truth_id": "ffde23beb72143d781e3294e7e5a6577"
+        }
+      ],
+      "missed_truth_ids": [],
+      "page": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 4
+    }
+  ],
+  "human_reference_status": "Aguardando o levantamento conferido que o usuário vai indicar"
+}

@@ -1,0 +1,11 @@
+BAUEN QUANTITATIVOS 0.14.0 — CANDIDATA PARA DEMONSTRACAO
+Base: 0.13.1 consolidada. Mantenha a versao anterior e backup dos dados.
+1. Extraia em pasta nova. Execute INSTALAR.bat se necessario.
+2. Execute TESTAR_MOTOR.bat. Se houver erro, nao substitua a versao anterior.
+3. Execute INICIAR_BAUEN_QUANTITATIVOS.bat.
+4. Abra uma planta de teste, selecione um simbolo pequeno e execute a busca automatica.
+5. Para TM1/TM2/TM3, utilize Simbolo + Texto e revise as pendencias antes de exportar.
+A busca detalhada e automatica para amostras menores que 20 pixels no preview;
+se a area superar o orcamento de processamento, restrinja a regiao.
+Nao ha garantia de precisao em plantas reais. A suite completa, OCR e Windows
+nao foram executados nesta entrega por falta de dependencias neste ambiente.

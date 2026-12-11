@@ -1,0 +1,94 @@
+import io
+import json
+from collections import Counter
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.utils import get_column_letter
+from .db import now
+from . import __version__
+
+STATUS={'pending':'Pendente','confirmed':'Confirmado','rejected':'Excluído'}
+
+def safe(value):
+    # Desarma fórmulas em textos de CAD, nomes e observações não confiáveis.
+    if isinstance(value,str) and value.startswith(('=','+','-','@','\t','\r')): return "'"+value
+    return value
+
+def payload(db,project):
+    rows=[dict(r) for r in db.execute('''SELECT m.*,f.name file_name,f.sha256,c.name item,c.discipline
+      FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
+      WHERE f.project_id=? AND f.removed=0 ORDER BY f.created,m.created''',(project['id'],))]
+    counts=Counter((r['category_id'],r['discipline'],r['item']) for r in rows if r['status']=='confirmed')
+    by_code={}
+    telecom={'confirmed_positions':0,'confirmed_points_rj45':0,
+             'pending_positions':0,'pending_points_rj45':0}
+    for mark in rows:
+        if mark['status'] not in ('confirmed','pending'):continue
+        attrs=json.loads(mark['attrs'])
+        evidence=attrs.get('nomenclature_validation',{})
+        if evidence.get('family')!='RJ45':continue
+        prefix='confirmed' if mark['status']=='confirmed' else 'pending'
+        code=evidence.get('code','')
+        item=by_code.setdefault(code,dict(code=code,confirmed_positions=0,confirmed_points_rj45=0,pending_positions=0,pending_points_rj45=0))
+        item[prefix+'_positions']+=1
+        item[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))
+        telecom[prefix+'_positions']+=1
+        telecom[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))
+    return {'schema_version':'1.0','application':'BAUEN Quantitativos','application_version':__version__,
+      'project':dict(project),'exported_at':now(),'quantity_rule':'Somente marcações confirmadas de plantas ativas; uma ocorrência = uma unidade.',
+      'integration_status':'Arquivo de intercâmbio; sem vínculo com BAUEN Orçamentos.',
+      'telecom_nomenclature':telecom,'telecom_by_code':sorted(by_code.values(),key=lambda v:v['code']),
+      'items':[{'external_item_id':i,'discipline':d,'description':n,'unit':'un','quantity':q} for (i,d,n),q in counts.items()],
+      'occurrences':[dict(r,attrs=json.loads(r['attrs'])) for r in rows],
+      'exclusion_zones':[dict(r) for r in db.execute('SELECT z.* FROM exclusion_zones z JOIN files f ON f.id=z.file_id WHERE f.project_id=? AND f.removed=0',(project['id'],))],
+      'removed_files':[dict(id=r['id'],name=r['name'],sha256=r['sha256']) for r in db.execute('SELECT * FROM files WHERE project_id=? AND removed=1',(project['id'],))],
+      'files':[dict(id=r['id'],name=r['name'],sha256=r['sha256'],kind=r['kind'],status=r['status'],
+        metadata=json.loads(r['metadata'])) for r in db.execute('SELECT * FROM files WHERE project_id=? AND removed=0',(project['id'],))]}
+
+def workbook(data,history):
+    wb=Workbook(); summary=wb.active;summary.title='Quantitativo confirmado'
+    summary.append(['Código externo','Disciplina','Equipamento','Unidade','Quantidade confirmada'])
+    for r in data['items']:summary.append([safe(v) for v in [r['external_item_id'],r['discipline'],r['description'],'un',r['quantity']]])
+    for status,title in [('confirmed','Ocorrências confirmadas'),('pending','Pendências'),('rejected','Excluídos')]:
+        sheet=wb.create_sheet(title)
+        sheet.append(['ID','Arquivo','SHA-256','Página','Disciplina','Equipamento','Origem','Bloco','Layer','X normalizado','Y normalizado','Atributos','Observação','Atualização UTC'])
+        for r in data['occurrences']:
+            if r['status']==status: sheet.append([safe(v) for v in [r['id'],r['file_name'],r['sha256'],r['page']+1,r['discipline'],r['item'],r['source'],r['block'],r['layer'],r['x'],r['y'],json.dumps(r['attrs'],ensure_ascii=False),r['note'],r['updated']]])
+    info=wb.create_sheet('Critérios e arquivos');info.append(['Campo','Valor'])
+    info.append(['Projeto',safe(data['project']['name'])]);info.append(['Gerado UTC',data['exported_at']]);info.append(['Critério',data['quantity_rule']])
+    info.append(['Versão do aplicativo',data.get('application_version',__version__)])
+    info.append(['Importante','Pendências e excluídos não entram no total. Não inclui metragem de cabos ou áreas.'])
+    for f in data['files']:
+        info.append(['Arquivo',safe(f['name'])]);info.append(['Estado',f['status']]);info.append(['SHA-256',f['sha256']])
+        for warning in f['metadata'].get('warnings',[]):info.append(['Conferência',safe(warning)])
+    for f in data.get('removed_files',[]):info.append(['Planta removida (fora dos totais)',safe(f['name'])])
+    for z in data.get('exclusion_zones',[]):info.append(['Área excluída',safe(f"{z['name']} | arquivo {z['file_id']} | página {z['page']+1} | {z['x']},{z['y']},{z['width']},{z['height']}")])
+    quality=wb.create_sheet('Qualidade do levantamento')
+    quality.append(['Indicador','Quantidade'])
+    for status,title in [('confirmed','Confirmadas'),('pending','Pendentes'),('rejected','Rejeitadas')]:
+        quality.append([title,sum(r['status']==status for r in data['occurrences'])])
+    quality.append(['Sem categoria',sum(not r['category_id'] for r in data['occurrences'])])
+    quality.append(['Arquivos analisados',len(data['files'])])
+    quality.append(['Observação','Totais não representam precisão/recall sem gabarito manual.'])
+    if any(data.get('telecom_nomenclature',{}).values()):
+        telecom=wb.create_sheet('Pontos RJ45')
+        telecom.append(['Indicador baseado em nomenclatura','Quantidade'])
+        names={'confirmed_positions':'Posições confirmadas com TMn',
+               'confirmed_points_rj45':'Pontos RJ-45 confirmados com TMn',
+               'pending_positions':'Posições pendentes com TMn',
+               'pending_points_rj45':'Pontos RJ-45 pendentes com TMn'}
+        for key,label in names.items():telecom.append([label,data['telecom_nomenclature'][key]])
+        telecom.append([])
+        telecom.append(['Código','Posições confirmadas','RJ45 confirmados','Posições pendentes','RJ45 pendentes'])
+        for row in data.get('telecom_by_code',[]):telecom.append([safe(row['code']),row['confirmed_positions'],row['confirmed_points_rj45'],row['pending_positions'],row['pending_points_rj45']])
+        telecom.append(['Critério','TM2 = 1 posição e 2 RJ-45; somente evidências revisadas/confirmadas são quantitativo final.'])
+    audit=wb.create_sheet('Histórico');audit.append(['Data UTC','Ação','Entidade','Antes','Depois'])
+    for r in history: audit.append([safe(r[k]) for k in ['created','action','entity_id','before_json','after_json']])
+    for sheet in wb:
+        sheet.freeze_panes='A2';sheet.auto_filter.ref=sheet.dimensions
+        for cell in sheet[1]:cell.font=Font(color='FFFFFF',bold=True);cell.fill=PatternFill('solid',fgColor='1859D1');cell.alignment=Alignment(vertical='center')
+        sheet.row_dimensions[1].height=30
+        for col in sheet.columns:
+            width=min(65,max(14,max(len(str(c.value or '')) for c in list(col)[:150])+2))
+            sheet.column_dimensions[get_column_letter(col[0].column)].width=width
+    out=io.BytesIO();wb.save(out);out.seek(0);return out

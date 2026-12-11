@@ -1,0 +1,484 @@
+{
+  "version": "0.13.0",
+  "source_sha256": "5605f7676f6c16ab94398235c6e48a5b750950cec417f27b8a10d6f76147265a",
+  "elapsed_seconds": 45.273,
+  "detail_during_ocr_seconds": 0.194,
+  "stages": [
+    {
+      "status": "running",
+      "progress": 2,
+      "stage": "Preparando análise…"
+    },
+    {
+      "status": "running",
+      "progress": 5,
+      "stage": "Lendo códigos e contornos…"
+    },
+    {
+      "status": "running",
+      "progress": 8,
+      "stage": "Lendo região 1 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 11,
+      "stage": "Lendo região 3 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 12,
+      "stage": "Lendo região 4 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 12,
+      "stage": "Região 4/48 · 0 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 14,
+      "stage": "Lendo região 5 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 16,
+      "stage": "Lendo região 6 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 17,
+      "stage": "Lendo região 7 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 21,
+      "stage": "Lendo região 9 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 24,
+      "stage": "Lendo região 11 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 24,
+      "stage": "Região 11/48 · 20 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 24,
+      "stage": "Região 11/48 · 40 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 25,
+      "stage": "Lendo região 12 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 25,
+      "stage": "Região 12/48 · 80 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 25,
+      "stage": "Região 12/48 · 100 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 27,
+      "stage": "Lendo região 13 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 27,
+      "stage": "Região 13/48 · 120 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 27,
+      "stage": "Região 13/48 · 140 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 29,
+      "stage": "Lendo região 14 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 30,
+      "stage": "Lendo região 15 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 30,
+      "stage": "Região 15/48 · 160 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 30,
+      "stage": "Região 15/48 · 180 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 30,
+      "stage": "Região 15/48 · 200 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 32,
+      "stage": "Lendo região 16 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 35,
+      "stage": "Lendo região 18 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 37,
+      "stage": "Lendo região 19 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 37,
+      "stage": "Região 19/48 · 220 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 37,
+      "stage": "Região 19/48 · 240 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 37,
+      "stage": "Região 19/48 · 260 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Lendo região 20 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Região 20/48 · 280 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Região 20/48 · 300 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Região 20/48 · 320 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Região 20/48 · 340 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Região 20/48 · 360 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 38,
+      "stage": "Região 20/48 · 380 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 40,
+      "stage": "Lendo região 21 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 40,
+      "stage": "Região 21/48 · 400 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 40,
+      "stage": "Região 21/48 · 420 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 40,
+      "stage": "Região 21/48 · 440 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 40,
+      "stage": "Região 21/48 · 460 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 42,
+      "stage": "Lendo região 22 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 43,
+      "stage": "Lendo região 23 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 47,
+      "stage": "Lendo região 25 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 48,
+      "stage": "Lendo região 26 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 48,
+      "stage": "Região 26/48 · 480 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 50,
+      "stage": "Lendo região 27 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 50,
+      "stage": "Região 27/48 · 500 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 51,
+      "stage": "Lendo região 28 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 51,
+      "stage": "Região 28/48 · 520 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 51,
+      "stage": "Região 28/48 · 540 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 53,
+      "stage": "Lendo região 29 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 53,
+      "stage": "Região 29/48 · 560 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 53,
+      "stage": "Região 29/48 · 580 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 53,
+      "stage": "Região 29/48 · 600 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 55,
+      "stage": "Lendo região 30 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 58,
+      "stage": "Lendo região 32 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 61,
+      "stage": "Lendo região 34 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 61,
+      "stage": "Região 34/48 · 620 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 61,
+      "stage": "Região 34/48 · 640 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 63,
+      "stage": "Lendo região 35 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 63,
+      "stage": "Região 35/48 · 660 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 63,
+      "stage": "Região 35/48 · 680 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 64,
+      "stage": "Lendo região 36 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 64,
+      "stage": "Região 36/48 · 700 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 64,
+      "stage": "Região 36/48 · 720 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 64,
+      "stage": "Região 36/48 · 740 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 64,
+      "stage": "Região 36/48 · 760 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 66,
+      "stage": "Lendo região 37 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 66,
+      "stage": "Região 37/48 · 780 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 66,
+      "stage": "Região 37/48 · 800 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 66,
+      "stage": "Região 37/48 · 820 recortes lidos…"
+    },
+    {
+      "status": "running",
+      "progress": 68,
+      "stage": "Lendo região 38 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 71,
+      "stage": "Lendo região 40 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 73,
+      "stage": "Lendo região 41 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 74,
+      "stage": "Lendo região 42 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 76,
+      "stage": "Lendo região 43 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 77,
+      "stage": "Lendo região 44 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 79,
+      "stage": "Lendo região 45 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 81,
+      "stage": "Lendo região 46 de 48…"
+    },
+    {
+      "status": "running",
+      "progress": 84,
+      "stage": "Lendo região 48 de 48…"
+    },
+    {
+      "status": "completed",
+      "progress": 100,
+      "stage": "Concluído"
+    }
+  ],
+  "counts": {
+    "ambiguous": 1,
+    "matched": 86,
+    "outlines_without_code": 43,
+    "text_only": 5
+  },
+  "by_code": [
+    {
+      "ambiguous": 1,
+      "code": "TM1",
+      "existing": 0,
+      "matched": 62,
+      "points_rj45": 67,
+      "positions": 67,
+      "text_only": 4
+    },
+    {
+      "ambiguous": 0,
+      "code": "TM2",
+      "existing": 0,
+      "matched": 19,
+      "points_rj45": 40,
+      "positions": 20,
+      "text_only": 1
+    },
+    {
+      "ambiguous": 0,
+      "code": "TM3",
+      "existing": 0,
+      "matched": 5,
+      "points_rj45": 15,
+      "positions": 5,
+      "text_only": 0
+    }
+  ],
+  "stored_pending_positions": 91,
+  "telecom_by_code": [
+    {
+      "code": "TM1",
+      "confirmed_points_rj45": 0,
+      "confirmed_positions": 0,
+      "pending_points_rj45": 66,
+      "pending_positions": 66
+    },
+    {
+      "code": "TM2",
+      "confirmed_points_rj45": 0,
+      "confirmed_positions": 0,
+      "pending_points_rj45": 40,
+      "pending_positions": 20
+    },
+    {
+      "code": "TM3",
+      "confirmed_points_rj45": 0,
+      "confirmed_positions": 0,
+      "pending_points_rj45": 15,
+      "pending_positions": 5
+    }
+  ],
+  "comparison": "Same candidates as v0.12.1; this is regression, not accuracy/recall measurement",
+  "validation_surface": "Flask API / background task; browser not executed"
+}

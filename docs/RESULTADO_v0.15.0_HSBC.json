@@ -1,0 +1,19 @@
+{
+  "seed_counts": {
+    "TM3": 3,
+    "TM2": 3,
+    "TM1": 3
+  },
+  "historical_holdout": 83,
+  "outlines": 129,
+  "recovered": 38,
+  "agree_with_historical": 29,
+  "disagree_with_historical": 0,
+  "not_in_historical": 9,
+  "report": {
+    "models": 9,
+    "recovered": 38,
+    "outline_limit_reached": false
+  },
+  "warning": "Historical OCR candidates are not human ground truth; no production accuracy claim."
+}

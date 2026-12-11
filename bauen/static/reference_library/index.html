@@ -1,0 +1,159 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BAUEN · Banco de Referências</title>
+<style>body{background:#0a0c12;color:#e9edf7;font:15px system-ui,Segoe UI,sans-serif;margin:0;padding:26px}main{max-width:1280px;margin:auto}h1{font-size:25px;margin:4px 0 12px}.help{color:#a8b3c7;line-height:1.55}header{display:flex;flex-direction:column;gap:5px;margin-bottom:20px}.tools{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}input,select{background:#161b26;border:1px solid #334155;color:#f1f5f9;border-radius:8px;padding:11px;font:inherit}input{width:min(420px,80%)}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}article{background:#141a26;border:1px solid #303b4e;border-radius:12px;padding:13px;min-height:136px;display:flex;flex-direction:column;gap:6px}article img{display:block;width:100%;height:62px;object-fit:contain;background:white;border-radius:6px}.identifier{font-size:12px;color:#94bafc;margin:0}strong{font-size:14px;line-height:1.35}small{color:#aeb8c9;margin-top:auto}article.hide{display:none}
+:root{--r-bg:#0b0c0e;--r-card:#141517;--r-card2:#191b1e;--r-text:#f0f2f6;--r-muted:#9a9fab;--r-line:#2a2d33;--r-blue:#3479ff;color-scheme:dark}
+html.light{--r-bg:#f5f7fb;--r-card:#fff;--r-card2:#f7f9fc;--r-text:#19263b;--r-muted:#728098;--r-line:#e5e9f0;--r-blue:#205fe3;color-scheme:light}
+*{box-sizing:border-box}
+body{background:var(--r-bg);color:var(--r-text);font:15px/1.5 'Segoe UI Variable','Segoe UI',system-ui,sans-serif;margin:0;padding:0;min-height:100vh}
+main{max-width:1360px;margin:auto;padding:28px clamp(18px,3vw,42px) 60px}
+.ref-topbar{display:flex;align-items:center;gap:12px;justify-content:space-between;padding-bottom:22px;margin-bottom:23px;border-bottom:1px solid var(--r-line)}
+.ref-brand{display:flex;align-items:center;gap:10px;letter-spacing:1.1px;font-weight:780;font-size:16px}
+.ref-brand i{font-style:normal;background:#205fe3;color:#fff;border-radius:10px;padding:8px;font-size:18px}
+.ref-back{color:var(--r-blue);text-decoration:none;border:1px solid var(--r-line);padding:8px 12px;border-radius:9px;font-size:12px}
+header{display:flex;flex-direction:column;gap:7px;margin-bottom:22px}
+.ref-eyebrow{font-size:10px;color:var(--r-blue);font-weight:750;letter-spacing:1.5px}
+h1{font-size:clamp(22px,2.4vw,30px);font-weight:700;letter-spacing:-.65px;margin:0}
+.help{color:var(--r-muted);font-size:13px;line-height:1.7;max-width:940px}
+.help b{color:var(--r-text);font-weight:650}
+.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;background:var(--r-card);border:1px solid var(--r-line);border-radius:12px;margin:20px 0 23px}
+input,select{height:40px;background:var(--r-card2);border:1px solid var(--r-line);color:var(--r-text);border-radius:8px;padding:9px 12px;font:inherit;font-size:12px}
+input{width:min(470px,80%);flex:1;min-width:190px}
+#counter{margin-left:auto;font-size:12px;color:var(--r-muted);font-weight:650}
+section{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:13px}
+article{min-height:202px;padding:15px;background:var(--r-card);border:1px solid var(--r-line);border-radius:12px;display:flex;flex-direction:column;gap:7px;transition:transform .16s,border-color .16s}
+article:hover{border-color:var(--r-blue);transform:translateY(-2px)}
+article img{display:block;height:88px;width:100%;object-fit:contain;background:white;border:1px solid var(--r-line);border-radius:8px;padding:10px}
+.identifier{font-size:10px;font-weight:760;letter-spacing:.35px;color:var(--r-blue);margin:4px 0 0}
+strong{font-size:13px;line-height:1.42;font-weight:660}
+small{color:var(--r-muted);font-size:10px;margin-top:auto}
+article.hide{display:none}
+@media(max-width:620px){.ref-topbar{padding-bottom:14px;margin-bottom:17px}.tools #counter{margin-left:0}.tools select{flex:1}.tools input{flex-basis:100%}}
+</style><script>document.documentElement.classList.toggle("light",localStorage.getItem("bauen-q-theme")!=="dark")</script></head><body><main><div class="ref-topbar"><span class="ref-brand"><i>◈</i> BAUEN / REFERÊNCIAS</span><a class="ref-back" href="/">← Voltar ao projeto</a></div><header><span class="ref-eyebrow">BIBLIOTECA TÉCNICA / 32 AMOSTRAS</span><h1>Banco de referências de símbolos</h1><div class="help">32 amostras extraídas de legendas reais de SDAI, controle de acesso, CFTV, telecomunicações e infraestrutura. <b>Não representam dispositivos encontrados nem quantidades validadas.</b> Cada amostra precisa ser revisada e testada em plantas antes de alimentar um modelo de IA.</div></header>
+<div class="tools"><input id="q" type="search" placeholder="Buscar referência, como detector ou câmera"><select id="d"><option value="">Todas as disciplinas</option><option>SDAI</option><option>SCA</option><option>CFTV</option><option>TELECOM</option><option>INFRAESTRUTURA</option></select><span id="counter" style="align-self:center"></span></div><section id="cards"><article data-disc="SDAI" data-search="sdai-005 central de detecção e alarme endereçável">
+    <img loading="lazy" src="amostras/SDAI-005.png" alt="Amostra de legenda: Central de detecção e alarme endereçável">
+    <p class="identifier">SDAI-005 · SDAI</p>
+    <strong>Central de detecção e alarme endereçável</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-006 fonte auxiliar 24 vdc">
+    <img loading="lazy" src="amostras/SDAI-006.png" alt="Amostra de legenda: Fonte auxiliar 24 VDC">
+    <p class="identifier">SDAI-006 · SDAI</p>
+    <strong>Fonte auxiliar 24 VDC</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-007 painel de detecção precoce vesda">
+    <img loading="lazy" src="amostras/SDAI-007.png" alt="Amostra de legenda: Painel de detecção precoce VESDA">
+    <p class="identifier">SDAI-007 · SDAI</p>
+    <strong>Painel de detecção precoce VESDA</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-003 acionador manual de incêndio">
+    <img loading="lazy" src="amostras/SDAI-003.png" alt="Amostra de legenda: Acionador manual de incêndio">
+    <p class="identifier">SDAI-003 · SDAI</p>
+    <strong>Acionador manual de incêndio</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-004 avisador audiovisual">
+    <img loading="lazy" src="amostras/SDAI-004.png" alt="Amostra de legenda: Avisador audiovisual">
+    <p class="identifier">SDAI-004 · SDAI</p>
+    <strong>Avisador audiovisual</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-001 detector de fumaça pontual óptico">
+    <img loading="lazy" src="amostras/SDAI-001.png" alt="Amostra de legenda: Detector de fumaça pontual óptico">
+    <p class="identifier">SDAI-001 · SDAI</p>
+    <strong>Detector de fumaça pontual óptico</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-002 detector termovelocimétrico">
+    <img loading="lazy" src="amostras/SDAI-002.png" alt="Amostra de legenda: Detector termovelocimétrico">
+    <p class="identifier">SDAI-002 · SDAI</p>
+    <strong>Detector termovelocimétrico</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-008 módulo de comando de sirenes">
+    <img loading="lazy" src="amostras/SDAI-008.png" alt="Amostra de legenda: Módulo de comando de sirenes">
+    <p class="identifier">SDAI-008 · SDAI</p>
+    <strong>Módulo de comando de sirenes</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-009 módulo relé">
+    <img loading="lazy" src="amostras/SDAI-009.png" alt="Amostra de legenda: Módulo relé">
+    <p class="identifier">SDAI-009 · SDAI</p>
+    <strong>Módulo relé</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-010 módulo monitor">
+    <img loading="lazy" src="amostras/SDAI-010.png" alt="Amostra de legenda: Módulo monitor">
+    <p class="identifier">SDAI-010 · SDAI</p>
+    <strong>Módulo monitor</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SDAI" data-search="sdai-011 detector de duto">
+    <img loading="lazy" src="amostras/SDAI-011.png" alt="Amostra de legenda: Detector de duto">
+    <p class="identifier">SDAI-011 · SDAI</p>
+    <strong>Detector de duto</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-003 rack compartilhado 44u">
+    <img loading="lazy" src="amostras/SCA-003.png" alt="Amostra de legenda: Rack compartilhado 44U">
+    <p class="identifier">SCA-003 · SCA</p>
+    <strong>Rack compartilhado 44U</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-001 leitora de cartão">
+    <img loading="lazy" src="amostras/SCA-001.png" alt="Amostra de legenda: Leitora de cartão">
+    <p class="identifier">SCA-001 · SCA</p>
+    <strong>Leitora de cartão</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-004 leitor biométrico">
+    <img loading="lazy" src="amostras/SCA-004.png" alt="Amostra de legenda: Leitor biométrico">
+    <p class="identifier">SCA-004 · SCA</p>
+    <strong>Leitor biométrico</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-005 botão de liberação de porta">
+    <img loading="lazy" src="amostras/SCA-005.png" alt="Amostra de legenda: Botão de liberação de porta">
+    <p class="identifier">SCA-005 · SCA</p>
+    <strong>Botão de liberação de porta</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-006 eletroímã para porta">
+    <img loading="lazy" src="amostras/SCA-006.png" alt="Amostra de legenda: Eletroímã para porta">
+    <p class="identifier">SCA-006 · SCA</p>
+    <strong>Eletroímã para porta</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-007 sensor de abertura de porta">
+    <img loading="lazy" src="amostras/SCA-007.png" alt="Amostra de legenda: Sensor de abertura de porta">
+    <p class="identifier">SCA-007 · SCA</p>
+    <strong>Sensor de abertura de porta</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-008 botão de emergência">
+    <img loading="lazy" src="amostras/SCA-008.png" alt="Amostra de legenda: Botão de emergência">
+    <p class="identifier">SCA-008 · SCA</p>
+    <strong>Botão de emergência</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-009 quadro de controladora">
+    <img loading="lazy" src="amostras/SCA-009.png" alt="Amostra de legenda: Quadro de controladora">
+    <p class="identifier">SCA-009 · SCA</p>
+    <strong>Quadro de controladora</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="SCA" data-search="sca-010 módulo para porta motorizada">
+    <img loading="lazy" src="amostras/SCA-010.png" alt="Amostra de legenda: Módulo para porta motorizada">
+    <p class="identifier">SCA-010 · SCA</p>
+    <strong>Módulo para porta motorizada</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="CFTV" data-search="cftv-002 câmera bullet ip66">
+    <img loading="lazy" src="amostras/CFTV-002.png" alt="Amostra de legenda: Câmera bullet IP66">
+    <p class="identifier">CFTV-002 · CFTV</p>
+    <strong>Câmera bullet IP66</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="CFTV" data-search="cftv-003 câmera dome">
+    <img loading="lazy" src="amostras/CFTV-003.png" alt="Amostra de legenda: Câmera dome">
+    <p class="identifier">CFTV-003 · CFTV</p>
+    <strong>Câmera dome</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-001 ponto de telecomunicações baixo">
+    <img loading="lazy" src="amostras/TEL-001.png" alt="Amostra de legenda: Ponto de telecomunicações baixo">
+    <p class="identifier">TEL-001 · TELECOM</p>
+    <strong>Ponto de telecomunicações baixo</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-002 ponto de telecomunicações médio">
+    <img loading="lazy" src="amostras/TEL-002.png" alt="Amostra de legenda: Ponto de telecomunicações médio">
+    <p class="identifier">TEL-002 · TELECOM</p>
+    <strong>Ponto de telecomunicações médio</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-003 ponto de telecomunicações alto">
+    <img loading="lazy" src="amostras/TEL-003.png" alt="Amostra de legenda: Ponto de telecomunicações alto">
+    <p class="identifier">TEL-003 · TELECOM</p>
+    <strong>Ponto de telecomunicações alto</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-004 ponto de telecomunicações no piso">
+    <img loading="lazy" src="amostras/TEL-004.png" alt="Amostra de legenda: Ponto de telecomunicações no piso">
+    <p class="identifier">TEL-004 · TELECOM</p>
+    <strong>Ponto de telecomunicações no piso</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-005 ponto de telecomunicações no teto">
+    <img loading="lazy" src="amostras/TEL-005.png" alt="Amostra de legenda: Ponto de telecomunicações no teto">
+    <p class="identifier">TEL-005 · TELECOM</p>
+    <strong>Ponto de telecomunicações no teto</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-006 ponto de telecomunicações no mobiliário">
+    <img loading="lazy" src="amostras/TEL-006.png" alt="Amostra de legenda: Ponto de telecomunicações no mobiliário">
+    <p class="identifier">TEL-006 · TELECOM</p>
+    <strong>Ponto de telecomunicações no mobiliário</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-007 ponto wireless no teto">
+    <img loading="lazy" src="amostras/TEL-007.png" alt="Amostra de legenda: Ponto wireless no teto">
+    <p class="identifier">TEL-007 · TELECOM</p>
+    <strong>Ponto wireless no teto</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="TELECOM" data-search="tel-008 interfone de emergência">
+    <img loading="lazy" src="amostras/TEL-008.png" alt="Amostra de legenda: Interfone de emergência">
+    <p class="identifier">TEL-008 · TELECOM</p>
+    <strong>Interfone de emergência</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="INFRAESTRUTURA" data-search="inf-001 eletrocalha galvanizada">
+    <img loading="lazy" src="amostras/INF-001.png" alt="Amostra de legenda: Eletrocalha galvanizada">
+    <p class="identifier">INF-001 · INFRAESTRUTURA</p>
+    <strong>Eletrocalha galvanizada</strong><small>Legenda · Pendente de validação na planta</small></article>
+<article data-disc="INFRAESTRUTURA" data-search="inf-002 condulete múltiplo x de alumínio">
+    <img loading="lazy" src="amostras/INF-002.png" alt="Amostra de legenda: Condulete múltiplo X de alumínio">
+    <p class="identifier">INF-002 · INFRAESTRUTURA</p>
+    <strong>Condulete múltiplo X de alumínio</strong><small>Legenda · Pendente de validação na planta</small></article></section></main>
+<script>const q=document.getElementById('q'),d=document.getElementById('d');function filter(){let count=0;document.querySelectorAll('article').forEach(el=>{const show=(!d.value||el.dataset.disc===d.value)&&el.dataset.search.includes(q.value.toLocaleLowerCase());el.classList.toggle('hide',!show);if(show)count++});document.getElementById('counter').textContent=count+' referências';}q.addEventListener('input',filter);d.addEventListener('change',filter);filter();</script></body></html>

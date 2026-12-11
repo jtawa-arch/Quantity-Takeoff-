@@ -1,0 +1,665 @@
+{
+  "version": "0.12.0",
+  "engine_code_sha256": "19418c0da6e4d0340eea7fe3184f0b386e1554f7da3342e4364cb2acfc2278f8",
+  "module_sha256": {
+    "vector_match.py": "19418c0da6e4d0340eea7fe3184f0b386e1554f7da3342e4364cb2acfc2278f8",
+    "hybrid_match.py": "c3146ef795cfdb7294af88acad2a818dd2336a06470ce3c2c4849b504fdc8304",
+    "importers.py": "9e5f382d7daeada8fb0b25af531afbe936f1f7176c36bda9edd84cf927bd9f24",
+    "geometric_match.py": "667ff1c315c8673e01af9548f7d2afcbc0d98083f813848d0fe8073a127d9f13"
+  },
+  "scope": "Um caso sintético de desenvolvimento e um recorte real inspecionado pelo assistente. Sem certificação humana, sem generalização ao acervo.",
+  "cases": [
+    {
+      "case": "sintetico-rotacao-escala-agrupamento",
+      "sha256": "7ff8200f7382a99a6ed6fc2f813835274d1b6ba14355eb10d5fd29047dd76fad",
+      "expected": 8,
+      "region_pt": [
+        0,
+        0,
+        360,
+        250
+      ],
+      "sample_pt": [
+        35,
+        40,
+        20,
+        20
+      ],
+      "tolerance_pt": 1.5,
+      "results": [
+        {
+          "method": "vector",
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "seconds": 0.027,
+          "candidates": [
+            {
+              "x": 0.2916667,
+              "y": 0.52,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 225.0,
+              "scale": 0.86,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true
+            },
+            {
+              "x": 0.125,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": false
+            },
+            {
+              "x": 0.2777778,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 90.0,
+              "scale": 1.0,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true
+            },
+            {
+              "x": 0.4305556,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 180.0,
+              "scale": 1.0,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true
+            },
+            {
+              "x": 0.5833333,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 270.0,
+              "scale": 1.0,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true
+            },
+            {
+              "x": 0.75,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 37.0,
+              "scale": 1.0,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true
+            },
+            {
+              "x": 0.4583333,
+              "y": 0.52,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": false
+            },
+            {
+              "x": 0.125,
+              "y": 0.52,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 13.0,
+              "scale": 1.18,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true
+            }
+          ],
+          "diagnostics": {
+            "engine": "geometry-v2",
+            "sample_primitives": 7,
+            "proposals": 182,
+            "truncated": false,
+            "context_rejected": 1,
+            "context_conflicts": [
+              {
+                "x": 0.8611111111111112,
+                "y": 0.52
+              }
+            ],
+            "ignored_connection_primitives": 0
+          }
+        },
+        {
+          "method": "hybrid",
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "seconds": 0.194,
+          "candidates": [
+            {
+              "score": 1.0,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.125,
+              "y": 0.2,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "engine": "geometry-v2",
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "requires_manual": false,
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "score": 0.9947,
+              "raw_similarity": 0.9938,
+              "shape": 1.0,
+              "angle": 180,
+              "scale": 1.0,
+              "x": 0.4305556,
+              "y": 0.2,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "engine": "geometry-v2",
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "requires_manual": true,
+              "sample_chromatic": true,
+              "review_reason": "manual_evidence",
+              "review_required": true
+            },
+            {
+              "score": 0.9944,
+              "raw_similarity": 0.9935,
+              "shape": 1.0,
+              "angle": 270,
+              "scale": 1.0,
+              "x": 0.5833333,
+              "y": 0.2,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "engine": "geometry-v2",
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "requires_manual": true,
+              "sample_chromatic": true,
+              "review_reason": "manual_evidence",
+              "review_required": true
+            },
+            {
+              "score": 0.9934,
+              "raw_similarity": 0.9934,
+              "shape": 0.9932,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.4583333,
+              "y": 0.52,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "engine": "geometry-v2",
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "requires_manual": false,
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "x": 0.2916667,
+              "y": 0.52,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 225.0,
+              "scale": 0.86,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": true,
+              "review_reason": "manual_evidence",
+              "review_required": true
+            },
+            {
+              "x": 0.2777778,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 90.0,
+              "scale": 1.0,
+              "method": "hybrid",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "sample_chromatic": true,
+              "review_reason": "manual_evidence",
+              "review_required": true
+            },
+            {
+              "x": 0.75,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 37.0,
+              "scale": 1.0,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": true,
+              "review_reason": "manual_evidence",
+              "review_required": true
+            },
+            {
+              "x": 0.125,
+              "y": 0.52,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 13.0,
+              "scale": 1.18,
+              "method": "vector-flex",
+              "engine": "geometry-v2",
+              "matched_paths": 7,
+              "sample_paths": 7,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": true,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": true,
+              "review_reason": "manual_evidence",
+              "review_required": true
+            }
+          ],
+          "diagnostics": {
+            "engine_version": "geometry-v2",
+            "geometry": {
+              "engine": "geometry-v2",
+              "sample_primitives": 7,
+              "proposals": 182,
+              "truncated": false,
+              "context_rejected": 1,
+              "context_conflicts": [
+                {
+                  "x": 0.8611111111111112,
+                  "y": 0.52
+                }
+              ],
+              "ignored_connection_primitives": 0
+            },
+            "raster_context_suppressed": 1,
+            "vector": 8,
+            "raster": 5,
+            "merged": 8,
+            "both": 5,
+            "sample_chromatic": true,
+            "confirmation_policy": "chromatic-evidence-v1",
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "case": "icda-circulo-barra-endoscopia",
+      "sha256": "2c9a89b5d059f3b29ca7fc6c0a994889016a2a34b3679272fe524bc2cb956417",
+      "expected": 5,
+      "region_pt": [
+        400,
+        900,
+        550,
+        500
+      ],
+      "sample_pt": [
+        487,
+        1058,
+        17,
+        18
+      ],
+      "tolerance_pt": 2,
+      "results": [
+        {
+          "method": "vector",
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "seconds": 6.487,
+          "candidates": [
+            {
+              "x": 0.2562789,
+              "y": 0.4475168,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": false
+            },
+            {
+              "x": 0.1470326,
+              "y": 0.4475671,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": false
+            },
+            {
+              "x": 0.2442077,
+              "y": 0.5171309,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0001,
+              "requires_manual": false
+            },
+            {
+              "x": 0.1439347,
+              "y": 0.5131544,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0002,
+              "requires_manual": false
+            },
+            {
+              "x": 0.208457,
+              "y": 0.4470134,
+              "score": 0.9892,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.024,
+              "requires_manual": false
+            }
+          ],
+          "diagnostics": {
+            "engine": "geometry-v2",
+            "sample_primitives": 5,
+            "proposals": 105,
+            "truncated": false,
+            "context_rejected": 0,
+            "context_conflicts": [],
+            "ignored_connection_primitives": 1
+          }
+        },
+        {
+          "method": "hybrid",
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "seconds": 9.351,
+          "candidates": [
+            {
+              "score": 1.0,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.1469444,
+              "y": 0.4475854,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "engine": "geometry-v2",
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "requires_manual": false,
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            },
+            {
+              "x": 0.2562789,
+              "y": 0.4475168,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0,
+              "requires_manual": false,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            },
+            {
+              "x": 0.2442077,
+              "y": 0.5171309,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0001,
+              "requires_manual": false,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            },
+            {
+              "x": 0.1439347,
+              "y": 0.5131544,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.0002,
+              "requires_manual": false,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            },
+            {
+              "x": 0.208457,
+              "y": 0.4470134,
+              "score": 0.9892,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0.0,
+              "scale": 1.0,
+              "method": "vector",
+              "engine": "geometry-v2",
+              "matched_paths": 5,
+              "sample_paths": 5,
+              "context_precision": 1.0,
+              "geometry_error_pt": 0.024,
+              "requires_manual": false,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            }
+          ],
+          "diagnostics": {
+            "engine_version": "geometry-v2",
+            "geometry": {
+              "engine": "geometry-v2",
+              "sample_primitives": 5,
+              "proposals": 105,
+              "truncated": false,
+              "context_rejected": 0,
+              "context_conflicts": [],
+              "ignored_connection_primitives": 1
+            },
+            "raster_context_suppressed": 0,
+            "vector": 5,
+            "raster": 1,
+            "merged": 5,
+            "both": 1,
+            "sample_chromatic": false,
+            "confirmation_policy": "chromatic-evidence-v1",
+            "warnings": []
+          }
+        }
+      ]
+    }
+  ]
+}

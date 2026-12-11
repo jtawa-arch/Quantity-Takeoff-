@@ -1,0 +1,5 @@
+BAUEN Quantitativos 0.16.0 — candidato para demonstração
+Base: 0.15.0. Mantém o fluxo de revisão e os recursos existentes.
+O OCR prioriza recortes próximos a contornos independentes, alternando regiões espaciais e reservando 25% dos primeiros ciclos a recortes sem contorno. Recuperação por moldes pode usar texto nativo confiável e não bloqueia automaticamente contornos vizinhos de um código. Recortes OCR fora da região selecionada são descartados.
+Validação nesta entrega: três testes unitários do agendamento passaram; compilação Python passou. Não foi possível executar a suíte integrada, OCR real ou interface Windows neste ambiente por falta de Flask/RapidOCR. Não há ganho de precisão de campo comprovado. Não apresentar contagem como validada sem conferência humana.
+Instalação: extraia em pasta separada, preserve backup dos dados, execute INSTALAR.bat e depois INICIAR_BAUEN_QUANTITATIVOS.bat. Teste a prancha HSBC TEL, use zonas de exclusão e compare TM1/TM2/TM3 com seu gabarito manual na bancada de precisão. Mantenha a 0.15 como contingência.

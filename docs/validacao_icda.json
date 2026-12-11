@@ -1,0 +1,146 @@
+[
+  {
+    "file": "26-012_ICDA_EX_EL_FC01-SUB_R01.pdf",
+    "paths": 56373,
+    "words": 18,
+    "import_seconds": 0.821,
+    "detail_seconds": 0.128,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC02-SUB_R01.pdf",
+    "paths": 92953,
+    "words": 10,
+    "import_seconds": 1.005,
+    "detail_seconds": 0.184,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC03-TER_R01.pdf",
+    "paths": 58299,
+    "words": 17,
+    "import_seconds": 0.924,
+    "detail_seconds": 0.132,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC04-TER_R01.pdf",
+    "paths": 67744,
+    "words": 13,
+    "import_seconds": 0.923,
+    "detail_seconds": 0.164,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC05-1PAV_R01.pdf",
+    "paths": 47203,
+    "words": 12,
+    "import_seconds": 0.649,
+    "detail_seconds": 0.097,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC06-1PAV_R01.pdf",
+    "paths": 44432,
+    "words": 13,
+    "import_seconds": 0.662,
+    "detail_seconds": 0.133,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC07-2PAV_R01.pdf",
+    "paths": 71871,
+    "words": 25,
+    "import_seconds": 0.98,
+    "detail_seconds": 0.195,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC08-TIPO3PAV_R01.pdf",
+    "paths": 69997,
+    "words": 35,
+    "import_seconds": 0.935,
+    "detail_seconds": 0.161,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC08.2-5PAV_R01.pdf",
+    "paths": 67645,
+    "words": 34,
+    "import_seconds": 0.879,
+    "detail_seconds": 0.168,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC09-6PAV_R01.pdf",
+    "paths": 54106,
+    "words": 25,
+    "import_seconds": 0.784,
+    "detail_seconds": 0.148,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC10-TIPO7e8PAV_R01.pdf",
+    "paths": 52737,
+    "words": 128,
+    "import_seconds": 0.791,
+    "detail_seconds": 0.164,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  },
+  {
+    "file": "26-012_ICDA_EX_EL_FC11-9PAV_R01.pdf",
+    "paths": 28795,
+    "words": 16,
+    "import_seconds": 0.674,
+    "detail_seconds": 0.114,
+    "detail_pixels": [
+      2057,
+      1456
+    ],
+    "text_search_limited": true
+  }
+]

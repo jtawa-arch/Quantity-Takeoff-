@@ -1,0 +1,353 @@
+{
+  "version": "0.11.0",
+  "engine_code_sha256": "8a06817f3eb967987bcf9c489f526cff16862b0db1e603ff366c808560d418ac",
+  "scope": "Um caso sintético de desenvolvimento e um recorte real inspecionado pelo assistente. Sem certificação humana, sem generalização ao acervo.",
+  "cases": [
+    {
+      "case": "sintetico-rotacao-escala-agrupamento",
+      "sha256": "6e95fb0fefa4960ecbc0cefe5033757287b346b7502b3ec6a5d72e6381c7af66",
+      "expected": 8,
+      "region_pt": [
+        0,
+        0,
+        360,
+        250
+      ],
+      "sample_pt": [
+        35,
+        40,
+        20,
+        20
+      ],
+      "tolerance_pt": 1.5,
+      "results": [
+        {
+          "method": "vector",
+          "tp": 1,
+          "fp": 1,
+          "fn": 7,
+          "precision": 0.5,
+          "recall": 0.125,
+          "seconds": 0.005,
+          "candidates": [
+            {
+              "x": 0.125,
+              "y": 0.2,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector",
+              "requires_manual": false,
+              "matched_paths": 7,
+              "sample_paths": 7
+            },
+            {
+              "x": 0.695,
+              "y": 0.52,
+              "score": 0.8957,
+              "raw_similarity": 0.7143,
+              "shape": 0.7143,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector",
+              "requires_manual": false,
+              "matched_paths": 5,
+              "sample_paths": 7
+            }
+          ],
+          "diagnostics": {}
+        },
+        {
+          "method": "hybrid",
+          "tp": 5,
+          "fp": 2,
+          "fn": 3,
+          "precision": 0.7142857142857143,
+          "recall": 0.625,
+          "seconds": 0.168,
+          "candidates": [
+            {
+              "score": 1.0,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.125,
+              "y": 0.2,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "requires_manual": false,
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "score": 0.9947,
+              "raw_similarity": 0.9938,
+              "shape": 1.0,
+              "angle": 180,
+              "scale": 1.0,
+              "x": 0.4305556,
+              "y": 0.2,
+              "evidence": [
+                "raster"
+              ],
+              "method": "raster",
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "score": 0.9944,
+              "raw_similarity": 0.9935,
+              "shape": 1.0,
+              "angle": 270,
+              "scale": 1.0,
+              "x": 0.5833333,
+              "y": 0.2,
+              "evidence": [
+                "raster"
+              ],
+              "method": "raster",
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "score": 0.9934,
+              "raw_similarity": 0.9934,
+              "shape": 0.9932,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.4583333,
+              "y": 0.52,
+              "evidence": [
+                "raster"
+              ],
+              "method": "raster",
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "score": 0.9897,
+              "raw_similarity": 0.9891,
+              "shape": 0.9932,
+              "angle": 90,
+              "scale": 1.0,
+              "x": 0.2777778,
+              "y": 0.2,
+              "evidence": [
+                "raster"
+              ],
+              "method": "raster",
+              "sample_chromatic": true,
+              "review_reason": null,
+              "review_required": false
+            },
+            {
+              "score": 0.9586,
+              "raw_similarity": 0.9571,
+              "shape": 0.9667,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.8611111,
+              "y": 0.52,
+              "evidence": [
+                "raster"
+              ],
+              "method": "raster",
+              "sample_chromatic": true,
+              "review_reason": "insufficient_evidence",
+              "review_required": true
+            },
+            {
+              "x": 0.695,
+              "y": 0.52,
+              "score": 0.8957,
+              "raw_similarity": 0.7143,
+              "shape": 0.7143,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector",
+              "requires_manual": false,
+              "matched_paths": 5,
+              "sample_paths": 7,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": true,
+              "review_reason": "insufficient_evidence",
+              "review_required": true
+            }
+          ],
+          "diagnostics": {
+            "vector": 2,
+            "raster": 6,
+            "merged": 7,
+            "both": 1,
+            "sample_chromatic": true,
+            "confirmation_policy": "chromatic-evidence-v1",
+            "warnings": []
+          }
+        }
+      ]
+    },
+    {
+      "case": "icda-circulo-barra-endoscopia",
+      "sha256": "2c9a89b5d059f3b29ca7fc6c0a994889016a2a34b3679272fe524bc2cb956417",
+      "expected": 5,
+      "region_pt": [
+        400,
+        900,
+        550,
+        500
+      ],
+      "sample_pt": [
+        487,
+        1058,
+        17,
+        18
+      ],
+      "tolerance_pt": 2,
+      "results": [
+        {
+          "method": "vector",
+          "tp": 3,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.6,
+          "seconds": 7.757,
+          "candidates": [
+            {
+              "x": 0.2562789,
+              "y": 0.4475168,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector-compact",
+              "requires_manual": false,
+              "matched_paths": 2,
+              "sample_paths": 2
+            },
+            {
+              "x": 0.2442077,
+              "y": 0.5171309,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector-compact",
+              "requires_manual": false,
+              "matched_paths": 2,
+              "sample_paths": 2
+            },
+            {
+              "x": 0.1467062,
+              "y": 0.4479866,
+              "score": 0.95,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector-flex",
+              "matched_paths": 3,
+              "sample_paths": 3
+            }
+          ],
+          "diagnostics": {}
+        },
+        {
+          "method": "hybrid",
+          "tp": 3,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.6,
+          "seconds": 10.599,
+          "candidates": [
+            {
+              "score": 1.0,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "x": 0.1469444,
+              "y": 0.4475854,
+              "evidence": [
+                "raster",
+                "vector"
+              ],
+              "method": "hybrid",
+              "requires_manual": false,
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            },
+            {
+              "x": 0.2562789,
+              "y": 0.4475168,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector-compact",
+              "requires_manual": false,
+              "matched_paths": 2,
+              "sample_paths": 2,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            },
+            {
+              "x": 0.2442077,
+              "y": 0.5171309,
+              "score": 0.99,
+              "raw_similarity": 1.0,
+              "shape": 1.0,
+              "angle": 0,
+              "scale": 1.0,
+              "method": "vector-compact",
+              "requires_manual": false,
+              "matched_paths": 2,
+              "sample_paths": 2,
+              "evidence": [
+                "vector"
+              ],
+              "sample_chromatic": false,
+              "review_reason": "monochromatic_sample",
+              "review_required": true
+            }
+          ],
+          "diagnostics": {
+            "vector": 3,
+            "raster": 1,
+            "merged": 3,
+            "both": 1,
+            "sample_chromatic": false,
+            "confirmation_policy": "chromatic-evidence-v1",
+            "warnings": []
+          }
+        }
+      ]
+    }
+  ],
+  "module_sha256": {
+    "vector_match.py": "8a06817f3eb967987bcf9c489f526cff16862b0db1e603ff366c808560d418ac",
+    "hybrid_match.py": "245f6aba00cf2d3112542ec79cbdba76a8bba4bb772948cb52309cad1e49d79e",
+    "importers.py": "9e5f382d7daeada8fb0b25af531afbe936f1f7176c36bda9edd84cf927bd9f24"
+  }
+}

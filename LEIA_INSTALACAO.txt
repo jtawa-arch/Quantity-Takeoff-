@@ -1,0 +1,7 @@
+BAUEN 0.16 - Correcao do ambiente Python Microsoft Store
+Extraia o ZIP inteiro antes de iniciar.
+Execute INICIAR_BAUEN_QUANTITATIVOS.bat.
+O ambiente novo fica em %USERPROFILE%\BQ16R, fora do AppData.
+O ambiente anterior e os dados existentes nao sao apagados.
+Em caso de erro, envie logs\instalacao.log.
+Scripts revisados, sem teste em Windows real.

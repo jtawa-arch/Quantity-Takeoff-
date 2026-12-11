@@ -1,0 +1,21 @@
+BAUEN QUANTITATIVOS 0.17.0 — WORKSPACE PROFISSIONAL
+
+Extraia o ZIP completamente. Faça backup da base atual antes de atualizar.
+Execute INICIAR_BAUEN_QUANTITATIVOS.bat. O ambiente BQ16R é reutilizado.
+
+ABAS: clique nas plantas do painel de projetos para abrir novas abas.
+O botão + abre a lista de plantas. X fecha somente a aba; não apaga arquivo.
+Página e zoom são lembrados durante a sessão do projeto.
+PAINÉIS: no desktop largo, o painel de projetos encaixa à esquerda e pode ser
+redimensionado pelo separador. O painel direito recolhe de forma independente.
+MARCADORES: botão ◎ para tamanho, estilo e rótulos. Preferências persistem.
+Pendente: contorno tracejado; excluído: X. Rótulos em zoom alto são limitados
+para evitar poluição visual; selecionados podem ser rotulados individualmente.
+APRESENTAÇÃO: botão ⛶; Esc ou o mesmo botão para sair. Usa tela cheia nativa
+quando disponível e modo interno quando bloqueada. Ferramentas continuam visíveis.
+
+VALIDAÇÃO: testes JS de módulos (incluindo abas e fallback da apresentação),
+política de marcadores e 3 testes unitários OCR aprovados. Sintaxe JS/Python ok.
+Não foi possível validar o navegador real (ERR_BLOCKED_BY_ADMINISTRATOR),
+Windows ou precisão em campo. Não houve alteração no motor de reconhecimento.
+Medições de infraestrutura, revisão de plantas e integração ficam para versões futuras.

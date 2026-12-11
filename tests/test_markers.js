@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict');
+const {plan}=require('../bauen/static/markers.js');
+const view={x:0,y:0,w:1000,h:700};
+const make=(id,status='pending',x=.5,y=.5)=>({id,status,x,y});
+const pending=Array.from({length:1800},(_,i)=>make('p'+i));
+let result=plan(pending,new Set(),view,1000,700,10);
+assert.equal(result.rows.length,1800);assert.equal(result.omitted,0);
+const confirmed=Array.from({length:2000},(_,i)=>make('c'+i,'confirmed'));
+result=plan([...confirmed,...pending],new Set(['c1999']),view,1000,700,10);
+assert.equal(result.rows.length,1801);assert.equal(result.pending,1800);assert.equal(result.omitted,1999);
+assert.equal(result.rows.at(-1).id,'c1999');
+assert.ok(pending.every(p=>result.rows.some(m=>m.id===p.id)));
+result=plan([...confirmed,...pending.slice(0,10)],new Set(),view,1000,700,10);
+assert.equal(result.rows.length,1500);assert.equal(result.omitted,510);
+assert.equal(result.rows.at(-1).status,'pending');
+result=plan([make('outside','pending',.9),make('inside','pending',.2),make('edge','pending',.31)],new Set(),
+            {x:100,y:300,w:200,h:100},1000,700,10);
+assert.deepEqual(result.rows.map(m=>m.id),['inside','edge']);
+assert.equal(result.omitted,0);
+result=plan([make('a','rejected')],new Set(['a']),view,1000,700,10,0);
+assert.equal(result.rows[0].id,'a');
+console.log('PASS: 1,800 pending markers, selected priority, density notice, viewport culling and paint order.');

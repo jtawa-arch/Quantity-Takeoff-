@@ -1,0 +1,10 @@
+Flask==3.1.2
+waitress==3.0.2
+PyMuPDF==1.26.6
+ezdxf==1.4.4
+openpyxl==3.1.5
+Pillow>=10.0,<12
+numpy>=1.26,<3
+opencv-python-headless>=4.10,<5
+rapidocr==3.10.0
+onnxruntime==1.23.2

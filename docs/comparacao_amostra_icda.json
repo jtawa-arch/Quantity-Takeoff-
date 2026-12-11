@@ -1,0 +1,14 @@
+[
+  {
+    "version": "0.7.2",
+    "seconds": 8.964,
+    "candidates": 1,
+    "sample_recovered": true
+  },
+  {
+    "version": "0.8.0",
+    "seconds": 8.29,
+    "candidates": 10,
+    "sample_recovered": true
+  }
+]

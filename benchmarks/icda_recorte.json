@@ -1,0 +1,45 @@
+{
+  "case": "icda-circulo-barra-endoscopia",
+  "file": "biblioteca_pranchas/arquivos/26-012_ICDA_EX_EL_FC07-2PAV_R01.pdf",
+  "sha256": "2c9a89b5d059f3b29ca7fc6c0a994889016a2a34b3679272fe524bc2cb956417",
+  "page": 0,
+  "width_pt": 3370,
+  "height_pt": 2384,
+  "sample_pt": [
+    487,
+    1058,
+    17,
+    18
+  ],
+  "region_pt": [
+    400,
+    900,
+    550,
+    500
+  ],
+  "expected_centers_pt": [
+    [
+      495.2,
+      1067.6
+    ],
+    [
+      702.2,
+      1066.3
+    ],
+    [
+      863.3,
+      1067.5
+    ],
+    [
+      484.7,
+      1224.0
+    ],
+    [
+      822.7,
+      1233.5
+    ]
+  ],
+  "tolerance_pt": 2,
+  "annotation": "Inspeção visual independente das previsões, pelo assistente. Cinco círculos com barra no recorte. Não é gabarito humano certificado nem anotação de página inteira.",
+  "use": "desenvolvimento; não representa validação externa ou conjunto reservado de teste"
+}

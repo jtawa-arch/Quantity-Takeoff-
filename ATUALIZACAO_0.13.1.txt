@@ -1,0 +1,16 @@
+BAUEN QUANTITATIVOS 0.13.1 - OBJETIVOS 0.12 + 0.13
+
+1. Feche a versao anterior.
+2. Extraia este pacote em uma pasta nova.
+3. Execute INSTALAR.bat e depois INICIAR_BAUEN_QUANTITATIVOS.bat.
+4. Confira a versao 0.13.1 em Ajustes.
+5. Use Ferramentas > Precisao do motor para criar gabaritos e avaliar.
+
+Os projetos continuam na mesma pasta fixa do usuario. O banco anterior recebe
+backup antes da migracao aditiva. Nao copie uma .venv antiga para esta pasta.
+
+O acervo opcional BAUEN_Acervo_32_Pranchas.zip da 0.13.0 continua compativel;
+voce pode copiar a pasta biblioteca_pranchas completa para a nova versao.
+
+A bancada esta pronta; as taxas reais dependem de identificar o levantamento
+conferido e registrar as paginas/equipamentos completos. O README explica o fluxo.

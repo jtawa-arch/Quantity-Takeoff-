@@ -1,0 +1,214 @@
+# API v1 e intercâmbio
+
+Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não há autenticação de equipe neste piloto. Mutação exige header `X-Bauen-Client: 1`; o header evita submissões simples de outras origens, mas não substitui autenticação. Não há CORS aberto. JSON para POST/PATCH, exceto arquivos multipart. IDs retornados pelo servidor são UUIDs opacos.
+
+| Método | Rota | Resultado |
+|---|---|---|
+| GET | `/health` | Versão, modo e estado da configuração ODA |
+| GET / POST | `/projects` | Lista / cria com `{name}` |
+| GET / POST | `/catalog` | Lista / cria com `{discipline,name,color}` |
+| GET | `/projects/:id/files` | Arquivos com páginas, layers, avisos e proveniência |
+| POST | `/projects/:id/files` | Multipart `file`; importa PDF/DXF/DWG |
+| POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão |
+| GET | `/files/:id/pages/:index/drawing` | Representação visual otimizada; índice de página inicia em zero |
+| GET / POST | `/files/:id/marks` | Lista / cria ocorrência manual; estado explícito pending ou confirmed |
+| GET | `/files/:id/auto-sources` | Agrupa blocos/layers CAD e suas quantidades encontradas |
+| POST | `/files/:id/auto-count-cad` | Aplica uma prévia CAD válida; confirma elegíveis e reabre confirmados inválidos |
+| GET | `/files/:id/pages/:index/detail` | Detalhe PDF por região de zoom |
+| GET | `/projects/:id/templates` | Amostras guardadas no projeto |
+| POST | `/projects/:id/templates/run` | Reaplica amostras à página; todos os candidatos ficam pendentes |
+| DELETE | `/projects/:id/templates/:template_id` | Remove uma amostra sem apagar contagens |
+| POST | `/files/:id/validate-nomenclature` | Prévia de validação textual; apply=true grava |
+| GET / POST | `/projects/:id/nomenclature-rules` | Regras de nomenclatura do projeto |
+| POST | `/files/:id/restore-marks` | Desfazer/refazer com controle de versão |
+| POST | `/projects/:id/save` | Registra salvamento explícito após a fila de edições |
+| POST | `/files/:id/auto-count-pdf` | Procura repetições; aplica a política de confirmação/revisão |
+| PATCH | `/marks` | Altera lote em transação com controle de versão |
+| GET | `/projects/:id/summary` | Contagens por categoria e estado |
+| GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição |
+| GET | `/projects/:id/export.xlsx` | Excel com confirmados, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
+| GET | `/projects/:id/export.json` | Contrato versionado para integração futura |
+
+Criar marcação: `{ "page": 0, "x": 0.25, "y": 0.60, "category_id": "SDAI-001" }`.
+X/Y são relativos à página visual: canto superior esquerdo = (0,0), inferior direito = (1,1). Unidade de quantidade nesta versão é exclusivamente `un`.
+
+Contagem automática no PDF: `{ "page":0, "category_id":"SDAI-001", "template":{"x":0.10,"y":0.20,"width":0.02,"height":0.03}, "min_score":0.92, "region":{"x":0,"y":0,"width":1,"height":1} }`. A amostra deve conter um símbolo. `region` é opcional e limita a busca a uma parte da página. A resposta informa candidatos novos, confirmados, pendentes, marcações anteriores preservadas e diagnóstico por motor. Novas amostras complementam as anteriores; não apagam confirmações ou exclusões. Amostras pretas/cinza, sem evidência de cor ou com evidência que exige revisão ficam pendentes mesmo com concordância dos dois motores. Amostras coloridas podem confirmar com vetor + imagem e score ≥ 0,92, ou só imagem com score ≥ 0,96 e forma ≥ 0,90. A biblioteca de símbolos sempre produz pendências. O score não é probabilidade de acerto. A busca cobre toda a página quando region não é informado: legendas exigem revisão.
+
+Contagem automática no DXF: `{ "category_id":"SDAI-001", "sources":[{"block":"DETECTOR","layer":"SDAI"}] }`. Primeiro envie esse corpo a `POST /files/:id/auto-count-cad/preview`. A resposta contém `counts`, `eligible_ids` e `preview_token`; nada é gravado. Para aplicar, envie o mesmo corpo acrescido de `preview_token` a `/auto-count-cad`. A aplicação revalida versões, áreas, original e visibilidade, e recusa prévia ausente/alterada com 409. A resposta informa `confirmed`, `reopened`, `excluded_preserved` e `counts`.
+
+Piloto IA no PDF: `POST /files/{id}/pilot-labels` com `{ "page":0, "category_id":"SDAI-001", "label":"positive", "box":{"x":0.10,"y":0.20,"width":0.02,"height":0.03} }`. `label` pode ser `positive` ou `negative`; a resposta cria um recorte local auditável. `GET /projects/{id}/pilot` informa cobertura e `GET /projects/{id}/pilot/export.zip` exporta os recortes e o manifesto. O piloto não altera as ocorrências ou quantitativos.
+
+Alteração em lote:
+
+```json
+{
+  "changes": [{"id": "ID_RETORNADO_PELA_API", "version": 1}],
+  "updates": {"category_id": "SDAI-001", "status": "confirmed", "note": "Conferido na planta"}
+}
+```
+
+Campos alteráveis: category_id, status, note. A nota aceita até 2.000 caracteres. Cada edição incrementa a versão. Em conflito HTTP 409, recarregue os registros e revise antes de reenviar. Não repita cegamente requisições de criação quando houver perda de resposta; confira o estado no servidor.
+
+Erros comuns: 400 validação/leitura, 403 header ausente, 404 entidade inexistente, 409 duplicidade/conflito, 413 upload acima de 100 MB. Payload de erro: `{ "error": "mensagem" }`.
+
+## Contrato de exportação 1.0
+
+- `schema_version`: `1.0`.
+- `application` e `application_version`: identificação do gerador.
+- `project`: ID, nome, created UTC.
+- `exported_at`: horário ISO 8601 UTC.
+- `quantity_rule`: critério que restringe o resumo a confirmados.
+- `items`: `external_item_id`, `discipline`, `description`, `unit`, `quantity`.
+- `occurrences`: IDs, arquivo, hash, página, coordenadas, categoria, origem, blocos/layers/atributos, estados e observações. Inclui pendentes e excluídos para auditoria; o integrador não deve somá-los ao total.
+- `files`: origem, hash, tipo, estado e metadados.
+
+Não é enviado ao Orçamentos automaticamente. Uma integração posterior deve mapear códigos, validar schema/unidade, aceitar somente `items` confirmados, identificar revisão de levantamento e impedir importação duplicada. A versão atual não implementa mapeamento à base central nem endpoint externo de importação.
+
+## Gestão e segurança do levantamento (v0.11)
+
+| Método | Rota | Corpo / comportamento |
+|---|---|---|
+| GET | `/projects?include_archived=1` | Inclui arquivados; padrão retorna só ativos |
+| PATCH | `/projects/:id` | `{version,name? ,archived?,confirm_name?}`; arquivar exige nome atual |
+| GET | `/projects/:id/files?include_removed=1` | Inclui removidos; padrão retorna só ativos |
+| GET | `/files/:id` | Metadados atuais e versão |
+| PATCH | `/files/:id` | `{version,name?,removed?,confirm_name?}`; remover exige nome atual |
+| GET | `/files/:id/zones` | Todas as áreas persistidas da planta |
+| POST | `/files/:id/zones/preview` | `{page,name,box,zone_id?,version?}`; informa impacto e token |
+| POST | `/files/:id/zones` | Mesmo corpo da prévia + `preview_token` |
+| PATCH | `/files/:id/zones/:zone_id` | Corpo da prévia de edição + `preview_token` |
+| DELETE | `/files/:id/zones/:zone_id` | `{version}`; não reabre marcações |
+| POST | `/files/:id/auto-count-cad/preview` | `{category_id,sources}`; prévia obrigatória |
+| GET | `/data-status` | Pasta efetiva, estado vazio e backups recentes |
+| POST | `/backups` | `{}`; cria snapshot completo consistente |
+| GET | `/backups/:name` | Download de backup existente |
+| POST | `/data/import-preview` | `{source}`: caminho local da pasta anterior ou ZIP de backup |
+| POST | `/data/import` | `{source,preview_token}`; destino obrigatoriamente vazio |
+
+`box` usa `{x,y,width,height}` normalizados, e `page` começa em zero. Salvar ou
+editar área exige prévia válida e exclui ocorrências ativas cujo centro está
+nela, com versão e auditoria por ocorrência. Nenhum tipo de criação/reabertura
+pode contar dentro de área bloqueada. Remover área não reabre exclusões antigas.
+
+Planta removida responde 410 nas rotas operacionais. Arquivado aceita leituras,
+inclusive exportação/auditoria; mutações operacionais retornam 409. Restauração
+ocorre nas rotas de gestão, com versão explícita. A edição em outra aba invalida
+as versões de projetos, plantas, áreas e marcações correspondentes.
+
+O JSON schema 1.0 recebe os campos opcionais `exclusion_zones` e `removed_files`.
+`files`, `occurrences`, `items` e os totais de telecom consideram só plantas
+ativas. Removidos seguem no banco/backup e no histórico, fora das quantidades.
+
+A regra W é listada com `active=false` por padrão. A rota de regras do projeto
+pode ativá-la explicitamente; uma regra persistida anteriormente é preservada.
+`TM#` continua ativo. AP continua exigindo cadastro no projeto.
+
+O aplicativo serializa as alterações de dados e backups no processo. Nas buscas,
+a trava é liberada durante o cálculo e retomada para revalidar e gravar. Leitura da
+imagem e detalhe do zoom não esperam o cálculo. Edições concorrentes invalidam a busca. Há limite de 100 MB por upload comum;
+a importação de backup usa um caminho local e verifica conteúdo, tamanho total,
+caminhos e hashes. Ela não recebe arquivo multipart e não mescla dados. Os
+backups são cópias locais; o programa não os envia a serviços externos.
+
+
+## Reconhecimento v0.12
+
+`auto-count-pdf` mantém o corpo e acrescenta `diagnostics.engine_version` =
+`geometry-v2`, `geometry` e `raster_context_suppressed`. `geometry` informa
+`sample_primitives`, `ignored_connection_primitives`, `proposals`, `truncated`,
+`context_rejected` e posições de conflitos locais. Quando a amostra não suporta
+comparação por primitivas, `fallback_reason` informa o uso do detector anterior.
+`warnings` informa uma busca limitada. Ausência de aviso não certifica acerto.
+
+Nos novos registros, `attrs` pode trazer `engine`, `angle`, `scale`,
+`matched_paths`, `sample_paths`, `context_precision` e `geometry_error_pt`.
+A precisão de contexto é uma medida de cobertura geométrica local, e não a
+precisão estatística de um levantamento. Os campos podem ser nulos quando só
+há evidência de imagem ou fallback. A biblioteca também guarda esses atributos.
+A política de revisão conserva preto/cinza pendente e exige revisão dos novos
+candidatos vetoriais rotacionados/escalados, mínimos ou incompletos.
+
+
+## Símbolo + texto v0.12.1
+
+`POST /files/:id/symbol-text/preview` aceita `{page, color:"magenta"|"gray", region?}`.
+Lê as regras ativas RJ45 do projeto. Resposta: `preview_token`, `counts`, `by_code`,
+`labels`, `unlabeled_symbols`, `warnings` e `diagnostics`. Não grava marcações.
+Cada entrada de `by_code` separa posições e RJ45; inclui casos existentes e
+ambíguos para que o revisor entenda o escopo, antes da aplicação.
+
+`POST /files/:id/symbol-text/apply` aceita `{preview_token, include_text_only:true}`.
+Grava novos pontos como pendentes, pode complementar evidências compatíveis de
+pontos anteriores e preserva descartes/categorias incompatíveis. Ambiguidades não
+são gravadas. O token em memória é único por prévia, expira em 15 minutos e não
+sobrevive à reinicialização. Mudanças de arquivo, regras, marcas ou áreas exigem
+nova prévia (409). Reutilização após aplicar exige nova análise.
+
+O JSON de exportação acrescenta `telecom_by_code`: código, posições confirmadas e
+pendentes e seus respectivos RJ45. `telecom_nomenclature` conserva o contrato
+anterior. A aba Excel Pontos RJ45 traz a mesma discriminação por código.
+
+
+## Tarefas de análise (v0.13)
+
+`POST /tasks` recebe `{path, body}` e responde **202** com `id`, `status`, `progress`
+e `stage`. `path` é relativo à API, com uma destas rotas autorizadas:
+
+- `/files/:id/auto-count-pdf`
+- `/projects/:id/templates/run`
+- `/files/:id/validate-nomenclature`
+- `/files/:id/symbol-text/preview`
+
+O `body` é o corpo normal da rota. Não é permitido enviar tarefas arbitrárias,
+importações de arquivo ou aplicação de prévia por esse caminho. Endpoints diretos
+continuam compatíveis e síncronos. A interface usa tarefas para as buscas.
+
+`GET /tasks/:id` acompanha a execução: `queued`, `running`, `completed`, `failed`
+ou `cancelled`. Ao terminar, `result` contém o JSON da rota original e `http_status`
+seu status HTTP. `progress` é monotônico, baseado em etapas; não estima duração.
+
+`DELETE /tasks/:id` exige o header de cliente. Na fila, cancela imediatamente.
+Durante cálculo, solicita cancelamento cooperativo no próximo checkpoint. Quando
+começa a transação final, ela conclui atomicamente; cancelar depois disso não desfaz
+resultados já gravados. Falha por edição concorrente conserva os dados e retorna
+`http_status:409`. Uma nova busca exige ação explícita do usuário.
+
+Há um trabalhador de análise por processo e no máximo quatro tarefas ativas,
+incluindo a que está rodando (excesso: 429). Resultados terminados expiram em até
+30 minutos e são limitados a 16. Tarefas e tokens de prévia ficam em memória;
+reiniciar o servidor os elimina. Um ID inexistente responde 404, sem reenviar nada.
+O token de símbolo + texto continua expirando em 15 minutos a partir da prévia.
+
+## Bancada integrada de qualidade (v0.13.1)
+
+| Método | Rota | Comportamento |
+|---|---|---|
+| GET | `/projects/:id/quality` | PDFs ativos, gabaritos locais, contagens e avaliações do projeto |
+| POST | `/projects/:id/quality/ground-truth` | Congela `{name,reviewer,complete:true,allow_reviewed_auto:false,scopes:[{file_id,page,category_id}]}` |
+| POST | `/projects/:id/quality/import` | Valida e importa `{name,ground_truth}`; arquivo idêntico já guardado retorna 409 |
+| GET | `/projects/:id/quality/ground-truth/:reference.json` | JSON congelado, com verificação de integridade |
+| POST | `/projects/:id/quality/evaluate` | Calcula e persiste uma avaliação; aceita execução por tarefa |
+| GET | `/projects/:id/quality/runs/:run.json` | Gabarito, previsões e relatório reproduzível |
+| GET | `/projects/:id/quality/runs/:run.xlsx` | Resumo, resultados por escopo e IDs de FP/omissões |
+
+Avaliar recebe `{name,ground_truth_id,prediction_stage:"raw"|"reviewed",
+independent:true,sources:["pdf-auto","pdf-text"],tolerance_pt:6}`. O padrão das
+origens inclui as duas, mas `prediction_stage` e a declaração de independência
+são obrigatórios. `page` começa em zero. Escopos são páginas e categorias completas.
+
+Sem referência, com página/arquivo incompatível, dimensões distintas ou dados
+inválidos: 400/404. O mesmo projeto de origem do gabarito, previsões já revisadas
+no modo bruto, alterações concorrentes e falha de integridade retornam 409.
+Projetos arquivados continuam protegidos contra mutações. Plantas removidas não
+participam das previsões. A avaliação não cria ou altera marcações.
+
+As taxas somam TP/FP/FN antes de calcular precisão, recall e F1. Denominadores
+vazios são `null`. Predições fora dos escopos e de origens não selecionadas não
+são pontuadas; o relatório identifica os candidatos ignorados. Métricas posicionais
+não validam automaticamente quantidade de RJ45 ou a montagem de um dispositivo.
+
+`POST /tasks` aceita também `path:"/projects/:id/quality/evaluate"`. O resultado
+é persistido antes de a tarefa concluir. Mesmo que o acompanhamento em memória
+expire, a avaliação permanece na lista e no backup. Cancelar durante o cálculo
+impede inserir um resultado parcial. As entradas do snapshot não mudam após
+editar o projeto. O JSON exportado pode ser reavaliado pela função `evaluate`.

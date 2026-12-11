@@ -1,0 +1,7 @@
+BAUEN QUANTITATIVOS 0.15.0 — CANDIDATA PARA DEMONSTRACAO
+1. Extraia em nova pasta. Preserve a versao anterior e backup dos dados.
+2. Execute INSTALAR.bat e TESTAR_MOTOR.bat.
+3. Se os testes passarem, execute INICIAR_BAUEN_QUANTITATIVOS.bat.
+4. Abra uma copia de projeto; use Simbolo + Texto para TM1/TM2/TM3.
+5. Revise os candidatos antes de confirmar e exportar.
+Veja docs/VALIDACAO_v0.15.0.md para resultados e limitacoes.

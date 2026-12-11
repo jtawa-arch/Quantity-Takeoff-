@@ -1,0 +1,216 @@
+# Arquitetura · BAUEN Quantitativos
+
+## Separação e execução
+
+Aplicação web local em camadas. A interface HTML/CSS/JavaScript consulta uma API HTTP versionada `/api/v1`. Flask implementa validações e operações; Waitress serve em 127.0.0.1. SQLite guarda entidades, classificações e histórico. A base padrão fica na pasta fixa do usuário (`LOCALAPPDATA/BAUEN/Quantitativos` no Windows), com override por `--data-dir` ou `BAUEN_DATA_DIR`. Originais e representações de páginas ficam em uma pasta exclusiva. Sem dependência de um repositório, módulo, banco, chave ou porta do BAUEN Orçamentos.
+
+A primeira versão é um piloto local. Não se disponibiliza o servidor na rede sem uma etapa adicional de identidade, autorização, backup gerenciado e testes de concorrência de múltiplos operadores. A API interna versionada e o JSON de intercâmbio permitem evoluir sem misturar bases.
+
+## Estrutura de arquivos
+
+| Caminho | Responsabilidade |
+|---|---|
+| `run.py` | Inicialização, porta, abertura do navegador, servidor WSGI |
+| `INSTALAR.bat` | Ambiente virtual e dependências Python 3.12 no Windows |
+| `INICIAR_BAUEN_QUANTITATIVOS.bat` | Inicialização Windows com erros visíveis |
+| `iniciar.sh` | Inicialização Linux/macOS |
+| `requirements.txt` | Versões das dependências diretas |
+| `bauen/app.py` | Rotas, validações, transações e controle de concorrência |
+| `bauen/db.py` | Esquema SQLite, catálogo inicial, IDs e histórico |
+| `bauen/importers.py` | PDF, extração/renderização DXF e adaptador DWG |
+| `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
+| `bauen/templates/index.html` | Estrutura da aplicação |
+| `bauen/static/styles.css` | Identidade visual, temas e responsividade |
+| `bauen/static/app.js` | Entrada ES e inicialização dos módulos da interface |
+| `tests/test_app.py` | Testes de integração e gerador de fixture CAD |
+| `exemplos/` | PDF original e CAD de teste sintético |
+| `data/` | Gerada em execução; banco, originais e páginas |
+| `logs/` | Diagnósticos da instalação Windows |
+
+## Modelo e regras de precisão
+
+- **projects**: identificador UUID, nome e data UTC.
+- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão.
+- **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
+- **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
+- **audit**: ação, entidade, antes/depois e data UTC. Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
+
+Estados das ocorrências: `pending`, `confirmed`, `rejected`. Toda nova ocorrência fica pendente. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada. As demais continuam exportadas em abas separadas.
+
+O hash do arquivo original bloqueia reimportação idêntica no mesmo projeto. Isso não detecta sobreposição entre revisões ou entre plantas. Uma marcação manual repetida da mesma categoria em até 0,001 da largura/altura normalizada é recusada; inspeção manual continua necessária para sobreposição com candidatos CAD não classificados.
+
+Todas as edições em lote ocorrem em uma transação SQLite. A versão enviada pela interface deve corresponder à do registro. Um conflito cancela o lote inteiro, impedindo perda silenciosa de mudanças de outra aba. A análise é serializada por trabalhador; o detalhe gráfico tem sua própria trava e não compartilha documentos abertos com o motor.
+
+## Pipeline PDF
+
+PyMuPDF renderiza cada página em PNG limitado a 3.600 pixels no maior lado e
+extrai textos posicionados. A busca por amostra executa os motores vetorial e de
+imagem de forma independente e funde candidatos próximos. Usa coordenadas
+normalizadas em relação à página. A busca padrão cobre a folha inteira; `region`
+limita a busca quando o operador pede. Novas amostras são acumulativas e a fusão
+com o banco preserva decisões anteriores, inclusive exclusões.
+
+A política de confirmação reside em `hybrid_match.merge_evidence`: uma amostra
+preta/cinza ou sem evidência cromática fica pendente. Na amostra colorida,
+confirmação exige vetor + imagem com score ≥ 0,92 ou apenas imagem com score
+≥ 0,96 e forma ≥ 0,90. `requires_manual` impede promoção por score. Candidatos
+de amostras salvas sempre ficam pendentes. Scores não são probabilidades. A
+política vale para candidatos novos; decisões já salvas não são reclassificadas.
+Legenda e dispositivo podem ter desenho idêntico; ainda não há zonas persistidas.
+
+O frontend principal continua em `static/app.js`, com `clean.js` para a interface
+compacta. `static/markers.js` concentra a política pura de visibilidade: calcula a
+área visível, mantém todos os pendentes/selecionados e limita somente os demais.
+Um aviso acompanha qualquer redução por densidade. A tabela continua filtrando
+as ocorrências da página inteira. O HTML fica em `templates/index.html`, renderizado
+por Flask com `bauen.__version__`; os assets usam a mesma versão na query string.
+API, exportação e inicialização importam essa mesma constante.
+
+`evaluation.py` avalia exportações JSON offline com gabaritos completos declarados
+por revisor, identificados por SHA-256, página e categoria. Usa correspondência
+um a um, distância em pontos PDF e relata TP/FP/FN, precisão/recall/F1 dos candidatos
+e dos confirmados. Não altera o motor nem o banco. Ver `docs/AVALIACAO.md`.
+
+## Piloto de aprendizado
+
+O piloto registra retângulos positivos e negativos em PDFs já conferidos. Cada registro preserva projeto, arquivo, página, equipamento, área normalizada e um recorte PNG com margem; a base pode ser exportada em ZIP com manifesto JSON. Ela não participa da contagem atual, não envia dados à internet e não ativa treinamento automático. A função do piloto é reunir evidência suficiente para medir cobertura por equipamento e decidir se um modelo de detecção treinado deve ser incorporado.
+
+## Pipeline CAD
+
+`ezdxf.readfile` e auditoria estrutural; renderização do Model Space pelo backend SVG do ezdxf; extração de INSERT com MINSERT expandido e transformações aninhadas. A matriz de saída do próprio renderizador é usada para associar coordenadas WCS às posições na planta. Atributos dos ancestrais são herdados, com sobrescrita por atributos do filho. Layer 0 herda o layer da inserção.
+
+Contêineres que têm blocos filhos não geram uma unidade adicional, evitando contar contêiner e filhos juntos. Caso a montagem deva ser contada como unidade, o operador a marca manualmente e exclui os filhos. XREFs são avisadas e não abertas. Ciclos/profundidade acima de 24 interrompem a ramificação com aviso. Layouts, proxies e blocos dinâmicos precisam de validação no projeto real.
+
+## Pipeline DWG
+
+Original preservado. Com BAUEN_ODA_PATH, executável externo recebe argumentos de entrada/saída, versão ACAD2018, tipo DXF, recurse 0, audit 1, filtro *.dwg. Executa sem shell e com timeout. O DXF só passa a ready depois de ler, auditar e renderizar. Falhas mantêm awaiting_conversion.
+
+Sem conversor configurado, ou em falha, o operador vincula um DXF externo. A proveniência registra hash e método. A validação de sintaxe DXF não comprova equivalência geométrica ao DWG. O adaptador automático ainda depende de ensaio no ambiente Windows e de DWG real.
+
+## Integração futura
+
+O exportador JSON schema_version 1.0 é um contrato de intercâmbio, não a API do Orçamentos. Códigos externos precisam ser mapeados posteriormente à base de itens do Orçamentos. Nenhum preço, custo, margem, proporção material/mão de obra ou fórmula de orçamento é alterado.
+
+Evolução recomendada: validar CAD reais e converter no Windows; ampliar casos de XREF e blocos dinâmicos; calibrar reconhecimento assistido de símbolos PDF; adicionar identidade/permissões e rede interna; só então implementar importador explícito no Orçamentos, com conferência de unidades/códigos e idempotência.
+
+
+## Gestão, exclusões e dados na v0.11
+
+`management.py` concentra ciclo de vida, zonas e operações de dados;
+`cad_review.py` implementa prévia/confirmação CAD. `zones.py` fornece o critério
+espacial comum: centro da ocorrência dentro de retângulo normalizado por página.
+`storage.py` cuida da pasta fixa, snapshots, manifesto de backup e importação.
+`static/management.js` mantém os novos controles atrás dos menus existentes.
+
+A migração adiciona `archived` e `version` a projects, `removed` e `version` a
+files e a tabela `exclusion_zones`. IDs e estados existentes não são recriados.
+O startup cria backup antes de atualizar um banco legado no mesmo diretório.
+Importações de base anterior são copiadas/validadas em uma área temporária e
+instaladas somente em um destino vazio; os caminhos dos originais e DXFs são
+reajustados. Não há mesclagem ou exclusão definitiva desses dados pela interface.
+
+Criar/editar zona exige prévia assinada do impacto. Ao aplicar, marcações ativas
+internas passam a rejected com incremento de versão e auditoria. O filtro comum
+é aplicado antes de persistir resultados vetoriais/raster, modelos salvos e
+nomenclatura; criação, edição e restauração de marcas também respeitam a zona.
+A operação é explícita e transacional. Remover zona preserva exclusões anteriores.
+
+A prévia CAD consulta a visibilidade no DXF original, inclusive entidades e
+ancestrais invisíveis. Recebe seleção de bloco/layer e retorna os elegíveis e os
+contadores de exclusão/reabertura. A aplicação exige uma assinatura da seleção,
+versões, coordenadas, áreas e hash do original. Ambas as fases revalidam o arquivo.
+Confirmados inválidos só voltam a pendentes após aplicação explícita da revisão.
+
+Um RLock de requisições da API impede concorrência entre alterações, backups e
+importações neste processo. O backup usa SQLite backup API e inclui todos os
+arquivos persistidos; não copia WAL/SHM como se fossem um banco independente e
+não aninha backups anteriores. O manifesto confere SHA-256 e tamanho por entrada.
+A leitura de ZIP rejeita travessia de diretórios, aliases, symlinks, entradas
+repetidas, caminhos fora de files e divergências de integridade.
+
+O aplicativo continua sendo local. A v0.13 implementa tarefas com progresso e
+libera o visualizador durante os cálculos, conforme a seção de execução abaixo.
+
+
+## Motor geométrico v0.12
+
+`geometric_match.py` decodifica paths em segmentos e curvas amostradas,
+independentes dos objetos path. Uma seleção fornece âncoras raras para propor
+transformações de rotação e escala. Índices por comprimento/cor/tipo e grades
+espaciais limitam os pares; associação bipartida impede reutilizar um traço para
+dois elementos da amostra. Verifica cobertura e geometria extra no retângulo
+transformado. `Connections` identifica trechos colineares estendidos e protege
+diâmetros ligados a contornos curvos.
+
+`vector_match.py` conserva o detector anterior como fallback para amostras não
+suportadas; `Geometry` reaproveita primitivas entre modelos. O novo detector é
+usado como resultado vetorial quando suporta a amostra. `hybrid_match.py`
+confere conflitos de contexto antes de fundir a imagem, mantendo a proveniência
+geométrica. Banco e contrato JSON 1.0 permanecem compatíveis; atributos extras
+ficam no JSON já existente de cada ocorrência. As rotas diretas continuam síncronas; a interface usa tarefas locais desde a 0.13.
+
+
+## Leitura integrada de família TM v0.12.1
+
+`code_ocr.py` segmenta códigos curtos em máscaras de cor, incluindo orientações
+horizontal e vertical, e usa somente o reconhecedor local RapidOCR. Os modelos
+estão no wheel fixado; a rotina não chama visualização ou baixa fontes. Renderiza
+tiles com sobreposição a 6 pixels/pt, limita tiles/recortes e informa análise
+parcial. A cor magenta é uma opção explícita, não uma interpretação de disciplina.
+Contornos são extraídos de forma independente das letras, com reparo conservador
+de falhas de pintura causadas por linhas cruzadas.
+
+`symbol_text.py` associa códigos a contornos por proximidade, impede que dois
+códigos usem um mesmo contorno sem declarar ambiguidade, identifica registros
+anteriores e mantém a prévia em cache temporário. Todas as gravações são em
+transação, com verificação do estado original e auditoria por registro. Não há
+mudança de esquema; os atributos adicionais usam o JSON já existente.
+
+
+## Interface e execução na v0.13
+
+`static/app.js` é o ponto de inicialização ES. `modules/context.js` guarda estado e
+utilitários compartilhados. `registry.js` conecta ações nomeadas; cada módulo
+registra suas funções e instala seus controles uma vez, sem sobrescrever handlers.
+Os módulos separam projetos, diálogos, busca, revisão, visualizador, espaço de
+trabalho, marcação/histórico, navegação, acervo, nomenclatura, comandos, gestão,
+símbolo + texto e tarefas. Os arquivos são servidos localmente, sem bundler ou CDN.
+
+`tasks.py` mantém uma fila limitada e um trabalhador daemon por instância Flask.
+Ele usa o mesmo contexto de requisição, guardas e validações das rotas normais.
+Durante o cálculo, `analysis_compute` libera a trava de dados; antes de gravar,
+retoma a trava e compara projetos, arquivos, marcações, áreas, amostras, regras e
+catálogo. Mudanças impedem aplicar um cálculo baseado em estado antigo. A biblioteca
+calcula todos os modelos antes de abrir sua única transação de gravação.
+
+O detalhe gráfico mantém sua trava/cache própria. Documentos PyMuPDF são abertos
+por operação e não são compartilhados entre threads. As tarefas são locais e
+voláteis; não constituem fila durável ou infraestrutura para uso em rede.
+
+O pacote principal mantém uma única pasta de imagens de referência em
+`static/reference_library`. A pasta opcional `biblioteca_pranchas`, com manifesto,
+originais e prévias, é distribuída num ZIP separado. Ausência do complemento resulta
+em lista vazia, sem impedir a importação de arquivos do usuário.
+
+## Consolidação de precisão 0.12 + 0.13 (v0.13.1)
+
+`quality.py` conecta o avaliador existente às rotas de gabaritos e relatórios.
+`modules/quality.js` instala o acesso em Ferramentas/Ctrl+K, a seleção de escopos,
+a avaliação por tarefas e a inspeção de erros no visualizador. A navegação para
+uma posição muda apenas a vista e desenha um guia; nenhuma marcação é criada.
+
+`quality_ground_truth` guarda JSON canônico e hash da referência com proprietário,
+nome e data. `quality_runs` guarda o gabarito usado, snapshot JSON das previsões,
+seu hash, nome, data e relatório. Os registros não têm rotas de edição/exclusão.
+A migração é aditiva e a inicialização faz backup antes de criar essas tabelas
+em uma base anterior. O mecanismo de backup/restauração existente inclui os dados.
+
+A criação de gabaritos usa `make_ground_truth`; a importação usa validação de
+formato/escopos/coordenadas. A medição chama o mesmo `evaluate` usado pela CLI,
+sem ajustes automáticos de limiar ou treinamento. As novas tabelas participam
+da assinatura que detecta alterações durante um cálculo em segundo plano.
+
+A interface pede um projeto separado para o motor e uma declaração de
+independência. PDFs são cruzados por SHA-256/página/categoria/dimensões. Uma
+referência manual declarada completa continua dependendo da revisão humana;
+o banco registra a declaração e sua proveniência, sem certificá-la.

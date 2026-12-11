@@ -1,0 +1,270 @@
+# BAUEN Quantitativos — v0.17.6
+
+**Novidade 0.17.6:** na barra lateral **Plantas**, role para percorrer os
+arquivos ou use **Shift + roda do mouse** para abrir a planta anterior ou
+seguinte. Nomes longos quebram dentro do cartão.
+
+**Novidade 0.17.5:** em **Agentes da prancha**, o motor recupera contornos
+vetoriais compostos junto de códigos sem símbolo, consolida contornos
+concêntricos e mantém separados candidatos com contornos distintos. Confira
+as ocorrências em **Revisão**. Veja a comparação com a 0.17.4 e o comando de
+diagnóstico em [Validação 0.17.5](docs/VALIDACAO_v0.17.5.md).
+
+**Novidade 0.17.0:** abas de pranchas abertas, posição e zoom por página durante a sessão, painéis recolhíveis e redimensionáveis no desktop, personalização de marcadores e apresentação em tela cheia. Motor 0.16 e instalador corrigido para Python da Store preservados. Leia `ATUALIZACAO_0.17.0.txt`.
+
+**Novidade 0.15.0:** recuperação de códigos por moldes locais da própria planta, leitura OCR distribuída por região e orientação, e busca de detalhes em áreas maiores. Resultados de recuperação são pendentes. Veja `docs/VALIDACAO_v0.15.0.md`.
+
+Reúne a bancada de medição prevista na 0.12 com as buscas em segundo plano,
+progresso, cancelamento e organização da 0.13. A rotação vetorial e a leitura de
+símbolo + texto das versões anteriores permanecem disponíveis.
+
+## Precisão do motor: como usar
+
+Abra **Ferramentas → Precisão do motor** ou procure “precisão” em **Ctrl+K**.
+
+1. **Projeto de referência:** importe duas ou três pranchas e confira manualmente
+   as posições de cada equipamento em cada página. Inclua os itens que o motor
+   deixou passar e exclua as legendas. Termine todas as pendências do escopo.
+2. Clique **Guardar gabarito conferido**, informe revisor e páginas/equipamentos
+   conferidos por inteiro. O sistema congela as posições e identifica o original
+   pelo SHA-256. Escopo com zero dispositivos é aceito mediante declaração.
+3. **Projeto de teste separado:** importe os mesmos PDFs, selecione o mesmo código
+   de equipamento e execute a busca. Para telecom, mantenha a categoria do gabarito
+   compatível com a saída da busca TM. Avalie antes de corrigir ou descartar pontos.
+4. Em **Precisão do motor → Avaliar projeto atual**, escolha o gabarito, origem dos
+   candidatos e tolerância em pontos PDF. Marque se é resultado bruto ou revisado.
+   A medição roda em segundo plano, respeitando o cancelamento da 0.13.
+5. Confira acertos, falsos positivos, omissões, precisão, recall e F1. **Inspecionar
+   falsos positivos e omissões** leva à posição na planta com um guia visual, sem
+   criar marcações. Baixe o Excel ou o JSON reproduzível.
+
+O gabarito não muda ao editar o projeto. Uma avaliação guarda suas próprias
+previsões; correções posteriores não reescrevem o relatório. Importar um gabarito
+JSON permite reutilizá-lo em outra instalação. O backup inclui gabaritos e testes.
+
+Uma página não pode avaliar a si mesma a partir das mesmas posições do gabarito.
+Detecções já alteradas ou descartadas só podem ser avaliadas como resultado
+revisado. Compare versões com o mesmo gabarito, tolerância, origens e etapa de
+revisão. As taxas descrevem apenas as páginas e categorias anotadas.
+
+**Situação da referência humana:** o usuário informou que indicará um levantamento
+conferido. Ele ainda precisa ser identificado e incorporado para medir precisão
+em projetos reais. Os testes sintéticos desta entrega verificam o funcionamento
+matemático e o fluxo; não comprovam precisão no acervo inteiro.
+Veja [a consolidação dos objetivos](docs/CONSOLIDACAO_0.12_0.13.md).
+
+## O que muda no uso diário
+
+- Inicie a busca por amostra, biblioteca ou símbolo + texto e acompanhe o painel
+  abaixo da planta. Você pode ampliar, mover e trocar a planta durante a análise.
+- O painel mostra as etapas reais concluídas. O percentual é uma referência de
+  etapas, não uma previsão de tempo restante. OCR mostra regiões e recortes lidos.
+- Cancelar interrompe na próxima etapa segura; a operação atual pode levar algum
+  tempo para responder. Nenhum resultado é gravado até o cálculo terminar.
+- Se você editar o levantamento enquanto a busca calcula, a operação termina com
+  aviso de dados alterados e não aplica o resultado antigo. Suas edições ficam salvas.
+- Recarregar a aba recupera o acompanhamento, sem reenviar a busca. Para símbolo +
+  texto, use **Ver resultado** na planta e página de origem. Nos outros tipos, as
+  ocorrências aplicadas estão na planta de origem. Reiniciar o servidor perde
+  tarefas/prévias em memória, mas mantém o que já foi salvo no banco.
+
+## Acervo opcional de 32 pranchas
+
+O aplicativo principal não inclui os 32 PDFs de referência. Para usar esse acervo,
+extraia **BAUEN_Acervo_32_Pranchas.zip dentro da pasta do aplicativo**, de modo que
+`biblioteca_pranchas/manifesto.json` fique ao lado de `run.py`. Reinicie o aplicativo.
+Você também pode copiar a pasta `biblioteca_pranchas` completa da versão antiga.
+Sem o complemento, a tela explica como instalá-lo e você pode importar seus próprios
+PDFs/DXF/DWG normalmente. As 32 referências visuais de símbolos continuam incluídas.
+
+## Como usar símbolo + texto
+
+1. Abra o PDF e clique **Buscar iguais → Buscar família TM1/TM2 com símbolo + texto**.
+   Se o equipamento ativo for uma posição TEL-001..006 ou TEL-RJ45, esse fluxo
+   abre diretamente. Também está em **Ferramentas → Símbolo + texto · TM1/TM2** e Ctrl+K.
+2. Escolha a cor dos códigos. Para o arquivo HSBC fornecido, use **magenta/rosa**.
+3. Analise a página inteira ou apenas a área visível. Áreas excluídas são respeitadas.
+4. Confira a tabela: cada TMn tem posições, RJ45 e associação ao símbolo.
+   O filtro de código mostra apenas TM1, TM2 ou TM3 na planta; a opção de contornos
+   sem código ajuda a inspecionar lacunas. Esses filtros são apenas visuais.
+   **TM2 é uma posição com dois RJ45**; não são duas marcações sobrepostas.
+5. Inspecione os códigos na planta e volte à prévia. Guarde os resultados pendentes.
+   Os encontrados só por texto podem ser incluídos ou omitidos.
+6. Confira e confirme os pontos corretos. A categoria é genérica quando não há
+   evidência suficiente para determinar montagem/altura.
+
+A prévia não grava marcas. Não há confirmação automática por OCR. Códigos com
+associação ambígua ficam fora da gravação; contornos sem código legível são
+informados como lacunas a revisar. A busca reaproveita ocorrências existentes e
+preserva descartes e equipamentos incompatíveis já revisados.
+
+A rotina atual é para a família RJ45 configurada nas nomenclaturas, inicialmente
+TM#. Não estende uma amostra para todo equipamento de qualquer disciplina. A
+associação geométrica usa contornos fechados compactos; símbolos distintos,
+ilegíveis ou sem contorno compatível podem ficar identificados somente por texto.
+
+O leitor novo é instalado pelo **INSTALAR.bat** junto às dependências. Não exige
+instalação separada do Tesseract. Na primeira instalação é preciso internet;
+os modelos vêm no pacote Python e os recortes são processados localmente.
+Veja [a conferência deste arquivo](docs/CORRECAO_TM_v0.12.1.md).
+
+## Instalar e atualizar
+
+1. Feche a versão antiga e preserve sua pasta `data` completa.
+2. Extraia este ZIP em uma pasta nova. Não copie a `.venv` antiga.
+3. Execute `INSTALAR.bat` e depois `INICIAR_BAUEN_QUANTITATIVOS.bat`.
+4. Confira **v0.15.0** no menu Ajustes. Os dados usam a mesma pasta fixa da v0.11:
+   `%LOCALAPPDATA%\BAUEN\Quantitativos` no Windows.
+5. Se já usa a v0.11 com a mesma configuração, seus projetos serão carregados.
+   Para trazer dados de outra pasta, abra **Ajustes → Dados e backup →
+   Trazer dados anteriores / restaurar backup**. Cole o caminho da pasta `data`
+   antiga ou da pasta do aplicativo antigo. Confira a prévia e clique em Importar.
+   A origem permanece intacta; os arquivos são copiados para a pasta fixa.
+
+Se você já copiou a pasta `data` antiga inteira para dentro da pasta desta versão,
+a primeira abertura a importa automaticamente quando a pasta fixa está vazia.
+Se a pasta fixa já tem projetos ou equipamentos personalizados, nada é mesclado
+ou substituído. O painel mostra o caminho efetivamente usado.
+
+Nas próximas atualizações, a mesma pasta fixa será reutilizada. `--data-dir`
+e a variável `BAUEN_DATA_DIR` continuam disponíveis para escolher outra pasta.
+O lançador BAT aceita os argumentos de `run.py`.
+
+O instalador continua usando **Python 3.12 de 64 bits**. Python 3.14 e a execução
+dos BAT no Windows não foram validados nesta entrega. A primeira instalação
+precisa de internet para obter as dependências; o levantamento roda localmente.
+No Linux, a pasta padrão é `$XDG_DATA_HOME/bauen-quantitativos`, ou
+`~/.local/share/bauen-quantitativos` quando essa variável não está definida.
+
+## Usar o novo motor
+
+Abra uma planta PDF, escolha **Buscar iguais** e selecione um único símbolo.
+O motor compara o PDF original; não precisa refazer a importação. A biblioteca
+existente também usa a nova comparação nas próximas buscas.
+
+Rotações e escalas diferentes ficam pendentes para inspeção. Preto/cinza e
+amostras da biblioteca continuam exigindo revisão. A sensibilidade influencia a
+cobertura geométrica exigida, sem alterar o critério estrito de traços extras.
+Uma busca limitada por excesso de propostas mostra um aviso; restrinja a área
+visível e repita para completar o trabalho.
+
+**As buscas são acumulativas:** marcações e decisões antigas permanecem. Para
+comparar o reconhecimento bruto com a versão anterior, crie um projeto novo com
+o mesmo PDF e a mesma amostra. Não use um levantamento já corrigido para medir
+a qualidade do motor.
+
+## Onde estão os recursos
+
+| Recurso | Acesso | Comportamento |
+|---|---|---|
+| Áreas excluídas | Ferramentas → Áreas excluídas | Desenhar, redesenhar ou remover áreas por página |
+| Revisão CAD | Buscar iguais em um DXF/DWG convertido | Seleção de blocos, prévia, inspeção na planta e confirmação |
+| Gerenciar projetos | Painel Projetos ou Ações | Renomear, arquivar e restaurar |
+| Gerenciar plantas | Ferramentas ou Ações | Renomear, remover dos totais e restaurar |
+| Dados e backup | Ajustes ou Ações | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
+| Regra W | Validar textos → Configurar nomenclaturas | Ativação explícita por projeto após conferir a legenda |
+
+Ctrl+K também encontra essas ações. Fontes, temas, barra ajustável, contagem
+manual, biblioteca, histórico e Ctrl+Z/Y/S continuam disponíveis.
+
+## Áreas de exclusão
+
+Desenhe sobre legendas, carimbos e detalhes repetidos. A prévia mostra quantos
+pontos ativos serão excluídos, incluindo confirmados e marcações manuais.
+**Nada muda antes de aplicar a prévia.** Depois de aplicar, esses registros ficam
+excluídos e o histórico registra as alterações.
+
+A área bloqueia detecções vetoriais/de imagem, reaplicação da biblioteca,
+validação textual, contagem CAD e novos pontos manuais. Não é possível reabrir ou
+confirmar pontos dentro dela. O critério espacial é o **centro** da ocorrência.
+A área vale só para a página onde foi desenhada.
+
+Remover ou redesenhar uma área não reabre pontos anteriores automaticamente.
+Depois de remover, revise a lista Excluídos e reabra somente os pontos corretos.
+A amostra do símbolo pode ser retirada da legenda; as ocorrências encontradas
+dentro de áreas excluídas não entram no levantamento.
+
+## Prévia CAD
+
+A prévia consulta o CAD original, incluindo layers desligados/congelados e
+visibilidade de conjuntos ancestrais. Exclui candidatos fora da página,
+em áreas bloqueadas ou já rejeitados. Mostra reclassificações e quantos pontos
+válidos serão confirmados. Você pode inspecionar a seleção antes de aplicar.
+
+**Confirmações antigas em regiões inválidas/layers ocultos não somem em silêncio.**
+A prévia informa quantos desses pontos serão reabertos e sairão do total quando
+você aplicar a revisão. Se os dados mudarem depois da prévia, a confirmação é
+recusada; gere outra prévia. Um original CAD alterado também impede a confirmação.
+Blocos, XREFs e símbolos explodidos mantêm os limites de importação anteriores.
+
+## Projetos e plantas
+
+Arquivar projeto o remove da lista de trabalho e bloqueia novas alterações.
+Restaurar libera a edição novamente. O projeto, as plantas e a auditoria continuam
+guardados. Exportar um projeto arquivado pela API continua permitido.
+
+Remover planta retira suas ocorrências dos totais e das próximas exportações,
+sem apagar o original ou suas marcações. Restaurar recompõe os totais com os
+estados que estavam salvos. Reimportar o mesmo arquivo não duplica a planta;
+restaure a existente pelo gerenciador.
+
+## Backup e recuperação
+
+**Ajustes → Dados e backup → Criar backup ZIP** gera uma cópia consistente do
+banco e de todos os arquivos, incluindo projetos arquivados, plantas removidas,
+amostras e recortes. Enquanto a cópia é gerada, as alterações do aplicativo
+aguardam sua conclusão. O ZIP contém manifesto com tamanhos e SHA-256. Os backups
+anteriores não são incluídos dentro de cada novo ZIP.
+
+Baixe o ZIP e guarde uma cópia em outro local. Os backups locais ficam na
+subpasta `backups` da pasta fixa. Não são enviados automaticamente à nuvem.
+
+Para restaurar, inicie o aplicativo em uma pasta de dados **nova e vazia**:
+
+```bat
+INICIAR_BAUEN_QUANTITATIVOS.bat --data-dir "C:\BAUEN_Recuperado"
+```
+
+Abra Dados e backup, informe o caminho local do ZIP e confira a prévia. A
+restauração valida o conteúdo e ajusta os caminhos das plantas para o novo local.
+Ela não sobrescreve ou mescla bases com levantamentos existentes. O ZIP do
+aplicativo não é um backup de projetos.
+
+O banco existente recebe um backup automático antes da atualização do seu
+esquema antigo. A importação de pasta anterior preserva a origem e a verifica,
+incluindo os SHA-256 dos originais.
+
+## Testes e limites
+
+Veja [docs/VALIDACAO_v0.13.1.md](docs/VALIDACAO_v0.13.1.md),
+[CHANGELOG.md](CHANGELOG.md) e [docs/API.md](docs/API.md).
+
+```sh
+python -m unittest discover -s tests -v
+node tests/test_markers.js
+node tests/test_viewport.js
+node tests/test_modules.mjs
+```
+
+`TESTAR_MOTOR.bat` executa a suíte Python completa e grava `logs/testes.log`.
+Os testes de navegador exigem Playwright/Chromium e as dependências Python:
+
+```sh
+node tests/test_review_ui.js
+node tests/test_management_ui.js
+node tests/test_engine_ui.js
+node tests/test_symbol_text_ui.js
+```
+
+Os testes de gestão e motor iniciam servidores temporários reais e não alteram seus projetos.
+Use `BAUEN_PYTHON` para apontar o Python correto, quando necessário.
+
+A comparação vetorial continua determinística. A leitura nova usa um modelo de
+OCR pré-treinado; nenhum treinamento específico para BAUEN foi feito. A bancada com gabaritos
+humanos completos continua disponível em [docs/AVALIACAO.md](docs/AVALIACAO.md).
+Ainda faltam esses gabaritos para medir desempenho em campo. A versão atual não
+faz interpretação semântica da planta, detecção universal de dispositivos,
+integração ativa com o Orçamentos ou medição de cabos.
+
+Os guias LEIA_PRIMEIRO foram consolidados no CHANGELOG; os relatórios de versões
+anteriores permanecem como registros históricos. Este README é a referência atual.
