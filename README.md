@@ -1,4 +1,9 @@
-# BAUEN Quantitativos — v0.17.6
+# BAUEN Quantitativos — v0.18.0
+
+**Novidade 0.18.0:** visual claro, com as quantidades em tabela por disciplina e o
+total do projeto sempre visível. O projeto é escolhido no cabeçalho. O menu
+**Ajustes** (tamanho do texto, backup e ajuda) abre pelo botão **BQ**, no canto
+superior direito. O tema escuro foi retirado.
 
 **Novidade 0.17.6:** na barra lateral **Plantas**, role para percorrer os
 arquivos ou use **Shift + roda do mouse** para abrir a planta anterior ou
@@ -113,7 +118,7 @@ Veja [a conferência deste arquivo](docs/CORRECAO_TM_v0.12.1.md).
 1. Feche a versão antiga e preserve sua pasta `data` completa.
 2. Extraia este ZIP em uma pasta nova. Não copie a `.venv` antiga.
 3. Execute `INSTALAR.bat` e depois `INICIAR_BAUEN_QUANTITATIVOS.bat`.
-4. Confira **v0.15.0** no menu Ajustes. Os dados usam a mesma pasta fixa da v0.11:
+4. Confira a versão no menu Ajustes, aberto pelo botão **BQ**. Os dados usam a mesma pasta fixa da v0.11:
    `%LOCALAPPDATA%\BAUEN\Quantitativos` no Windows.
 5. Se já usa a v0.11 com a mesma configuração, seus projetos serão carregados.
    Para trazer dados de outra pasta, abra **Ajustes → Dados e backup →
@@ -164,7 +169,7 @@ a qualidade do motor.
 | Dados e backup | Ajustes ou Ações | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
 | Regra W | Validar textos → Configurar nomenclaturas | Ativação explícita por projeto após conferir a legenda |
 
-Ctrl+K também encontra essas ações. Fontes, temas, barra ajustável, contagem
+Ctrl+K também encontra essas ações. Tamanho do texto, barra ajustável, contagem
 manual, biblioteca, histórico e Ctrl+Z/Y/S continuam disponíveis.
 
 ## Áreas de exclusão

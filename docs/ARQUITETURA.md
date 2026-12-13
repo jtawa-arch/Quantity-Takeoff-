@@ -20,7 +20,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/importers.py` | PDF, extração/renderização DXF e adaptador DWG |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/templates/index.html` | Estrutura da aplicação |
-| `bauen/static/styles.css` | Identidade visual, temas e responsividade |
+| `bauen/static/styles.css` | Único arquivo de estilo: tokens visuais, componentes e responsividade |
 | `bauen/static/app.js` | Entrada ES e inicialização dos módulos da interface |
 | `tests/test_app.py` | Testes de integração e gerador de fixture CAD |
 | `exemplos/` | PDF original e CAD de teste sintético |
@@ -58,11 +58,11 @@ de amostras salvas sempre ficam pendentes. Scores não são probabilidades. A
 política vale para candidatos novos; decisões já salvas não são reclassificadas.
 Legenda e dispositivo podem ter desenho idêntico; ainda não há zonas persistidas.
 
-O frontend principal continua em `static/app.js`, com `clean.js` para a interface
-compacta. `static/markers.js` concentra a política pura de visibilidade: calcula a
-área visível, mantém todos os pendentes/selecionados e limita somente os demais.
-Um aviso acompanha qualquer redução por densidade. A tabela continua filtrando
-as ocorrências da página inteira. O HTML fica em `templates/index.html`, renderizado
+O frontend principal continua em `static/app.js`. `static/markers.js` concentra a
+política pura de visibilidade: calcula a área visível, mantém todos os
+pendentes/selecionados e limita somente os demais. Um aviso acompanha qualquer
+redução por densidade. A tabela continua filtrando as ocorrências da página
+inteira. O HTML fica em `templates/index.html`, renderizado
 por Flask com `bauen.__version__`; os assets usam a mesma versão na query string.
 API, exportação e inicialização importam essa mesma constante.
 
@@ -175,6 +175,13 @@ registra suas funções e instala seus controles uma vez, sem sobrescrever handl
 Os módulos separam projetos, diálogos, busca, revisão, visualizador, espaço de
 trabalho, marcação/histórico, navegação, acervo, nomenclatura, comandos, gestão,
 símbolo + texto e tarefas. Os arquivos são servidos localmente, sem bundler ou CDN.
+
+`static/styles.css` é o único arquivo de estilo, também usado pelo banco de
+referências. Cores e medidas são variáveis no topo do arquivo; os componentes só
+usam essas variáveis. Os ícones Lucide ficam declarados uma vez no início de
+`templates/index.html` e são reaproveitados com `<use>`; nos módulos, use
+`icon('nome')` de `context.js`. As larguras de 1200 e 1000 px também aparecem no
+JavaScript (painéis acoplados ou sobrepostos) e precisam mudar nos dois lugares.
 
 `tasks.py` mantém uma fila limitada e um trabalhador daemon por instância Flask.
 Ele usa o mesmo contexto de requisição, guardas e validações das rotas normais.

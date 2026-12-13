@@ -1,5 +1,16 @@
 # Histórico de alterações
 
+## 0.18.0 — Visual Bauen HUB
+
+- Visual claro em todo o sistema: menu lateral de ícones, cabeçalho com seletor de projeto e busca de ações, e título da planta com os totais do projeto.
+- Quantidades em tabela: subtotal por disciplina, colunas de confirmados e pendentes e total do projeto sempre visível. Itens sem equipamento definido aparecem como "Sem classificação"; antes ficavam em uma linha sem nome.
+- Estados das ocorrências em selos: Confirmado, Pendente, Excluído e Divergente, este quando símbolo e texto indicam equipamentos diferentes.
+- Um único arquivo de estilo substitui os dois anteriores, com menos da metade do tamanho. Ícones Lucide embutidos, sem dependência nova.
+- O tema escuro saiu. Tamanho do texto, backup e ajuda ficam no botão BQ, no canto superior direito.
+- O painel de resultados abre com 340 px, em vez de 278 px. Larguras já ajustadas pelo usuário continuam valendo.
+- Banco de referências com o mesmo visual. A busca e o filtro por disciplina dessa página voltaram a funcionar; a política de segurança do servidor bloqueava o script.
+- Regras de contagem, banco de dados e exportações não mudaram.
+
 ## 0.17.6 — Lista de plantas
 
 - Cartões acompanham a altura do nome do arquivo, com quebra de linha e contagem de páginas legível.

@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, esc, quickActions } from './context.js';
+import { $, state, ns, statusNames, esc, icon, quickActions } from './context.js';
 import {register,useActions} from './registry.js';
 const {awaitManualWrites,mode,api,applyView,category,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,run,setSidebarCollapsed,setFocus,syncManualUI,toast}=useActions(["awaitManualWrites", "mode", "api", "applyView", "category", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "run", "setSidebarCollapsed", "setFocus", "syncManualUI", "toast"]);
 export function initialize(){
@@ -23,7 +23,7 @@ function renderTabs(){
  if(tabProject!==state.project){tabProject=state.project;openTabs=[];tabViews.clear();tabPages.clear();}
  openTabs=openTabs.filter(id=>state.files.some(f=>f.id===id));
  if(state.file&&!openTabs.includes(state.file.id))openTabs.push(state.file.id);
- const list=$('sheetTabs');list.innerHTML=openTabs.map(id=>{const f=state.files.find(f=>f.id===id),active=state.file?.id===id;return `<div class="sheet-tab ${active?'active':''}"><button type="button" class="sheet-open" data-tab="${esc(id)}" aria-current="${active?'page':'false'}" title="${esc(f.name)}"><span class="sheet-type">${esc(f.kind.toUpperCase())}</span><span class="sheet-name">${esc(f.name)}</span></button><button type="button" class="sheet-close" data-close-tab="${esc(id)}" aria-label="Fechar aba ${esc(f.name)}" title="Fechar aba (não exclui o arquivo)">×</button></div>`;}).join('');
+ const list=$('sheetTabs');list.innerHTML=openTabs.map(id=>{const f=state.files.find(f=>f.id===id),active=state.file?.id===id;return `<div class="sheet-tab ${active?'active':''}"><button type="button" class="sheet-open" data-tab="${esc(id)}" aria-current="${active?'page':'false'}" title="${esc(f.name)}"><span class="sheet-type">${esc(f.kind.toUpperCase())}</span><span class="sheet-name">${esc(f.name)}</span></button><button type="button" class="sheet-close" data-close-tab="${esc(id)}" aria-label="Fechar aba ${esc(f.name)}" title="Fechar aba (não exclui o arquivo)">${icon('x')}</button></div>`;}).join('');
  list.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>openSheet(b.dataset.tab));
  list.querySelectorAll('[data-close-tab]').forEach(b=>b.onclick=()=>closeSheet(b.dataset.closeTab));
 }
@@ -40,6 +40,10 @@ $('newProject').onclick=()=>modal('Novo levantamento','<label>Nome do projeto<in
 $('projectSelect').onchange=()=>run(async()=>{state.project=$('projectSelect').value;projectOptions();await loadProject();});
 $('newCategory').onclick=()=>modal('Adicionar equipamento',`<label>Disciplina<input id="newDisc" required maxlength="40" value="${esc($('discipline').value||'SDAI')}" list="discList"></label><datalist id="discList">${[...new Set(state.catalog.map(c=>c.discipline))].map(d=>`<option value="${esc(d)}">`).join('')}</datalist><label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável"></label><label>Cor da marcação<input id="newColor" type="color" value="#195bdb"></label>`,async()=>{const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc').value,name:$('newName').value,color:$('newColor').value})});state.catalog=await api('/catalog');renderCatalog(r.id);});
 async function loadProject(){await awaitManualWrites();loadedViewKey=null;openTabs=[];tabViews.clear();tabPages.clear();mode('pan');localStorage.setItem('bauen-q-project',state.project);state.files=await api(`/projects/${state.project}/files`);state.file=state.files[0]||null;state.page=0;state.selected.clear();fileList.scrollTop=0;renderFiles();await loadFile();}
+function fileDetail(file){
+ const pages=file.metadata.pages.length;
+ return `${file.kind.toUpperCase()} · ${file.status==='awaiting_conversion'?'aguardando DXF':pages===1?'1 página':pages+' páginas'}`;
+}
 function renderFiles(){
  const activeId=state.file?.id;
  const previousId=fileList.querySelector('.file.active')?.dataset.file;
@@ -48,9 +52,7 @@ function renderFiles(){
  $('fileCount').textContent=state.files.length;
  fileList.innerHTML=state.files.map(file=>{
   const active=file.id===activeId;
-  const pageCount=file.metadata.pages.length;
-  const description=file.status==='awaiting_conversion'?'Aguardando DXF':`${pageCount} ${pageCount===1?'página':'páginas'}`;
-  return `<button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-ext">${esc(file.kind.toUpperCase())}</span><span class="file-info">${esc(file.name)}<small>${description}</small></span></button>`;
+  return `<button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button>`;
  }).join('');
  fileList.scrollTop=previousScroll;
  fileList.querySelectorAll('[data-file]').forEach(button=>{
@@ -69,7 +71,7 @@ function renderFiles(){
  renderTabs();
 }
 async function loadFile(){[state.marks,state.zones]=state.file?await Promise.all([api(`/files/${state.file.id}/marks`),api(`/files/${state.file.id}/zones`)]):[[],[]];state.limit=200;renderFile();await renderSummary();}
-function renderFile(){renderTabs();const f=state.file,ready=f&&f.status==='ready';document.body.classList.toggle('has-plant',!!ready);$('empty').hidden=!!f;if(!f)loadedViewKey=null;$('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileKind').textContent=f?`${f.kind.toUpperCase()} · ${f.status==='ready'?'PLANTA':'CONVERSÃO'}`:'LEVANTAMENTO';if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');$('pageSelect').innerHTML=(f?.metadata.pages||[]).map(p=>`<option value="${p.index}">${esc(p.name)}</option>`).join('');$('pageSelect').value=state.page;const layers=f?.metadata.layers||[];$('layerFilter').innerHTML='<option value="">Todos os layers</option>'+layers.map(l=>`<option value="${esc(l.name)}">${esc(l.name)}${l.off||l.frozen?' (oculto)':''}</option>`).join('');$('layerFilter').hidden=!layers.length;loadPage();}
+function renderFile(){renderTabs();const f=state.file,ready=f&&f.status==='ready';document.body.classList.toggle('has-plant',!!ready);$('empty').hidden=!!f;if(!f)loadedViewKey=null;$('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f):'Importe uma planta para começar';if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');$('pageSelect').innerHTML=(f?.metadata.pages||[]).map(p=>`<option value="${p.index}">${esc(p.name)}</option>`).join('');$('pageSelect').value=state.page;const layers=f?.metadata.layers||[];$('layerFilter').innerHTML='<option value="">Todos os layers</option>'+layers.map(l=>`<option value="${esc(l.name)}">${esc(l.name)}${l.off||l.frozen?' (oculto)':''}</option>`).join('');$('layerFilter').hidden=!layers.length;loadPage();}
 function loadPage(){clearDetail();const page=state.file?.metadata.pages[state.page];state.selected.clear();if(page){state.baseW=1000;state.baseH=1000*page.height/page.width;$('drawing').setAttribute('href',`/api/v1/files/${state.file.id}/pages/${state.page}/drawing`);$('drawing').setAttribute('width',state.baseW);$('drawing').setAttribute('height',state.baseH);$('drawing').setAttribute('preserveAspectRatio','none');const key=state.file.id+':'+state.page;if(loadedViewKey!==key){loadedViewKey=key;const saved=tabViews.get(key);if(saved){state.view={...saved};applyView();}else fit();}else applyView();}renderRows();renderMarkers();window.dispatchEvent(new Event('bauen-page-change'));}
 $('pageSelect').onchange=()=>{rememberView();state.page=Number($('pageSelect').value);if(state.file)tabPages.set(state.file.id,state.page);state.limit=200;loadPage();};
 $('drawing').addEventListener('error',()=>toast('Falha ao carregar a planta. Confira o terminal.'));

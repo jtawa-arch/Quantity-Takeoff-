@@ -37,6 +37,10 @@ const server=http.createServer(async(req,res)=>{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];await require('./browser_support')(page);
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelectorAll('[data-check]').length===200);
+  // Quantities: discipline subtotal, equipment and project total agree.
+  assert.deepEqual(await page.locator('#summary tr').evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent))),[
+   ['Equipamento','Conf.','Pend.'],['SDAI','0','205'],[catalog[0].name,'0','205'],['Total do projeto','0','205'],
+  ]);
   await page.locator('#occurrencesTab').click();
   assert.equal(await page.locator('#batchActions').isVisible(),false);
   await page.locator('[data-check="m0"]').check();
@@ -87,10 +91,10 @@ const server=http.createServer(async(req,res)=>{
   const afterView=await page.evaluate(()=>({...state.view}));
   assert.equal(afterView.w,beforeView.w);assert.equal(afterView.x,beforeView.x);
   assert.ok(Math.abs((afterView.y+afterView.h/2)-(beforeView.y+beforeView.h/2))<.01);
-  let width=await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth);assert.equal(width,418);
+  let width=await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth);assert.equal(width,480);
   const start=await handle.boundingBox();await page.mouse.move(start.x+3,start.y+80);await page.mouse.down();await page.mouse.move(start.x-60,start.y+80);
   await page.keyboard.press('Escape');await page.mouse.up();
-  assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),418);
+  assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),480);
   assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('resizing-review')),false);
   await drag(-900);assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),600);
   await drag(900);assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),260);
@@ -102,7 +106,7 @@ const server=http.createServer(async(req,res)=>{
   assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),600);
   await page.locator('#occurrencesTab').click();await page.locator('[data-check="m0"]').check();
   await page.locator('#focusBtn').click();assert.equal(await page.locator('#reviewPanel').isVisible(),false);await page.locator('#focusBtn').click();
-  // Minimum/maximum width at each breakpoint, including large text and both themes.
+  // Minimum/maximum width at each breakpoint, including large text.
   for(const viewport of [1440,1100,900,650,375]){
    await page.setViewportSize({width:viewport,height:1000});
    for(const edge of ['Home','End']){
@@ -112,10 +116,10 @@ const server=http.createServer(async(req,res)=>{
      await page.evaluate(large=>document.body.classList.toggle('large-type',large),large);
      const overflow=await page.evaluate(()=>[...document.querySelectorAll('#reviewPanel,#occurrencesPane,#batchActions,#batchActions button,#summary')].filter(e=>e.getClientRects().length&&e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.tagName));
      assert.deepEqual(overflow,[],`overflow at ${viewport} / ${edge} / large=${large}`);
-     const panel=await page.locator('#reviewPanel').boundingBox();assert.ok(panel.x>=44&&panel.x+panel.width<=viewport);
+     const panel=await page.locator('#reviewPanel').boundingBox();assert.ok(panel.x>=64&&panel.x+panel.width<=viewport);
     }
    }
-   await page.evaluate(()=>{document.body.classList.remove('large-type');document.body.classList.toggle('dark');});
+   await page.evaluate(()=>document.body.classList.remove('large-type'));
    if(process.env.BAUEN_SCREENSHOTS){await page.locator('#batchActions').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(process.env.BAUEN_SCREENSHOTS,`review-${viewport}.png`)});}
   }
   // Dense pages must retain every pending marker, including beyond 1,500.
@@ -172,6 +176,6 @@ const server=http.createServer(async(req,res)=>{
   }));
 
   assert.deepEqual(errors,[]);
-  console.log('PASS: review actions, selection, filters, markers, resizing, themes, responsive layouts, and wheel navigation in the file list.');
+  console.log('PASS: review actions, selection, filters, markers, quantities table, resizing, responsive layouts, and wheel navigation in the file list.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

@@ -1,4 +1,4 @@
-import {$,state} from './context.js';
+import {$,state,icon} from './context.js';
 import {register,useActions} from './registry.js';
 const {api,toast}=useActions(['api','toast']);
 let active=null,polling=false;
@@ -7,7 +7,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function initialize(){
  const panel=document.createElement('aside');panel.id='taskPanel';panel.className='task-panel';panel.hidden=true;
  panel.setAttribute('aria-label','Análise em segundo plano');
- panel.innerHTML='<div><b id="taskTitle">Analisando a planta</b><button id="taskDismiss" type="button" hidden aria-label="Fechar resultado">×</button></div><progress id="taskProgress" max="100" value="0" aria-label="Progresso da análise"></progress><span id="taskStage" role="status" aria-live="polite"></span><small>Você pode navegar e ampliar a planta.</small><div><button id="taskResult" type="button" hidden>Ver resultado</button><button id="taskCancel" type="button">Cancelar análise</button><button id="taskRetry" type="button" hidden>Reconectar</button></div>';
+ panel.innerHTML='<div><b id="taskTitle">Analisando a planta</b><button id="taskDismiss" class="icon-btn" type="button" hidden aria-label="Fechar resultado">'+icon('x')+'</button></div><progress id="taskProgress" max="100" value="0" aria-label="Progresso da análise"></progress><span id="taskStage" role="status" aria-live="polite"></span><small>Você pode navegar e ampliar a planta.</small><div><button id="taskResult" type="button" hidden>Ver resultado</button><button id="taskCancel" type="button">Cancelar análise</button><button id="taskRetry" type="button" hidden>Reconectar</button></div>';
  document.querySelector('.canvas-workbench').append(panel);
  $('taskDismiss').onclick=()=>{if(active)return;panel.hidden=true;sessionStorage.removeItem('bauen-q-task');};
  $('taskCancel').onclick=async()=>{if(!active)return;try{await api('/tasks/'+active.id,{method:'DELETE'});$('taskCancel').disabled=true;$('taskStage').textContent='Aguardando cancelamento na próxima etapa…';}catch(error){toast(error.message);}};

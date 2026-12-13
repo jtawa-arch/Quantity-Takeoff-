@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, esc, quickActions } from './context.js';
+import { $, state, ns, statusNames, statusTone, esc, icon, quickActions } from './context.js';
 import {register,useActions} from './registry.js';
 const {api,applyView,awaitManualWrites,modal,recordEdit,renderZones,run,setReviewCollapsed,showReviewTab,syncManualUI}=useActions(["api", "applyView", "awaitManualWrites", "modal", "recordEdit", "renderZones", "run", "setReviewCollapsed", "showReviewTab", "syncManualUI"]);
 export function initialize(){
@@ -6,7 +6,19 @@ const markerPrefs={style:localStorage.getItem('bauen-marker-style')||'ring',size
 if(!['ring','solid','dot'].includes(markerPrefs.style))markerPrefs.style='ring';if(![5,8,12].includes(markerPrefs.size))markerPrefs.size=8;if(!['selected','none','zoom'].includes(markerPrefs.labels))markerPrefs.labels='selected';
 for(const [id,key] of [['markerStyle','style'],['markerSize','size'],['markerLabels','labels']]){$(id).value=String(markerPrefs[key]);$(id).onchange=()=>{markerPrefs[key]=key==='size'?Number($(id).value):$(id).value;localStorage.setItem('bauen-marker-'+key,String(markerPrefs[key]));renderMarkers();};}
 register({category,changeSelected,focusMark,renderMarkers,renderRows,renderSummary,visibleMarks});
-async function renderSummary(){if(!state.project)return;const rows=await api(`/projects/${state.project}/summary`);let confirmed=0,pending=0;rows.forEach(r=>{confirmed+=r.confirmed;pending+=r.pending;});$('confirmedCount').textContent=confirmed;$('pendingCount').textContent=pending;$('summary').innerHTML=rows.filter(r=>r.confirmed||r.pending).map(r=>`<div class="summary-line"><i style="background:${esc(r.color)}"></i><span>${esc(r.name)}</span><b title="Confirmados / pendentes">${r.confirmed}${r.pending?` <small style="color:var(--muted)">+${r.pending} pend.</small>`:''}</b></div>`).join('')||'<p class="muted small">Nenhum item contado neste projeto. Use o botão + da barra lateral para marcar na planta ou faça uma busca automática.</p>';}
+// One table body per discipline: the subtotal first, then its equipment.
+async function renderSummary(){
+ if(!state.project)return;
+ const rows=(await api(`/projects/${state.project}/summary`)).filter(r=>r.confirmed||r.pending);
+ const total=list=>({confirmed:list.reduce((n,r)=>n+r.confirmed,0),pending:list.reduce((n,r)=>n+r.pending,0)});
+ const cells=r=>`<td class="num${r.confirmed?'':' zero'}">${r.confirmed.toLocaleString('pt-BR')}</td><td class="num ${r.pending?'pending':'zero'}">${r.pending.toLocaleString('pt-BR')}</td>`;
+ const project=total(rows);$('confirmedCount').textContent=project.confirmed;$('pendingCount').textContent=project.pending;
+ if(!rows.length){$('summary').innerHTML='<p class="table-empty">Nenhum item contado neste projeto. Use Marcar, acima da planta, ou faça uma busca automática.</p>';return;}
+ const groups=new Map();for(const r of rows)groups.set(r.discipline,[...(groups.get(r.discipline)||[]),r]);
+ // Items still without a category have no discipline; they close the list in a single row.
+ const body=[...groups].sort(([a],[b])=>!a-!b).map(([discipline,list])=>`<tbody><tr><th scope="rowgroup">${esc(discipline||'Sem classificação')}</th>${cells(total(list))}</tr>${discipline?list.map(r=>`<tr><td><span class="item"><i class="dot" style="background:${esc(r.color)}"></i>${esc(r.name)}</span></td>${cells(r)}</tr>`).join(''):''}</tbody>`).join('');
+ $('summary').innerHTML=`<table class="quantities"><thead><tr><th>Equipamento</th><th class="num" title="Confirmados">Conf.</th><th class="num" title="Pendentes">Pend.</th></tr></thead>${body}<tfoot><tr><th>Total do projeto</th>${cells(project)}</tr></tfoot></table>`;
+}
 function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
 function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>m.page===state.page&&(status==='all'||m.status===status)&&(!layer||m.layer===layer)&&(!search||[m.block,m.layer,m.note,category(m)?.name,category(m)?.discipline,JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search)));}
 let reviewSelectionKey='',reviewAnchorId=null;
@@ -32,8 +44,10 @@ function renderRows(preferredAnchor=null){
   const c=category(m),validation=m.attrs?.nomenclature_validation;
   const source=m.source==='cad'?'Bloco CAD':m.source==='pdf-text'?'Identificação por texto':m.source==='pdf-auto'?'Busca automática · semelhança '+Math.round((m.attrs?.score||0)*100)+'%' :'Marcação manual';
   const geometry=m.attrs?.engine==='geometry-v2'?`Rotação: ${m.attrs.angle||0}° · escala: ${m.attrs.scale||1} · traços: ${m.attrs.matched_paths}/${m.attrs.sample_paths}. Semelhança não é probabilidade de acerto.`:'';
-  const evidence=validation?` · ${esc(validation.code||'')}${validation.outcome==='conflict'?' · ⚠ conflito':validation.outcome==='matched'?' · símbolo + texto':validation.outcome==='text_only'?' · somente texto':''}`:'';
-  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${esc(validation?.code?validation.code+' · '+(c?.name||'Classificar equipamento'):(c?.name||'Classificar equipamento'))}<small>${esc(m.block||m.note||'Marcação manual')}</small></td><td>${esc(c?.discipline||'—')}</td><td>${esc(m.layer||'—')}<small title="${esc(geometry)}">${source}${evidence}</small></td><td>${m.page+1}</td><td><span class="status ${m.status}">${statusNames[m.status]}</span></td><td><button data-focus="${m.id}" title="Localizar e inspecionar">Localizar ↗</button></td></tr>`;
+  const evidence={matched:'símbolo + texto',text_only:'somente texto'}[validation?.outcome];
+  const name=c?.name||'Classificar equipamento',join=parts=>esc(parts.filter(Boolean).join(' · '));
+  const badges=`<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>${validation?.outcome==='conflict'?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}`;
+  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${join([validation?.code,name])}<small>${join([c?.discipline,m.block||m.note])}</small></td><td title="${esc(geometry)}">${join([m.layer,source,evidence])}</td><td class="num">${m.page+1}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" title="Localizar e inspecionar" aria-label="Localizar e inspecionar">${icon('locate-fixed')}</button></td></tr>`;
  }).join('');
  $('tableEmpty').hidden=!!rows.length;
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));
@@ -50,7 +64,7 @@ function renderRows(preferredAnchor=null){
  if(selected.size){
   if(anchor){
    const row=document.createElement('tr'),cell=document.createElement('td');
-   row.className='selection-actions-row';cell.colSpan=7;cell.append(actions);row.append(cell);
+   row.className='selection-actions-row';cell.colSpan=6;cell.append(actions);row.append(cell);
    anchor.closest('tr').after(row);
   }else{
    // A status action can hide every selected row under the active filter.
@@ -123,6 +137,6 @@ $('classifyBtn').onclick=()=>run(()=>changeSelected({category_id:$('category').v
 $('confirmBtn').onclick=()=>{const count=state.selected.size;modal('Confirmar levantamento',`<p>Confirmar <strong>${count} ocorrência(s)</strong> selecionada(s)?</p><p>Confira se os pontos pertencem à área da planta e representam equipamentos. Exclua símbolos da legenda, detalhes repetidos e componentes de conjuntos contados como unidade.</p>`,async()=>{await changeSelected({status:'confirmed'});},'Confirmar seleção');};
 $('rejectBtn').onclick=()=>run(()=>changeSelected({status:'rejected'}));$('pendingBtn').onclick=()=>run(()=>changeSelected({status:'pending'}));
 $('noteBtn').onclick=()=>{const selected=state.marks.filter(m=>state.selected.has(m.id));modal('Observação da seleção',`<label>Observação<textarea id="noteText" rows="4" maxlength="2000">${esc(selected.length===1?selected[0].note:'')}</textarea></label><p class="muted">Será aplicada às ${selected.length} ocorrências selecionadas.</p>`,()=>changeSelected({note:$('noteText').value}));};
-function focusMark(mark){state.selected=new Set([mark.id]);const width=180,height=width*$('viewer').clientHeight/$('viewer').clientWidth;state.view={x:mark.x*state.baseW-width/2,y:mark.y*state.baseH-height/2,w:width,h:height};applyView();renderRows();modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> · ${statusNames[mark.status]}</p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${mark.source==='cad'?'Leitura de INSERT':mark.source==='pdf-auto'?'Reconhecimento por amostra':'Marcação manual'}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);}
+function focusMark(mark){state.selected=new Set([mark.id]);const width=180,height=width*$('viewer').clientHeight/$('viewer').clientWidth;state.view={x:mark.x*state.baseW-width/2,y:mark.y*state.baseH-height/2,w:width,h:height};applyView();renderRows();modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${mark.source==='cad'?'Leitura de INSERT':mark.source==='pdf-auto'?'Reconhecimento por amostra':'Marcação manual'}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);}
 
 }

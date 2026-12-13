@@ -14,14 +14,14 @@ $('finishManual').onclick=()=>mode('pan');
 // Rail actions open a destination; collapse remains an explicit panel control.
 function setRailActive(id){
  for(const button of document.querySelectorAll('.nav-rail button')){
-  const active=button.id===id;button.classList.toggle('rail-active',active);button.setAttribute('aria-pressed',String(active));
+  const active=button.id===id;button.classList.toggle('rail-active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  }
 }
 function openProjectPanel(){
  setFocus(false);setSidebarCollapsed(false);mode('pan');setRailActive('railProject');
  if(innerWidth<=1000)setReviewCollapsed(true);
  $('sidebar').scrollTo({top:0});$('sidebar').scrollIntoView({block:'nearest',behavior:'auto'});
- requestAnimationFrame(()=>$('projectSelect').focus({preventScroll:true}));
+ requestAnimationFrame(()=>$('newProject').focus({preventScroll:true}));
 }
 function requestRailDrawing(title,pdfOnly=false){
  const waiting=state.file?.status==='awaiting_conversion'&&!pdfOnly;

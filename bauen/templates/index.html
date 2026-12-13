@@ -1,11 +1,251 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1117"><title>BAUEN · Quantitativos</title><link rel="stylesheet" href="/static/styles.css?v={{ version }}"><link rel="stylesheet" href="/static/clean.css?v={{ version }}"><script defer src="/static/markers.js?v={{ version }}"></script><script type="module" src="/static/app.js?v={{ version }}"></script></head><body class="dark sidebar-collapsed">
-<nav class="nav-rail" aria-label="Navegação principal"><a href="/" class="rail-logo" title="BAUEN Quantitativos"><img src="/static/bauen-symbol.png" alt="BAUEN"></a><button id="railProject" aria-controls="sidebar" class="rail-active" title="Projeto e arquivos" aria-label="Projeto e arquivos"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="rail-label">Projetos e arquivos</span></button><button id="railManual" aria-controls="manualBar" title="Marcar manualmente" aria-label="Marcar manualmente"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span class="rail-label">Marcação manual</span></button><button id="railReview" aria-controls="reviewPanel" title="Resultados" aria-label="Resultados"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg><span class="rail-label">Quantidades</span></button><button id="railSymbols" title="Biblioteca de símbolos" aria-label="Biblioteca de símbolos"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h10M7 12h10M7 17h6"/></svg><span class="rail-label">Biblioteca de símbolos</span></button><button id="railHelp" title="Ajuda" aria-label="Ajuda">?<span class="rail-label">Ajuda</span></button></nav>
-<header class="topbar"><a class="brand" href="/" aria-label="BAUEN início"><span class="brand-word">BAUEN<small>QUANTITATIVOS</small></span></a><button id="sidebarToggle" class="project-trigger" aria-expanded="false" aria-label="Abrir projetos e arquivos" title="Projetos e arquivos"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3"/></svg><span id="projectTitle">Novo levantamento</span><span class="chevron">⌄</span></button><div class="top-actions"><span id="headerSave" class="header-save" aria-live="polite">Tudo salvo</span><button id="commandsBtn" class="command-trigger" title="Buscar ações (Ctrl+K)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span>Ações</span><kbd>Ctrl K</kbd></button><button id="exportMenuBtn" class="menu-trigger" popovertarget="exportMenu" aria-expanded="false" aria-controls="exportMenu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg><span>Exportar</span><span class="chevron" aria-hidden="true">⌄</span></button><button id="viewMenuBtn" class="icon-control" popovertarget="viewMenu" aria-expanded="false" aria-controls="viewMenu" title="Aparência e ajuda" aria-label="Aparência e ajuda"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button></div></header>
-<div id="markerMenu" class="quick-menu marker-menu" popover="auto"><div class="menu-label">MARCAÇÕES NA PLANTA</div><label>Estilo<select id="markerStyle"><option value="ring">Contorno</option><option value="solid">Preenchido</option><option value="dot">Ponto</option></select></label><label>Tamanho<select id="markerSize"><option value="5">Pequeno</option><option value="8">Normal</option><option value="12">Grande</option></select></label><label>Rótulos<select id="markerLabels"><option value="selected">Selecionados</option><option value="none">Nenhum</option><option value="zoom">Ao aproximar</option></select></label><p class="marker-key">Contorno tracejado: pendente · X: excluído</p></div><div id="toolsMenu" class="quick-menu" popover="auto"><div class="menu-label">LEVANTAR</div><button id="symbolsBtn" title="Aplicar vários símbolos já ensinados na planta"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Meus símbolos</span></button><button id="readingAgentsBtn" type="button">Agentes da prancha</button><button id="textBtn" type="button" title="Conferir símbolos pelos códigos próximos">Validar textos</button><button id="equipmentBtn">Trocar equipamento ativo</button><button data-mode="erase" title="Excluir ponto (E)">Excluir ponto <kbd>E</kbd></button><div class="menu-label">BIBLIOTECA</div><button id="sheetsBtn" title="Pranchas técnicas recebidas: importe uma folha para revisá-la no projeto"><span>Pranchas <span class="mini-count">32</span></span></button><button id="referencesBtn" title="Ver amostras de legendas identificadas; exemplos para revisão, não contagens validadas"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/></svg><span>Referências <span class="mini-count">32</span></span></button><button id="newCategory" class="icon" aria-label="Adicionar equipamento">Cadastrar equipamento</button><div class="menu-label">MAIS</div><button id="pilotBtn" title="Registrar exemplos validados para o piloto de IA"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v3M3 12h3m12 0h3M12 18v3M7 7l2 2m6 6 2 2m0-10-2 2m-6 6-2 2"/><circle cx="12" cy="12" r="4"/></svg><span>Piloto IA</span></button><button id="zonesBtn">Áreas excluídas</button><button id="manageFilesBtn">Gerenciar plantas</button><button id="infoBtn" class="info-btn" title="Detalhes e critérios do arquivo">Detalhes do arquivo</button></div>
-<div id="exportMenu" class="quick-menu" popover="auto"><button class="menu-export" id="exportBtn"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg><span>Exportar Excel</span></button><button id="jsonBtn"><span aria-hidden="true">↗</span> Exportar JSON</button></div>
-<div id="viewMenu" class="quick-menu" popover="auto"><div class="menu-label">APARÊNCIA</div><div class="settings-row"><span>Tema claro / escuro</span><button id="themeBtn" class="utility-btn theme-switch" title="Alternar tema" aria-label="Alternar tema"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 15.5A8 8 0 0 1 8.5 4a8 8 0 1 0 11.5 11.5Z"/></svg></button></div><div class="settings-row"><span>Tamanho do texto</span><button id="fontBtn" class="utility-btn" title="Aumentar fonte" aria-label="Aumentar fonte">Aa</button></div><label class="check menu-check"><input type="checkbox" id="showMarks" checked> Exibir marcações</label><div class="menu-label">DADOS</div><button id="dataSettingsBtn">Dados e backup</button><div class="menu-label">APLICATIVO</div><button id="helpBtn" class="utility-btn help-switch" title="Ajuda">Ajuda</button><p class="app-version">BAUEN Quantitativos · v{{ version }}<br>Salvamento automático local</p></div>
-<button id="drawerBackdrop" class="drawer-backdrop" aria-label="Fechar projetos" tabindex="-1"></button><div class="shell"><aside class="sidebar" id="sidebar"><div class="drawer-heading"><h2>Projetos e arquivos</h2><button id="closeProjects" class="icon-control" aria-label="Fechar projetos">×</button></div><div class="side-title"><span>PROJETO</span><button id="newProject" class="icon" title="Novo projeto" aria-label="Novo projeto">+</button></div><select id="projectSelect" aria-label="Projeto"></select><div class="side-title space"><span>PLANTAS</span><span id="fileCount" class="muted">0</span></div><button id="uploadBtn" class="upload"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg><span>Importar planta<small>PDF, DXF ou DWG</small></span></button><input type="file" id="fileInput" accept=".pdf,.dxf,.dwg" hidden><div id="files" class="file-list" role="region" aria-label="Plantas do projeto"></div>
-<button id="manageProjectsBtn" class="manage-projects">Gerenciar projetos</button><div class="side-title space"><span>EQUIPAMENTO ATIVO</span></div><label class="field-label" for="discipline">Disciplina</label><select id="discipline"></select><label class="field-label" for="category">Equipamento</label><select id="category"></select><div class="sidebar-tip" hidden><span class="tip-pulse"></span><p>Escolha o equipamento. Marque cada ponto manualmente ou use uma amostra para buscar semelhantes.</p></div><div class="side-bottom"><button id="historyBtn"><span aria-hidden="true">↺</span> Histórico</button><button id="saveBtn" title="Salvar projeto (Ctrl+S)">Salvar</button><span class="side-save"><span class="save-dot"></span> Dados armazenados localmente</span></div><div id="resizeHandle" role="separator" tabindex="0" aria-label="Redimensionar menu" aria-orientation="vertical"></div></aside><main class="workspace"><div class="workspace-head"><div class="workspace-title"><span id="fileKind">PLANTAS</span><h1 id="fileTitle">Levantamento de equipamentos</h1></div><div class="page-control"><label for="pageSelect">Página</label><select id="pageSelect" aria-label="Página"></select></div></div><div class="sheet-strip"><div id="sheetTabs" class="sheet-tabs" aria-label="Pranchas abertas"></div><button id="addSheetTab" type="button" title="Abrir outra prancha" aria-label="Abrir outra prancha">+</button></div><div class="drawing-layout"><div class="canvas-workbench"><div class="tools compact-tools" role="toolbar" aria-label="Ferramentas do levantamento"><div class="segmented" id="modes"><button data-mode="pan" class="active icon-control" title="Navegar (V)" aria-label="Navegar (V)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 13-1-5a2 2 0 0 1 4-1V5a2 2 0 0 1 4 0v3a2 2 0 0 1 4 0v6c0 5-3 7-6 7-2 0-4-1-5-3l-4-5a2 2 0 0 1 3-2z"/></svg></button><button data-mode="count" title="Marcar equipamentos (C)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Marcar</span></button><button data-mode="select" class="icon-control" title="Selecionar pontos (S)" aria-label="Selecionar pontos (S)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div><span class="tool-divider"></span><button id="autoBtn" class="action-auto"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5h4m8 0h4v4M4 15v4h4m8 0h4v-4M9 12h6m-3-3v6"/></svg><span>Buscar iguais</span></button><button id="toolsMenuBtn" class="menu-trigger" popovertarget="toolsMenu" aria-expanded="false" aria-controls="toolsMenu"><span>Ferramentas</span><span class="chevron" aria-hidden="true">⌄</span></button><div class="toolbar-end"><button id="undoManual" disabled title="Desfazer alteração de marcações (Ctrl+Z)" aria-label="Desfazer (Ctrl+Z)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12"/></svg></button><button id="redoManual" disabled title="Refazer alteração (Ctrl+Y)" aria-label="Refazer (Ctrl+Y)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12"/></svg></button><span class="tool-divider"></span><button id="markerOptions" type="button" popovertarget="markerMenu" title="Personalizar marcadores" aria-label="Personalizar marcadores">◎</button><button id="presentationBtn" type="button" aria-pressed="false" title="Tela cheia de apresentação" aria-label="Tela cheia de apresentação">⛶</button><button id="focusBtn" class="icon-control focus-btn" aria-pressed="false" title="Ampliar a planta e ocultar os resultados"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg><span class="sr-only">Modo foco</span></button></div></div><div id="manualBar" class="manual-bar" hidden><span class="manual-indicator"></span><label for="manualCategory">Marcar</label><select id="manualCategory" aria-label="Equipamento da marcação manual"></select><select id="manualStatus" aria-label="Estado das novas marcações"><option value="confirmed">Confirmado</option><option value="pending">Pendente</option></select><span id="manualCount">Clique em cada equipamento</span><button id="finishManual">Concluir</button></div><div id="cadReviewBar" class="context-bar" hidden><span id="cadReviewLabel"></span><button id="cadReturnPreview">Revisar prévia</button><button id="cadCancelPreview">Encerrar</button></div><div id="viewer" tabindex="0" aria-label="Visualizador de plantas"><svg id="plan" xmlns="http://www.w3.org/2000/svg" aria-label="Planta e marcações"><image id="drawing" x="0" y="0"/><image id="drawingDetail" visibility="hidden" pointer-events="none"/><g id="excludedAreas" pointer-events="none"></g><g id="markers"></g><rect id="selectionBox" visibility="hidden"/></svg><div id="markerStatus" class="marker-status" role="status" aria-live="polite" hidden></div><div id="empty"><span class="empty-symbol">⌑</span><h2>Seu levantamento começa aqui.</h2><p>Importe uma planta para marcar equipamentos<br>e acompanhar as quantidades ao lado.</p><button id="emptyImport" class="primary">Importar primeira planta</button><div class="format-badges"><span>PDF</span><span>DXF</span><span>DWG → DXF</span></div></div><div id="conversion" hidden><h2>DWG aguardando conversão</h2><p id="conversionMessage"></p><ol><li>Abra o DWG no ODA File Converter ou AutoCAD.</li><li>Gere um DXF (recomendado: versão 2018).</li><li>Vincule o DXF abaixo e confira a equivalência visual.</li></ol><button id="convertedBtn" class="primary">Vincular DXF convertido</button><input id="convertedInput" type="file" accept=".dxf" hidden></div><div class="viewer-caption" id="viewerCaption">Roda do mouse para ampliar · Arraste para navegar · Selecione uma amostra para quantificar</div><div class="viewer-zoom" aria-label="Zoom da planta"><button id="zoomOut" title="Reduzir zoom" aria-label="Reduzir zoom">−</button><span id="zoomValue">100%</span><button id="zoomIn" title="Aumentar zoom" aria-label="Aumentar zoom">+</button><span class="tool-divider"></span><button id="fitBtn" class="fit-btn">Ajustar</button></div></div></div><section class="review" id="reviewPanel"><div id="reviewResizeHandle" role="separator" tabindex="0" aria-label="Redimensionar barra de resultados" aria-controls="reviewPanel" aria-orientation="vertical" title="Arraste para ajustar a largura. Use as setas para ajustar pelo teclado."></div><div class="review-head"><div class="review-header-title"><div><div class="eyebrow">CONFERÊNCIA</div><h2>Quantitativos <span id="visibleCount" class="badge">0</span></h2><p id="reviewHint">Revise os resultados identificados e corrija as exceções.</p></div><button type="button" id="reviewToggle" class="review-toggle" aria-expanded="true" aria-label="Recolher resultados" title="Expandir/recolher resultados">⌃</button></div></div><div class="review-content"><div class="stats"><div class="stat"><span class="stat-mark confirmed-mark"></span><div><b id="confirmedCount">0</b><span>Confirmados</span></div></div><div class="stat"><span class="stat-mark pending-mark"></span><div><b id="pendingCount">0</b><span>Pendentes</span></div></div></div><div class="review-tabs"><button id="quantitiesTab" class="active" aria-pressed="true">Quantidades</button><button id="occurrencesTab" aria-pressed="false">Ocorrências</button></div><div id="quantitiesPane"><p class="quantity-scope">Total do projeto · todas as plantas</p><div class="quantity-legend"><span>Equipamento</span><span>Confirmados / pendentes</span></div><div id="summary" class="summary"></div></div><div id="occurrencesPane" hidden><div class="filters"><input id="search" type="search" placeholder="Buscar ocorrências…" title="Buscar equipamento, bloco ou layer" aria-label="Buscar ocorrências"><select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option></select><select id="layerFilter" aria-label="Filtrar ocorrências por layer"><option value="">Todos os layers</option></select></div><div class="batch"><label class="check"><input id="selectAll" type="checkbox" aria-label="Selecionar todas as ocorrências filtradas"> Selecionar todas</label></div><div id="selectionActionsHome" hidden><div id="batchActions" role="region" aria-label="Ações dos equipamentos selecionados" hidden><span id="selectionCount" role="status" aria-live="polite">0 selecionados</span><button id="classifyBtn">Aplicar equipamento ativo</button><button id="confirmBtn">✓ Confirmar</button><button id="rejectBtn">Excluir da contagem</button><button id="pendingBtn">Reabrir</button><button id="noteBtn">Observação</button><button id="clearBtn" class="push">Limpar seleção</button></div></div><div class="table-wrap"><table><thead><tr><th></th><th>Equipamento / bloco</th><th>Disciplina</th><th>Layer / origem</th><th>Página</th><th>Estado</th><th></th></tr></thead><tbody id="rows"></tbody></table><div id="tableEmpty" class="table-empty">Nenhuma ocorrência nesta visualização. Marque pontos manualmente ou use a busca automática.</div></div></div><div class="table-foot"><span id="tableFoot"></span><button id="moreRows" hidden>Mostrar mais 200</button><span id="saveStatus">Tudo salvo</span></div></div></section></div></main></div><div id="toast" role="status" aria-live="polite"></div><div id="busy" hidden><div class="spinner"></div><b id="busyText">Processando…</b><span>O arquivo permanece neste computador.</span></div>
-<dialog id="dialog"><form id="dialogForm"><div class="dialog-head"><h2 id="dialogTitle"></h2><button type="button" id="closeDialog" aria-label="Fechar">×</button></div><div id="dialogContent"></div><div class="dialog-actions"><button type="button" id="cancelDialog">Fechar</button><button type="submit" id="dialogSubmit" class="primary">Salvar</button></div></form></dialog>
-<dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-head"><h2 id="commandTitle">Acesso rápido</h2><button id="closeCommands" aria-label="Fechar busca de ações">×</button></div><input id="commandSearch" type="search" placeholder="O que você quer fazer?" aria-label="Buscar ação" autocomplete="off"><div id="commandResults"></div><p class="command-hint">↑ ↓ navegar · Enter abrir · Esc fechar</p></dialog></body></html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#132d86">
+<title>BAUEN · Quantitativos</title>
+<link rel="stylesheet" href="/static/styles.css?v={{ version }}">
+<script defer src="/static/markers.js?v={{ version }}"></script>
+<script type="module" src="/static/app.js?v={{ version }}"></script>
+</head>
+<body class="sidebar-collapsed">
+
+<!-- Ícones Lucide (licença ISC). Só os usados; cada um é desenhado uma vez e reaproveitado com <use>. -->
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-map-pin-plus" viewBox="0 0 24 24"><path d="M19.914 11.105A7 7 0 0 0 20 10a8 8 0 0 0-16 0c0 4.993 5.539 10.193 7.399 11.799a1 1 0 0 0 1.202 0 32 32 0 0 0 .824-.738"/><circle cx="12" cy="10" r="3"/><path d="M16 18h6"/><path d="M19 15v6"/></symbol>
+<symbol id="i-clipboard-check" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+<symbol id="i-shapes" viewBox="0 0 24 24"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></symbol>
+<symbol id="i-circle-question-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+<symbol id="i-square-dashed-mouse-pointer" viewBox="0 0 24 24"><path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z"/><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h2"/><path d="M14 3h1"/><path d="M3 9v1"/><path d="M21 9v2"/><path d="M3 14v1"/></symbol>
+<symbol id="i-scan-search" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></symbol>
+<symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+<symbol id="i-redo-2" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+<symbol id="i-presentation" viewBox="0 0 24 24"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></symbol>
+<symbol id="i-maximize-2" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+<symbol id="i-locate-fixed" viewBox="0 0 24 24"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<nav class="nav-rail" aria-label="Navegação principal">
+  <a href="/" title="BAUEN Quantitativos"><img src="/static/bauen-symbol.png" width="30" height="32" alt="BAUEN"></a>
+  <button id="railProject" aria-controls="sidebar" title="Projetos e arquivos" aria-label="Projetos e arquivos"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg></button>
+  <button id="railManual" aria-controls="manualBar" title="Marcar manualmente" aria-label="Marcar manualmente"><svg class="i" aria-hidden="true"><use href="#i-map-pin-plus"/></svg></button>
+  <button id="railReview" aria-controls="reviewPanel" title="Quantidades e ocorrências" aria-label="Quantidades e ocorrências"><svg class="i" aria-hidden="true"><use href="#i-clipboard-check"/></svg></button>
+  <button id="railSymbols" title="Biblioteca de símbolos" aria-label="Biblioteca de símbolos"><svg class="i" aria-hidden="true"><use href="#i-shapes"/></svg></button>
+  <button id="railHelp" title="Ajuda" aria-label="Ajuda"><svg class="i" aria-hidden="true"><use href="#i-circle-question-mark"/></svg></button>
+</nav>
+
+<header class="topbar">
+  <button id="sidebarToggle" class="icon-btn" aria-controls="sidebar" aria-expanded="false" title="Abrir projetos e arquivos" aria-label="Abrir projetos e arquivos"><svg class="i" aria-hidden="true"><use href="#i-panel-left"/></svg></button>
+  <select id="projectSelect" title="Obra / projeto" aria-label="Obra / projeto"></select>
+  <button id="commandsBtn" class="searchbar" title="Buscar ações (Ctrl+K)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Buscar ações e ferramentas</span><kbd>Ctrl K</kbd></button>
+  <button id="viewMenuBtn" class="avatar" popovertarget="viewMenu" aria-expanded="false" aria-controls="viewMenu" title="Ajustes e ajuda" aria-label="Ajustes e ajuda">BQ</button>
+</header>
+
+<div id="markerMenu" class="quick-menu" popover="auto">
+  <p class="menu-label">Marcações na planta</p>
+  <label>Estilo<select id="markerStyle"><option value="ring">Contorno</option><option value="solid">Preenchido</option><option value="dot">Ponto</option></select></label>
+  <label>Tamanho<select id="markerSize"><option value="5">Pequeno</option><option value="8">Normal</option><option value="12">Grande</option></select></label>
+  <label>Rótulos<select id="markerLabels"><option value="selected">Selecionados</option><option value="none">Nenhum</option><option value="zoom">Ao aproximar</option></select></label>
+  <p class="menu-note">Contorno tracejado: pendente · X: excluído</p>
+</div>
+
+<div id="toolsMenu" class="quick-menu" popover="auto">
+  <p class="menu-label">Levantar</p>
+  <button id="symbolsBtn" title="Aplicar vários símbolos já ensinados na planta">Meus símbolos</button>
+  <button id="readingAgentsBtn" type="button">Agentes da prancha</button>
+  <button id="textBtn" type="button" title="Conferir símbolos pelos códigos próximos">Validar textos</button>
+  <button id="equipmentBtn">Trocar equipamento ativo</button>
+  <button data-mode="erase" title="Excluir ponto (E)">Excluir ponto <kbd>E</kbd></button>
+  <p class="menu-label">Biblioteca</p>
+  <button id="sheetsBtn" title="Pranchas técnicas recebidas: importe uma folha para revisá-la no projeto">Pranchas <span class="badge mini-count">32</span></button>
+  <button id="referencesBtn" title="Ver amostras de legendas identificadas; exemplos para revisão, não contagens validadas">Referências <span class="badge">32</span></button>
+  <button id="newCategory">Cadastrar equipamento</button>
+  <p class="menu-label">Mais</p>
+  <button id="pilotBtn" title="Registrar exemplos validados para o piloto de IA">Piloto IA</button>
+  <button id="zonesBtn">Áreas excluídas</button>
+  <button id="manageFilesBtn">Gerenciar plantas</button>
+  <button id="infoBtn" title="Detalhes e critérios do arquivo">Detalhes do arquivo</button>
+</div>
+
+<div id="exportMenu" class="quick-menu" popover="auto">
+  <button id="exportBtn">Exportar Excel</button>
+  <button id="jsonBtn">Exportar JSON</button>
+</div>
+
+<div id="viewMenu" class="quick-menu" popover="auto">
+  <p class="menu-label">Aparência</p>
+  <div class="settings-row"><span>Tamanho do texto</span><button id="fontBtn" title="Usar fonte maior" aria-label="Usar fonte maior">Aa</button></div>
+  <label class="check"><input type="checkbox" id="showMarks" checked> Exibir marcações</label>
+  <p class="menu-label">Dados</p>
+  <button id="dataSettingsBtn">Dados e backup</button>
+  <p class="menu-label">Aplicativo</p>
+  <button id="helpBtn">Ajuda</button>
+  <p class="menu-note">BAUEN Quantitativos · v{{ version }}<br>Salvamento automático local</p>
+</div>
+
+<button id="drawerBackdrop" class="drawer-backdrop" aria-label="Fechar projetos" tabindex="-1"></button>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Projetos e arquivos">
+    <div class="panel-head"><h2>Projetos e arquivos</h2><button id="closeProjects" class="icon-btn" title="Fechar painel" aria-label="Fechar projetos"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="pair"><button id="newProject">Novo projeto</button><button id="manageProjectsBtn" title="Gerenciar projetos" aria-label="Gerenciar projetos">Gerenciar</button></div>
+
+    <h3>Plantas <span id="fileCount" class="badge">0</span></h3>
+    <button id="uploadBtn" title="PDF, DXF ou DWG"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar planta</button>
+    <input type="file" id="fileInput" accept=".pdf,.dxf,.dwg" hidden>
+    <div id="files" class="file-list" role="region" aria-label="Plantas do projeto"></div>
+
+    <div class="side-block">
+      <label for="discipline">Disciplina</label>
+      <select id="discipline"></select>
+      <label for="category">Equipamento ativo</label>
+      <select id="category"></select>
+    </div>
+
+    <div class="side-block pair"><button id="historyBtn">Histórico</button><button id="saveBtn" title="Salvar projeto (Ctrl+S)">Salvar</button></div>
+    <div id="resizeHandle" role="separator" tabindex="0" aria-label="Redimensionar painel de projetos" aria-orientation="vertical"></div>
+  </aside>
+
+  <main class="workspace">
+    <div class="page-head">
+      <div class="page-title">
+        <h1 id="fileTitle">Levantamento de equipamentos</h1>
+        <p><span id="fileKind">Levantamento</span> · Confirmados no projeto: <b id="confirmedCount">0</b> · Pendentes: <b id="pendingCount">0</b> · <span id="saveStatus" aria-live="polite">Tudo salvo</span></p>
+      </div>
+      <select id="pageSelect" title="Página da planta" aria-label="Página"></select>
+      <button id="exportMenuBtn" class="primary" popovertarget="exportMenu" aria-expanded="false" aria-controls="exportMenu"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Exportar<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+    </div>
+
+    <div class="sheet-strip">
+      <div id="sheetTabs" class="tabs sheet-tabs" aria-label="Pranchas abertas"></div>
+      <button id="addSheetTab" class="icon-btn" type="button" title="Abrir outra prancha" aria-label="Abrir outra prancha"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </div>
+
+    <div class="drawing-layout">
+      <div class="canvas-workbench">
+        <div class="toolbar" role="toolbar" aria-label="Ferramentas do levantamento">
+          <div class="tabs">
+            <button data-mode="pan" class="active" title="Navegar (V)" aria-label="Navegar (V)"><svg class="i" aria-hidden="true"><use href="#i-hand"/></svg></button>
+            <button data-mode="count" title="Marcar equipamentos (C)"><svg class="i" aria-hidden="true"><use href="#i-map-pin-plus"/></svg><span>Marcar</span></button>
+            <button data-mode="select" title="Selecionar pontos (S)" aria-label="Selecionar pontos (S)"><svg class="i" aria-hidden="true"><use href="#i-square-dashed-mouse-pointer"/></svg></button>
+          </div>
+          <button id="autoBtn"><svg class="i" aria-hidden="true"><use href="#i-scan-search"/></svg>Buscar iguais</button>
+          <button id="toolsMenuBtn" popovertarget="toolsMenu" aria-expanded="false" aria-controls="toolsMenu">Ferramentas<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="toolbar-end">
+            <button id="undoManual" class="icon-btn" disabled title="Desfazer alteração de marcações (Ctrl+Z)" aria-label="Desfazer (Ctrl+Z)"><svg class="i" aria-hidden="true"><use href="#i-undo-2"/></svg></button>
+            <button id="redoManual" class="icon-btn" disabled title="Refazer alteração (Ctrl+Y)" aria-label="Refazer (Ctrl+Y)"><svg class="i" aria-hidden="true"><use href="#i-redo-2"/></svg></button>
+            <button id="markerOptions" class="icon-btn" type="button" popovertarget="markerMenu" title="Personalizar marcadores" aria-label="Personalizar marcadores"><svg class="i" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
+            <button id="presentationBtn" class="icon-btn" type="button" aria-pressed="false" title="Tela cheia de apresentação" aria-label="Tela cheia de apresentação"><svg class="i" aria-hidden="true"><use href="#i-presentation"/></svg></button>
+            <button id="focusBtn" class="icon-btn" aria-pressed="false" title="Ampliar a planta e ocultar os resultados"><svg class="i" aria-hidden="true"><use href="#i-maximize-2"/></svg><span class="sr-only">Modo foco</span></button>
+          </div>
+        </div>
+
+        <div id="manualBar" class="context-bar" hidden>
+          <label for="manualCategory">Marcar</label>
+          <select id="manualCategory" aria-label="Equipamento da marcação manual"></select>
+          <select id="manualStatus" aria-label="Estado das novas marcações"><option value="confirmed">Confirmado</option><option value="pending">Pendente</option></select>
+          <span id="manualCount">Clique em cada equipamento</span>
+          <button id="finishManual">Concluir</button>
+        </div>
+        <div id="cadReviewBar" class="context-bar" hidden><span id="cadReviewLabel"></span><button id="cadReturnPreview">Revisar prévia</button><button id="cadCancelPreview">Encerrar</button></div>
+
+        <div id="viewer" tabindex="0" aria-label="Visualizador de plantas">
+          <svg id="plan" class="pan" xmlns="http://www.w3.org/2000/svg" aria-label="Planta e marcações"><image id="drawing" x="0" y="0"/><image id="drawingDetail" visibility="hidden" pointer-events="none"/><g id="excludedAreas" pointer-events="none"></g><g id="markers"></g><rect id="selectionBox" visibility="hidden"/></svg>
+          <div id="markerStatus" class="marker-status" role="status" aria-live="polite" hidden></div>
+          <div id="empty" class="notice">
+            <h2>Seu levantamento começa aqui</h2>
+            <p>Importe uma planta para marcar equipamentos e acompanhar as quantidades ao lado.</p>
+            <button id="emptyImport" class="primary"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar primeira planta</button>
+            <p>PDF, DXF ou DWG convertido para DXF</p>
+          </div>
+          <div id="conversion" class="notice" hidden>
+            <h2>DWG aguardando conversão</h2>
+            <p id="conversionMessage"></p>
+            <ol><li>Abra o DWG no ODA File Converter ou AutoCAD.</li><li>Gere um DXF (recomendado: versão 2018).</li><li>Vincule o DXF abaixo e confira a equivalência visual.</li></ol>
+            <button id="convertedBtn" class="primary">Vincular DXF convertido</button>
+            <input id="convertedInput" type="file" accept=".dxf" hidden>
+          </div>
+          <div class="viewer-caption" id="viewerCaption">Roda do mouse para ampliar · Arraste para navegar · Selecione uma amostra para quantificar</div>
+          <div class="viewer-zoom" aria-label="Zoom da planta">
+            <button id="zoomOut" title="Reduzir zoom" aria-label="Reduzir zoom"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button>
+            <span id="zoomValue">100%</span>
+            <button id="zoomIn" title="Aumentar zoom" aria-label="Aumentar zoom"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button id="fitBtn">Ajustar</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="review" id="reviewPanel" aria-label="Quantitativos">
+        <div id="reviewResizeHandle" role="separator" tabindex="0" aria-label="Redimensionar barra de resultados" aria-controls="reviewPanel" aria-orientation="vertical" title="Arraste para ajustar a largura. Use as setas para ajustar pelo teclado."></div>
+        <div class="review-head">
+          <div class="tabs"><button id="quantitiesTab" class="active" aria-pressed="true">Quantidades</button><button id="occurrencesTab" aria-pressed="false">Ocorrências<span id="visibleCount" title="Ocorrências nesta página">0</span></button></div>
+          <button type="button" id="reviewToggle" class="icon-btn" aria-expanded="true" aria-label="Recolher resultados" title="Recolher resultados"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        </div>
+        <div class="review-content">
+          <div id="quantitiesPane">
+            <p class="scope"><span id="projectTitle">Novo levantamento</span> · todas as plantas</p>
+            <div id="summary"><p class="table-empty">Crie um projeto e importe uma planta para começar a contagem.</p></div>
+          </div>
+          <div id="occurrencesPane" hidden>
+            <div class="filters">
+              <input id="search" type="search" placeholder="Buscar ocorrências…" title="Buscar equipamento, bloco ou layer" aria-label="Buscar ocorrências">
+              <select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option></select>
+              <select id="layerFilter" aria-label="Filtrar ocorrências por layer"><option value="">Todos os layers</option></select>
+            </div>
+            <label class="check select-all"><input id="selectAll" type="checkbox" aria-label="Selecionar todas as ocorrências filtradas"> Selecionar todas</label>
+            <div id="selectionActionsHome" hidden>
+              <div id="batchActions" role="region" aria-label="Ações dos equipamentos selecionados" hidden>
+                <span id="selectionCount" role="status" aria-live="polite">0 selecionados</span>
+                <button id="confirmBtn" class="primary">Confirmar</button>
+                <button id="rejectBtn">Excluir da contagem</button>
+                <button id="pendingBtn">Reabrir</button>
+                <button id="noteBtn">Observação</button>
+                <button id="classifyBtn">Aplicar equipamento ativo</button>
+                <button id="clearBtn">Limpar seleção</button>
+              </div>
+            </div>
+            <table class="occurrences">
+              <thead><tr><th><span class="sr-only">Selecionar</span></th><th>Equipamento</th><th>Layer / origem</th><th class="num">Pág.</th><th>Estado</th><th><span class="sr-only">Localizar</span></th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+            <p id="tableEmpty" class="table-empty">Nenhuma ocorrência nesta visualização. Marque pontos manualmente ou use a busca automática.</p>
+            <div class="table-foot"><span id="tableFoot"></span><button id="moreRows" hidden>Mostrar mais 200</button></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="busy" hidden><b id="busyText">Processando…</b><span>O arquivo permanece neste computador.</span></div>
+
+<dialog id="dialog">
+  <form id="dialogForm">
+    <div class="panel-head"><h2 id="dialogTitle"></h2><button type="button" id="closeDialog" class="icon-btn" title="Fechar" aria-label="Fechar"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div id="dialogContent"></div>
+    <div class="dialog-actions"><button type="button" id="cancelDialog">Fechar</button><button type="submit" id="dialogSubmit" class="primary">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="commandDialog" aria-labelledby="commandTitle">
+  <div class="panel-head"><h2 id="commandTitle">Acesso rápido</h2><button id="closeCommands" class="icon-btn" title="Fechar" aria-label="Fechar busca de ações"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <input id="commandSearch" type="search" placeholder="O que você quer fazer?" aria-label="Buscar ação" autocomplete="off">
+  <div id="commandResults"></div>
+  <p class="menu-note">↑ ↓ navegar · Enter abrir · Esc fechar</p>
+</dialog>
+</body>
+</html>

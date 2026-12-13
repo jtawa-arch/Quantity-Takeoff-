@@ -2,7 +2,7 @@ import { $, state, ns, statusNames, esc, quickActions } from './context.js';
 import {register,useActions} from './registry.js';
 const {activeCategory,modal,normalize,renderCatalog,setReviewCollapsed,setSidebarCollapsed,toast}=useActions(["activeCategory", "modal", "normalize", "renderCatalog", "setReviewCollapsed", "setSidebarCollapsed", "toast"]);
 export function initialize(){
-register({closeQuickMenus,executeQuickAction,openQuickActions,paintQuickActions,positionQuickMenu,syncHeaderSave});
+register({closeQuickMenus,executeQuickAction,openQuickActions,paintQuickActions,positionQuickMenu});
 'use strict';
 // Every quick action delegates to an existing, tested application control.
 quickActions.push(...[
@@ -58,9 +58,6 @@ $('equipmentBtn').onclick=()=>{
  modal('Equipamento ativo',`<label>Disciplina / equipamento<select id="chooseEquipment">${state.catalog.map(c=>`<option value="${esc(c.id)}" ${c.id===activeCategory()?.id?'selected':''}>${esc(c.discipline)} · ${esc(c.name)}</option>`).join('')}</select></label>`,async()=>{renderCatalog($('chooseEquipment').value);toast('Equipamento ativo atualizado.');},'Usar equipamento');
 };
 
-// Reuse actual save status, including failures and queued writes.
-function syncHeaderSave(){$('headerSave').textContent=$('saveStatus').textContent;}
-new MutationObserver(syncHeaderSave).observe($('saveStatus'),{childList:true,characterData:true,subtree:true});syncHeaderSave();
 let filteredQuickActions=[],quickIndex=0;
 function paintQuickActions(){
  const q=normalize($('commandSearch').value);

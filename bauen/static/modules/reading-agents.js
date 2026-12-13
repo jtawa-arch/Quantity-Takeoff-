@@ -79,7 +79,7 @@ export function initialize(){
         const report=codes.map((code,i)=>{
             const rows=byCode.get(code);
             const ports=rows.reduce((sum,r)=>sum+r.rule.points_rj45,0);
-            return '<tr><td>'+esc(code)+'</td><td>'+rows.length+'</td><td>'+ports+'</td><td><button type="button" data-valid="'+i+'">Ver evidências</button></td></tr>';
+            return '<tr><td>'+esc(code)+'</td><td class="num">'+rows.length+'</td><td class="num">'+ports+'</td><td><button type="button" data-valid="'+i+'">Ver evidências</button></td></tr>';
         }).join('');
         const issues=alerts.map(a=>({...a,points:[...a.points],evidence:a.points.map(()=>null)}));
         for(const row of review){
@@ -94,7 +94,7 @@ export function initialize(){
         actions.modal('Agentes da prancha · página '+(state.page+1),
             '<h3>'+validated.length+' novas posições validadas pelos agentes</h3>'+
             '<p>Código e símbolo exclusivos, com distância semelhante em pelo menos três posições. Exclua legendas e detalhes em Ferramentas antes de incorporar.</p>'+
-            (report?'<div class="symbol-text-table"><table><thead><tr><th>Código</th><th>Posições</th><th>RJ45</th><th>Planta</th></tr></thead><tbody>'+report+'</tbody></table></div>':'')+
+            (report?'<div class="symbol-text-table"><table><thead><tr><th>Código</th><th class="num">Posições</th><th class="num">RJ45</th><th>Planta</th></tr></thead><tbody>'+report+'</tbody></table></div>':'')+
             (alignments.length?'<button type="button" id="inspectAlignment">Conferir '+alignments.length+' marcações a centralizar</button>':'')+
             '<details><summary>Revisão · '+issues.length+' tipos de ocorrência</summary><div class="symbol-text-rows">'+(warnings||'Nenhuma ocorrência sinalizada.')+'</div></details>'+
             '<details><summary>Quantitativo já salvo</summary>'+(savedRows||'Nenhuma posição salva fora das áreas excluídas.')+'</details>'+
