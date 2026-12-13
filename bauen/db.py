@@ -42,6 +42,10 @@ def connect(path):
         raise
     finally: db.close()
 
+def reference_symbols():
+    manifest=Path(__file__).resolve().parent/'static'/'reference_library'/'manifesto.json'
+    return json.loads(manifest.read_text(encoding='utf-8')).get('symbols',[]) if manifest.is_file() else []
+
 def init(path):
     with connect(path) as db:
         db.executescript('''
@@ -104,13 +108,11 @@ def init(path):
         # Enrich built-in categories from visually identified legend references.
         # Reference samples are NOT annotations of counted devices and are never
         # automatically imported as confirmed marks.
-        manifest_path=Path(__file__).resolve().parent/'static'/'reference_library'/'manifesto.json'
-        if manifest_path.is_file():
-            for entry in json.loads(manifest_path.read_text(encoding='utf-8')).get('symbols',[]):
-                palette={'SDAI':'#e54848','SCA':'#cc35cd','CFTV':'#0891b2',
-                         'TELECOM':'#8b5cf6','INFRAESTRUTURA':'#64748b'}
-                db.execute('INSERT OR IGNORE INTO catalog(id,discipline,name,color) VALUES(?,?,?,?)',
-                           (entry['id'],entry['discipline'],entry['name'],palette.get(entry['discipline'],'#64748b')))
+        palette={'SDAI':'#e54848','SCA':'#cc35cd','CFTV':'#0891b2',
+                 'TELECOM':'#8b5cf6','INFRAESTRUTURA':'#64748b'}
+        for entry in reference_symbols():
+            db.execute('INSERT OR IGNORE INTO catalog(id,discipline,name,color) VALUES(?,?,?,?)',
+                       (entry['id'],entry['discipline'],entry['name'],palette.get(entry['discipline'],'#64748b')))
 
 def audit(db, project, action, entity, before=None, after=None):
     db.execute('INSERT INTO audit(project_id,action,entity_id,before_json,after_json,created) VALUES(?,?,?,?,?,?)',

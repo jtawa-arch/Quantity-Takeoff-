@@ -104,6 +104,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.update([a,b],status='confirmed').status_code,409)
         rows=self.c.get(f'/api/v1/files/{id}/marks').json;self.assertEqual(next(m for m in rows if m['id']==a['id'])['status'],'pending')
     def test_formula_injection(self):
+        self.c=create_app(self.root/'data',disciplines=('SDAI','=2+2')).test_client()
         cat=self.c.post('/api/v1/catalog',json={'name':'=1+1','discipline':'=2+2'},headers=H).json['id'];id=self.file();m=self.add(id,cat=cat).json;self.update([m],status='confirmed',note='=HYPERLINK("evil")')
         wb=load_workbook(io.BytesIO(self.c.get(f'/api/v1/projects/{self.project}/export.xlsx').data))
         for sheet in wb:

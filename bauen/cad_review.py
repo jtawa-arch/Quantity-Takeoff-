@@ -35,18 +35,18 @@ def visibility(path):
 
 
 def register(app,root,Problem,data,file_row):
-    dbpath=app.config['DB_PATH'];secret=secrets.token_bytes(32)
+    dbpath=app.config['DB_PATH'];scope=app.config['SCOPE'];secret=secrets.token_bytes(32)
     def build(db,id,body):
         file=file_row(db,id);category=body.get('category_id');sources=body.get('sources')
         if file['kind'] not in ('dxf','dwg') or file['status']!='ready':raise Problem('Abra um DXF pronto para revisar blocos.')
         if not isinstance(sources,list) or not 0<len(sources)<=500:raise Problem('Selecione os blocos/layers.')
-        if not isinstance(category,str) or not db.execute('SELECT 1 FROM catalog WHERE id=?',(category,)).fetchone():raise Problem('Selecione um equipamento válido.')
+        if not scope.category(db,category):raise Problem('Selecione um equipamento válido.')
         selected=set()
         for source in sources:
             if not isinstance(source,dict) or not all(isinstance(source.get(k),str) for k in ('block','layer')):
                 raise Problem('Bloco/layer inválido.')
             selected.add((source['block'],source['layer']))
-        rows=[dict(r) for r in db.execute("SELECT * FROM marks WHERE file_id=? AND source='cad' ORDER BY id",(id,))
+        rows=[dict(r) for r in db.execute(f"SELECT * FROM marks WHERE file_id=? AND source='cad' AND {scope.marks()} ORDER BY id",(id,))
               if (r['block'],r['layer']) in selected]
         if not rows:raise Problem('Nenhum bloco corresponde à seleção.')
         source=file['converted_path'] or file['path']

@@ -17,6 +17,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `requirements.txt` | Versões das dependências diretas |
 | `bauen/app.py` | Rotas, validações, transações e controle de concorrência |
 | `bauen/db.py` | Esquema SQLite, catálogo inicial, IDs e histórico |
+| `bauen/scope.py` | Disciplinas em uso; filtro comum das rotas, totais e exportação |
 | `bauen/importers.py` | PDF, extração/renderização DXF e adaptador DWG |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/templates/index.html` | Estrutura da aplicação |
@@ -36,6 +37,12 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 - **audit**: ação, entidade, antes/depois e data UTC. Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
 
 Estados das ocorrências: `pending`, `confirmed`, `rejected`. Toda nova ocorrência fica pendente. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada. As demais continuam exportadas em abas separadas.
+
+O banco continua com várias disciplinas em `catalog.discipline`. `scope.py` define as
+que estão em uso (hoje, SDAI) e fornece o filtro aplicado por todas as rotas. As
+marcações das demais não são alteradas nem somadas: a tela e a exportação informam
+apenas quantas são. Para voltar a usar uma disciplina, inclua-a em `ACTIVE`. Com mais
+de uma, a interface volta a mostrar a disciplina ao lado do nome do equipamento.
 
 O hash do arquivo original bloqueia reimportação idêntica no mesmo projeto. Isso não detecta sobreposição entre revisões ou entre plantas. Uma marcação manual repetida da mesma categoria em até 0,001 da largura/altura normalizada é recusada; inspeção manual continua necessária para sobreposição com candidatos CAD não classificados.
 

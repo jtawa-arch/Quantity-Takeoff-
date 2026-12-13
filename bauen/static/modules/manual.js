@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, esc, quickActions } from './context.js';
+import { $, state, equipmentOptions } from './context.js';
 import {register,useActions} from './registry.js';
 const {activeCategory,api,category,changeSelected,loadPage,mode,renderMarkers,renderRows,renderSummary,run,toast,zoom}=useActions(["activeCategory", "api", "category", "changeSelected", "loadPage", "mode", "renderMarkers", "renderRows", "renderSummary", "run", "toast", "zoom"]);
 export function initialize(){
@@ -10,9 +10,7 @@ function recordEdit(file,entry){const h=historyFor(file);h.undo.push(entry);h.re
 function syncManualUI(){
  const cat=activeCategory(),ready=state.file?.status==='ready',manual=state.mode==='count';
  $('manualBar').hidden=!manual||!ready;
- const select=$('manualCategory');
- select.innerHTML=state.catalog.map(c=>`<option value="${esc(c.id)}">${esc(c.discipline)} · ${esc(c.name)}</option>`).join('');
- select.value=cat?.id||'';
+ $('manualCategory').innerHTML=equipmentOptions(cat?.id);
  const total=state.marks.filter(m=>m.page===state.page&&m.source==='manual'&&m.category_id===cat?.id&&m.status!=='rejected').length;
  $('manualCount').textContent=manualPending?`${manualPending} ponto(s) salvando…`:`${total} ponto(s) manuais · clique para adicionar`;
  const history=historyFor();$('undoManual').disabled=!history.undo.length&&!manualPending;$('redoManual').disabled=!history.redo.length||manualPending>0;

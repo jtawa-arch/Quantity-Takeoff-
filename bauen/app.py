@@ -19,7 +19,8 @@ from .tasks import register as register_tasks, progress
 from .quality import register as register_quality
 from PIL import Image
 from werkzeug.exceptions import HTTPException
-from .db import connect, init, uid, now, audit
+from .db import connect, init, uid, now, audit, reference_symbols
+from .scope import ACTIVE, Scope
 from .importers import pdf_import, dxf_import, pdf_template_matches, convert_dwg, converter_status
 from .vector_match import pdf_vector_matches, pdf_vector_geometry, pdf_match_geometries
 from .hybrid_match import find_hybrid_matches, match_saved_symbol
@@ -32,8 +33,8 @@ from .reference_corpus import sheets as reference_sheets, sheet_by_id, source_fo
 class Problem(Exception):
     def __init__(self,message,status=400):self.message=message;self.status=status
 
-def create_app(data_dir=None):
-    app=Flask(__name__,static_folder='static',static_url_path='/static')
+def create_app(data_dir=None,disciplines=ACTIVE):
+    app=Flask(__name__,static_folder='static',static_url_path='/static');scope=Scope(disciplines)
     root=Path(data_dir).expanduser().resolve() if data_dir else storage.default_data_dir().resolve()
     legacy=Path(__file__).resolve().parent.parent/'data'
     # One-time migration only when the destination is empty and a local legacy
@@ -50,7 +51,7 @@ def create_app(data_dir=None):
         if needs_upgrade:storage.create_backup(root)
     init(dbpath)
     app.config.update(MAX_CONTENT_LENGTH=100*1024*1024,TRUSTED_HOSTS=['localhost','127.0.0.1','[::1]'],
-                      DB_PATH=dbpath,DATA_DIR=root,VERSION=__version__)
+                      DB_PATH=dbpath,DATA_DIR=root,VERSION=__version__,SCOPE=scope)
     data_gate=threading.RLock()
 
     @app.before_request
@@ -142,7 +143,7 @@ def create_app(data_dir=None):
         rejeitada pelo revisor, ela não poderá voltar por outra amostra.
         """
         text_marks=[dict(r) for r in db.execute(
-            "SELECT * FROM marks WHERE file_id=? AND page=? AND source='pdf-text'",(file_id,page))]
+            f"SELECT * FROM marks WHERE file_id=? AND page=? AND source='pdf-text' AND {scope.marks()}",(file_id,page))]
         if not text_marks:return proposals,0
         remaining=[];linked=0;used=set()
         for candidate in sorted(proposals,key=lambda p:p.get('score',0),reverse=True):
@@ -196,7 +197,9 @@ def create_app(data_dir=None):
         return f'files/{file_id}/pilot/{label_id}.png'
 
     @app.get('/')
-    def index():return render_template('index.html',version=__version__)
+    def index():
+        references=sum(entry['discipline'] in scope.disciplines for entry in reference_symbols())
+        return render_template('index.html',version=__version__,disciplines=scope.disciplines,references=references)
 
     @app.get('/api/v1/health')
     def health():return jsonify(version=__version__,mode='local-single-user',dwg=converter_status())
@@ -214,18 +217,19 @@ def create_app(data_dir=None):
 
     @app.get('/api/v1/catalog')
     def catalog():
-        with connect(dbpath) as db:return jsonify([dict(r) for r in db.execute('SELECT * FROM catalog ORDER BY discipline,name')])
+        with connect(dbpath) as db:return jsonify([dict(r) for r in db.execute(f'SELECT * FROM catalog WHERE id IN ({scope.categories}) ORDER BY discipline,name')])
 
     @app.post('/api/v1/catalog')
     def add_category():
-        b=data();name=text(b.get('name'),'Equipamento');disc=text(b.get('discipline'),'Disciplina',40);color=b.get('color','#2563eb')
+        b=data();name=text(b.get('name'),'Equipamento');disc=b.get('discipline',scope.disciplines[0]);color=b.get('color','#2563eb')
+        if disc not in scope.disciplines:raise Problem('Disciplina fora de uso. Use: '+', '.join(scope.disciplines)+'.')
         if not isinstance(color,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',color):raise Problem('Cor inválida.')
         id='CUSTOM-'+uid()[:12]
         with connect(dbpath) as db:db.execute('INSERT INTO catalog VALUES(?,?,?,?)',(id,disc,name,color))
         return jsonify(id=id),201
 
     def nomenclature_rules(db, project):
-        """Padrões básicos + sobreposições configuradas apenas neste projeto."""
+        """Padrões básicos + sobreposições deste projeto, só de equipamentos em uso."""
         overrides = {}
         for row in db.execute('SELECT * FROM nomenclature_rules WHERE project_id=?',(project,)):
             item = dict(row)
@@ -233,7 +237,10 @@ def create_app(data_dir=None):
             item['compatible_categories'] = json.loads(item['compatible_categories'])
             overrides[item['pattern']] = item
         defaults = [dict(rule, id='default:'+rule['pattern'], active=rule.get('active',True)) for rule in default_rules()]
-        return [overrides.pop(rule['pattern'], rule) for rule in defaults] + list(overrides.values())
+        rules = [overrides.pop(rule['pattern'], rule) for rule in defaults] + list(overrides.values())
+        allowed = scope.ids(db)
+        return [dict(rule, compatible_categories=[c for c in rule['compatible_categories'] if c in allowed])
+                for rule in rules if rule['category_id'] in allowed]
 
     @app.get('/api/v1/projects/<id>/nomenclature-rules')
     def list_nomenclature_rules(id):
@@ -263,7 +270,7 @@ def create_app(data_dir=None):
             raise Problem(str(exc)) from exc
         with connect(dbpath) as db:
             project_row(db,id)
-            missing=[c for c in compatible if not db.execute('SELECT 1 FROM catalog WHERE id=?',(c,)).fetchone()]
+            missing=[c for c in compatible if not scope.category(db,c)]
             if missing:raise Problem('Categoria não cadastrada: '+missing[0])
             previous=db.execute('SELECT * FROM nomenclature_rules WHERE project_id=? AND pattern=?',(id,pattern)).fetchone()
             rule_id=previous['id'] if previous else uid()
@@ -274,7 +281,8 @@ def create_app(data_dir=None):
                 family=excluded.family,port_mode=excluded.port_mode,port_value=excluded.port_value,
                 compatible_categories=excluded.compatible_categories,active=excluded.active''',
                 (rule_id,id,pattern,category_id,family,mode,ports,json.dumps(compatible),int(active),now()))
-            audit(db,id,'nomenclature.rule',rule_id,after={'pattern':pattern,'category_id':category_id,
+            audit(db,id,'nomenclature.rule',rule_id,before=dict(previous) if previous else None,
+                after={'pattern':pattern,'category_id':category_id,
                 'family':family,'port_mode':mode,'port_value':ports,'active':active})
         return jsonify(id=rule_id,pattern=pattern),201 if previous is None else 200
 
@@ -298,7 +306,7 @@ def create_app(data_dir=None):
             if not 0<=page<len(pages):raise Problem('Página inválida.')
             rules=nomenclature_rules(db,file['project_id'])
             masks=zones.load(db,id,page)
-            current=zones.outside(masks,[dict(m) for m in db.execute('SELECT * FROM marks WHERE file_id=? AND page=?',(id,page))],page)
+            current=zones.outside(masks,[dict(m) for m in db.execute(f'SELECT * FROM marks WHERE file_id=? AND page=? AND {scope.marks()}',(id,page))],page)
             for mark in current:mark['attrs']=json.loads(mark['attrs'])
         if not [r for r in rules if r.get('active')]:raise Problem('Cadastre ao menos uma nomenclatura ativa no projeto.')
         source=Path(file['path'])
@@ -334,8 +342,8 @@ def create_app(data_dir=None):
                         if outcome=='conflict' and row['status']=='confirmed':applied['conflicts_reopened']+=1
                     elif outcome=='text_only':
                         # Proteção trans-categoria (inclui descartes manuais).
-                        nearby=db.execute('''SELECT id FROM marks WHERE file_id=? AND page=?
-                          AND abs(x-?)<? AND abs(y-?)<?''',
+                        nearby=db.execute(f'''SELECT id FROM marks WHERE file_id=? AND page=?
+                          AND abs(x-?)<? AND abs(y-?)<? AND {scope.marks()}''',
                           (id,page,entry['x'],12/width,entry['y'],12/height)).fetchall()
                         if nearby:
                             applied['duplicate_suppressed']+=1
@@ -512,7 +520,7 @@ def create_app(data_dir=None):
     @app.get('/api/v1/files/<id>/marks')
     def marks(id):
         with connect(dbpath) as db:
-            file_row(db,id);rows=[dict(r) for r in db.execute('SELECT * FROM marks WHERE file_id=? ORDER BY created,id',(id,))]
+            file_row(db,id);rows=[dict(r) for r in db.execute(f'SELECT * FROM marks WHERE file_id=? AND {scope.marks()} ORDER BY created,id',(id,))]
         for r in rows:r['attrs']=json.loads(r['attrs'])
         return jsonify(rows)
 
@@ -520,9 +528,9 @@ def create_app(data_dir=None):
     def auto_sources(id):
         with connect(dbpath) as db:
             file_row(db,id)
-            rows=[dict(r) for r in db.execute('''SELECT block,layer,count(*) AS candidates,
+            rows=[dict(r) for r in db.execute(f'''SELECT block,layer,count(*) AS candidates,
                 sum(status='confirmed') AS confirmed,sum(status='rejected') AS rejected
-                FROM marks WHERE file_id=? AND source='cad'
+                FROM marks WHERE file_id=? AND source='cad' AND {scope.marks()}
                 GROUP BY block,layer ORDER BY candidates DESC,block,layer''',(id,))]
         return jsonify(rows)
 
@@ -551,7 +559,7 @@ def create_app(data_dir=None):
             file=file_row(db,id);pages=json.loads(file['metadata']).get('pages',[])
             if file['kind']!='pdf' or file['status']!='ready': raise Problem('A contagem por amostra está disponível para PDF pronto.')
             if type(page)!=int or not 0<=page<len(pages): raise Problem('Página inválida.')
-            if not db.execute('SELECT 1 FROM catalog WHERE id=?',(category_id,)).fetchone(): raise Problem('Selecione um equipamento válido.')
+            if not scope.category(db,category_id): raise Problem('Selecione um equipamento válido.')
             image_name=pages[page].get('image')
             if not image_name: raise Problem('A imagem da página não está disponível. Reimporte o PDF nesta versão.')
         try:
@@ -619,9 +627,9 @@ def create_app(data_dir=None):
     def saved_templates(id):
         with connect(dbpath) as db:
             project_row(db,id)
-            rows=db.execute("""SELECT t.*,f.name AS file_name,c.name AS category_name,c.discipline
+            rows=db.execute(f"""SELECT t.*,f.name AS file_name,c.name AS category_name,c.discipline
               FROM symbol_templates t JOIN files f ON f.id=t.file_id
-              JOIN catalog c ON c.id=t.category_id WHERE t.project_id=? AND t.file_id IN (SELECT id FROM files WHERE removed=0)
+              JOIN catalog c ON c.id=t.category_id WHERE t.project_id=? AND f.removed=0 AND c.id IN ({scope.categories})
               ORDER BY c.discipline,c.name,t.created""",(id,)).fetchall()
         return jsonify([dict(row) for row in rows])
 
@@ -651,7 +659,7 @@ def create_app(data_dir=None):
             target_pages=json.loads(target['metadata']).get('pages',[])
             if not 0<=page_number<len(target_pages):raise Problem('Página fora do arquivo.')
             placeholders=','.join('?' for _ in ids)
-            rows=db.execute(f'SELECT * FROM symbol_templates WHERE project_id=? AND id IN ({placeholders})',
+            rows=db.execute(f'SELECT * FROM symbol_templates WHERE project_id=? AND id IN ({placeholders}) AND category_id IN ({scope.categories})',
                             (id,*ids)).fetchall()
             if len(rows)!=len(ids):raise Problem('Uma das amostras não pertence ao projeto.')
             models=[dict(row) for row in rows]
@@ -720,7 +728,7 @@ def create_app(data_dir=None):
             page=b.get('page');x=b.get('x');y=b.get('y');cat=b.get('category_id')
             if type(page)!=int or not 0<=page<len(pages):raise Problem('Página inválida.')
             if any(type(v) not in (float,int) or not math.isfinite(v) or not 0<=v<=1 for v in [x,y]):raise Problem('Marque um ponto dentro da planta.')
-            if not db.execute('SELECT 1 FROM catalog WHERE id=?',(cat,)).fetchone():raise Problem('Selecione um equipamento.')
+            if not scope.category(db,cat):raise Problem('Selecione um equipamento.')
             if zones.inside(zones.load(db,id,page),x,y):raise Problem('Esta posição está em uma área excluída.',409)
             duplicate=db.execute('SELECT id FROM marks WHERE file_id=? AND page=? AND category_id=? AND abs(x-?)<0.001 AND abs(y-?)<0.001 AND status!=?',(id,page,cat,x,y,'rejected')).fetchone()
             if duplicate:raise Problem('Já existe uma marcação deste equipamento neste ponto.',409)
@@ -740,10 +748,10 @@ def create_app(data_dir=None):
         if 'status' in updates and updates['status'] not in ('pending','confirmed','rejected'):raise Problem('Estado inválido.')
         if 'note' in updates and (not isinstance(updates['note'],str) or len(updates['note'])>2000):raise Problem('Observação limitada a 2.000 caracteres.')
         with connect(dbpath) as db:
-            if 'category_id' in updates and not db.execute('SELECT 1 FROM catalog WHERE id=?',(updates['category_id'],)).fetchone():raise Problem('Equipamento inválido.')
+            if 'category_id' in updates and not scope.category(db,updates['category_id']):raise Problem('Equipamento inválido.')
             for item in changes:
                 if not isinstance(item,dict):raise Problem('Seleção inválida.')
-                row=db.execute('SELECT m.*,f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.id=?',(item.get('id'),)).fetchone()
+                row=db.execute(f"SELECT m.*,f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.id=? AND {scope.marks('m.category_id')}",(item.get('id'),)).fetchone()
                 if not row:raise Problem('Marcação não encontrada.',404)
                 file_row(db,row['file_id'])
                 if row['version']!=item.get('version'):raise Problem('Dados alterados em outra aba. Atualize e tente novamente.',409)
@@ -768,8 +776,8 @@ def create_app(data_dir=None):
                 if not isinstance(values,dict) or not values or set(values)-allowed or not isinstance(expected,dict) or set(expected)!=set(values):raise Problem('Campos do histórico inválidos.')
                 if 'status' in values and values['status'] not in ('pending','confirmed','rejected'):raise Problem('Estado inválido.')
                 if 'note' in values and (not isinstance(values['note'],str) or len(values['note'])>2000):raise Problem('Observação inválida.')
-                if 'category_id' in values and values['category_id'] is not None and (not isinstance(values['category_id'],str) or not db.execute('SELECT 1 FROM catalog WHERE id=?',(values['category_id'],)).fetchone()):raise Problem('Equipamento inválido.')
-                row=db.execute('SELECT * FROM marks WHERE id=? AND file_id=?',(item['id'],id)).fetchone()
+                if 'category_id' in values and values['category_id'] is not None and not scope.category(db,values['category_id']):raise Problem('Equipamento inválido.')
+                row=db.execute(f'SELECT * FROM marks WHERE id=? AND file_id=? AND {scope.marks()}',(item['id'],id)).fetchone()
                 if not row:raise Problem('Marcação não encontrada nesta planta.',404)
                 if row['version']!=item.get('version') or any(row[k]!=v for k,v in expected.items()):raise Problem('A marcação mudou após esta ação. Reabra a planta e confira antes de desfazer.',409)
                 after=dict(row);after.update(values)
@@ -790,7 +798,7 @@ def create_app(data_dir=None):
         with connect(dbpath) as db:
             project_row(db,project)
             saved_at=now()
-            count=db.execute('SELECT COUNT(*) FROM marks m JOIN files f ON f.id=m.file_id WHERE f.project_id=?',(project,)).fetchone()[0]
+            count=db.execute(f"SELECT COUNT(*) FROM marks m JOIN files f ON f.id=m.file_id WHERE f.project_id=? AND {scope.marks('m.category_id')}",(project,)).fetchone()[0]
             audit(db,project,'project.save',project,after={'saved_at':saved_at,'marks':count})
         return jsonify(saved_at=saved_at,marks=count)
 
@@ -803,7 +811,7 @@ def create_app(data_dir=None):
             file=file_row(db,id);pages=json.loads(file['metadata']).get('pages',[])
             if file['kind']!='pdf' or file['status']!='ready': raise Problem('O piloto de visão usa uma página PDF pronta.')
             if type(page)!=int or not 0<=page<len(pages): raise Problem('Página inválida.')
-            if not db.execute('SELECT 1 FROM catalog WHERE id=?',(category_id,)).fetchone(): raise Problem('Selecione um equipamento válido.')
+            if not scope.category(db,category_id): raise Problem('Selecione um equipamento válido.')
             image_name=pages[page].get('image')
             if not image_name: raise Problem('Imagem da página indisponível. Reimporte o PDF nesta versão.')
             total=db.execute('SELECT count(*) total FROM pilot_labels WHERE project_id=?',(file['project_id'],)).fetchone()['total']
@@ -817,18 +825,19 @@ def create_app(data_dir=None):
     def pilot_status(id):
         with connect(dbpath) as db:
             project_row(db,id)
-            rows=[dict(r) for r in db.execute('''SELECT c.id,c.discipline,c.name,
+            rows=[dict(r) for r in db.execute(f'''SELECT c.id,c.discipline,c.name,
               sum(p.label='positive') positives,sum(p.label='negative') negatives,count(*) total,count(DISTINCT p.file_id) files
               FROM pilot_labels p JOIN catalog c ON c.id=p.category_id WHERE p.project_id=? AND p.file_id IN (SELECT id FROM files WHERE removed=0)
+              AND c.id IN ({scope.categories})
               GROUP BY c.id ORDER BY c.discipline,c.name''',(id,))]
         return jsonify(target_per_item=50,items=rows,total=sum(row['total'] for row in rows))
 
     @app.get('/api/v1/projects/<id>/pilot/export.zip')
     def export_pilot(id):
         with connect(dbpath) as db:
-            project_row(db,id);rows=[dict(r) for r in db.execute('''SELECT p.*,c.discipline,c.name AS category_name,f.name AS file_name
+            project_row(db,id);rows=[dict(r) for r in db.execute(f'''SELECT p.*,c.discipline,c.name AS category_name,f.name AS file_name
               FROM pilot_labels p JOIN catalog c ON c.id=p.category_id JOIN files f ON f.id=p.file_id
-              WHERE p.project_id=? AND f.removed=0 ORDER BY p.created''',(id,))]
+              WHERE p.project_id=? AND f.removed=0 AND c.id IN ({scope.categories}) ORDER BY p.created''',(id,))]
             audit(db,id,'pilot.export',id,after={'examples':len(rows)})
         stream=io.BytesIO()
         with zipfile.ZipFile(stream,'w',zipfile.ZIP_DEFLATED) as archive:
@@ -839,14 +848,25 @@ def create_app(data_dir=None):
         stream.seek(0)
         return send_file(stream,as_attachment=True,download_name='BAUEN-piloto-ia.zip',mimetype='application/zip')
 
+    def counted(db,project):
+        return [dict(r) for r in db.execute(f'''SELECT c.id,c.discipline,c.name,c.color,
+          sum(m.status='confirmed') confirmed,sum(m.status='pending') pending,sum(m.status='rejected') rejected
+          FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
+          WHERE f.project_id=? AND f.removed=0 AND {scope.marks('m.category_id')}
+          GROUP BY c.id ORDER BY c.discipline,c.name''',(project,))]
+
     @app.get('/api/v1/projects/<id>/summary')
     def summary(id):
         with connect(dbpath) as db:
             project_row(db,id)
-            return jsonify([dict(r) for r in db.execute('''SELECT c.id,c.discipline,c.name,c.color,
-              sum(m.status='confirmed') confirmed,sum(m.status='pending') pending,sum(m.status='rejected') rejected
-              FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
-              WHERE f.project_id=? AND f.removed=0 GROUP BY c.id ORDER BY c.discipline,c.name''',(id,))])
+            return jsonify(counted(db,id))
+
+    @app.get('/api/v1/projects/<id>/quantities')
+    def quantities(id):
+        """Quantitativo da tela: contagens em uso e quanto há guardado de outras disciplinas."""
+        with connect(dbpath) as db:
+            project_row(db,id)
+            return jsonify(items=counted(db,id),out_of_scope=scope.hidden(db,id))
 
     @app.get('/api/v1/projects/<id>/audit')
     def history(id):
@@ -858,7 +878,7 @@ def create_app(data_dir=None):
     def export(id,format):
         if format not in ('xlsx','json'):raise Problem('Formato inválido.',404)
         with connect(dbpath) as db:
-            project=project_row(db,id);content=payload(db,project)
+            project=project_row(db,id);content=payload(db,project,scope)
             history=[dict(r) for r in db.execute('SELECT * FROM audit WHERE project_id=? ORDER BY id',(id,))]
             audit(db,id,'project.export',id,after={'format':format,'confirmed':sum(i['quantity'] for i in content['items'])})
         if format=='json':

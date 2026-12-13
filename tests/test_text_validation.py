@@ -53,7 +53,8 @@ class IntegrationTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.root=Path(self.temp.name)
-        self.app=create_app(self.root/'data')
+        # As regras de telecom continuam no modelo, mesmo fora da tela nesta fase.
+        self.app=create_app(self.root/'data',disciplines=('SDAI','TELECOM','CFTV'))
         self.app.testing=True
         self.client=self.app.test_client()
         self.project=self.client.post('/api/v1/projects',json={'name':'Levantamento TEL'},headers=H).json['id']

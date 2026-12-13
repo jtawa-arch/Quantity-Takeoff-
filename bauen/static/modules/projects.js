@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, esc, icon, quickActions } from './context.js';
+import { $, state, esc, icon, disciplines, equipmentOptions } from './context.js';
 import {register,useActions} from './registry.js';
 const {awaitManualWrites,mode,api,applyView,category,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,run,setSidebarCollapsed,setFocus,syncManualUI,toast}=useActions(["awaitManualWrites", "mode", "api", "applyView", "category", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "run", "setSidebarCollapsed", "setFocus", "syncManualUI", "toast"]);
 export function initialize(){
@@ -31,14 +31,15 @@ function openSheet(id){if(id===state.file?.id||!state.files.some(f=>f.id===id))r
 function closeSheet(id){if(state.busy)return;if(id!==state.file?.id){openTabs=openTabs.filter(v=>v!==id);renderTabs();return;}return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;state.pilotJob=null;const index=openTabs.indexOf(id);openTabs=openTabs.filter(v=>v!==id);const next=openTabs[Math.min(index,openTabs.length-1)];state.file=state.files.find(f=>f.id===next)||null;state.page=tabPages.get(next)||0;state.selected.clear();renderFiles();await loadFile();},'Fechando aba…');}
 $('addSheetTab').onclick=()=>{setFocus(false);setSidebarCollapsed(false);};
 
-register({openSheet,closeSheet,rememberView,activeCategory,categoryOptions,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles});
+register({openSheet,closeSheet,rememberView,activeCategory,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles});
 async function init(){const [projects,catalog]=await Promise.all([api('/projects'),api('/catalog')]);state.projects=projects;state.catalog=catalog;renderCatalog();const saved=localStorage.getItem('bauen-q-project');state.project=projects.some(p=>p.id===saved)?saved:projects[0]?.id;projectOptions();if(state.project)await loadProject();else renderFile();}
-function renderCatalog(id){const disciplines=[...new Set(state.catalog.map(c=>c.discipline))];const chosen=state.catalog.find(c=>c.id===id)?.discipline||$('discipline').value;$('discipline').innerHTML=disciplines.map(d=>`<option>${esc(d)}</option>`).join('');if(disciplines.includes(chosen))$('discipline').value=chosen;else if(disciplines.includes('SDAI'))$('discipline').value='SDAI';categoryOptions(id);}
-function categoryOptions(id){const list=state.catalog.filter(c=>c.discipline===$('discipline').value);$('category').innerHTML=list.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if(list.some(c=>c.id===id))$('category').value=id;syncManualUI();}
-$('discipline').onchange=()=>categoryOptions();
+function renderCatalog(id=$('category').value){$('category').innerHTML=equipmentOptions(id);syncManualUI();}
 $('newProject').onclick=()=>modal('Novo levantamento','<label>Nome do projeto<input id="projectName" required maxlength="200" placeholder="Ex.: Ourânia · Pavimento térreo" autofocus></label>',async()=>{const p=await api('/projects',{method:'POST',body:JSON.stringify({name:$('projectName').value})});state.projects.unshift(p);state.project=p.id;projectOptions();await loadProject();},'Criar projeto');
 $('projectSelect').onchange=()=>run(async()=>{state.project=$('projectSelect').value;projectOptions();await loadProject();});
-$('newCategory').onclick=()=>modal('Adicionar equipamento',`<label>Disciplina<input id="newDisc" required maxlength="40" value="${esc($('discipline').value||'SDAI')}" list="discList"></label><datalist id="discList">${[...new Set(state.catalog.map(c=>c.discipline))].map(d=>`<option value="${esc(d)}">`).join('')}</datalist><label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável"></label><label>Cor da marcação<input id="newColor" type="color" value="#195bdb"></label>`,async()=>{const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc').value,name:$('newName').value,color:$('newColor').value})});state.catalog=await api('/catalog');renderCatalog(r.id);});
+$('newCategory').onclick=()=>{
+ const list=disciplines();
+ modal('Cadastrar equipamento',`${list.length>1?`<label>Disciplina<select id="newDisc">${list.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`:''}<label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável"></label><label>Cor da marcação<input id="newColor" type="color" value="#195bdb"></label>`,async()=>{const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value})});state.catalog=await api('/catalog');renderCatalog(r.id);});
+};
 async function loadProject(){await awaitManualWrites();loadedViewKey=null;openTabs=[];tabViews.clear();tabPages.clear();mode('pan');localStorage.setItem('bauen-q-project',state.project);state.files=await api(`/projects/${state.project}/files`);state.file=state.files[0]||null;state.page=0;state.selected.clear();fileList.scrollTop=0;renderFiles();await loadFile();}
 function fileDetail(file){
  const pages=file.metadata.pages.length;

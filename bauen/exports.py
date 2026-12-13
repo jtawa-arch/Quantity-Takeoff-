@@ -14,10 +14,10 @@ def safe(value):
     if isinstance(value,str) and value.startswith(('=','+','-','@','\t','\r')): return "'"+value
     return value
 
-def payload(db,project):
-    rows=[dict(r) for r in db.execute('''SELECT m.*,f.name file_name,f.sha256,c.name item,c.discipline
+def payload(db,project,scope):
+    rows=[dict(r) for r in db.execute(f'''SELECT m.*,f.name file_name,f.sha256,c.name item,c.discipline
       FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
-      WHERE f.project_id=? AND f.removed=0 ORDER BY f.created,m.created''',(project['id'],))]
+      WHERE f.project_id=? AND f.removed=0 AND {scope.marks('m.category_id')} ORDER BY f.created,m.created''',(project['id'],))]
     counts=Counter((r['category_id'],r['discipline'],r['item']) for r in rows if r['status']=='confirmed')
     by_code={}
     telecom={'confirmed_positions':0,'confirmed_points_rj45':0,
@@ -37,6 +37,7 @@ def payload(db,project):
     return {'schema_version':'1.0','application':'BAUEN Quantitativos','application_version':__version__,
       'project':dict(project),'exported_at':now(),'quantity_rule':'Somente marcações confirmadas de plantas ativas; uma ocorrência = uma unidade.',
       'integration_status':'Arquivo de intercâmbio; sem vínculo com BAUEN Orçamentos.',
+      'disciplines':list(scope.disciplines),'out_of_scope_marks':scope.hidden(db,project['id']),
       'telecom_nomenclature':telecom,'telecom_by_code':sorted(by_code.values(),key=lambda v:v['code']),
       'items':[{'external_item_id':i,'discipline':d,'description':n,'unit':'un','quantity':q} for (i,d,n),q in counts.items()],
       'occurrences':[dict(r,attrs=json.loads(r['attrs'])) for r in rows],
@@ -57,6 +58,8 @@ def workbook(data,history):
     info=wb.create_sheet('Critérios e arquivos');info.append(['Campo','Valor'])
     info.append(['Projeto',safe(data['project']['name'])]);info.append(['Gerado UTC',data['exported_at']]);info.append(['Critério',data['quantity_rule']])
     info.append(['Versão do aplicativo',data.get('application_version',__version__)])
+    if data.get('disciplines'):info.append(['Disciplina',safe(', '.join(data['disciplines']))])
+    if data.get('out_of_scope_marks'):info.append(['Fora desta exportação',f"{data['out_of_scope_marks']} marcações de outras disciplinas continuam guardadas no projeto."])
     info.append(['Importante','Pendências e excluídos não entram no total. Não inclui metragem de cabos ou áreas.'])
     for f in data['files']:
         info.append(['Arquivo',safe(f['name'])]);info.append(['Estado',f['status']]);info.append(['SHA-256',f['sha256']])

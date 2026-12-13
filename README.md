@@ -1,4 +1,8 @@
-# BAUEN Quantitativos — v0.18.0
+# BAUEN Quantitativos — v0.19.0
+
+**Novidade 0.19.0:** nesta fase o sistema trabalha só com **SDAI**. Catálogo,
+quantitativo e exportação mostram apenas essa disciplina. Marcações de outras
+disciplinas continuam guardadas no projeto, e a tela informa quantas são.
 
 **Novidade 0.18.0:** visual claro, com as quantidades em tabela por disciplina e o
 total do projeto sempre visível. O projeto é escolhido no cabeçalho. O menu
@@ -80,19 +84,18 @@ extraia **BAUEN_Acervo_32_Pranchas.zip dentro da pasta do aplicativo**, de modo 
 `biblioteca_pranchas/manifesto.json` fique ao lado de `run.py`. Reinicie o aplicativo.
 Você também pode copiar a pasta `biblioteca_pranchas` completa da versão antiga.
 Sem o complemento, a tela explica como instalá-lo e você pode importar seus próprios
-PDFs/DXF/DWG normalmente. As 32 referências visuais de símbolos continuam incluídas.
+PDFs/DXF/DWG normalmente. As referências visuais de símbolos SDAI continuam incluídas.
 
 ## Como usar símbolo + texto
 
-1. Abra o PDF e clique **Buscar iguais → Buscar família TM1/TM2 com símbolo + texto**.
-   Se o equipamento ativo for uma posição TEL-001..006 ou TEL-RJ45, esse fluxo
-   abre diretamente. Também está em **Ferramentas → Símbolo + texto · TM1/TM2** e Ctrl+K.
-2. Escolha a cor dos códigos. Para o arquivo HSBC fornecido, use **magenta/rosa**.
+1. Abra o PDF e clique **Buscar iguais → Buscar pela etiqueta ao lado do símbolo**.
+   Também está em **Ferramentas → Símbolo + texto · TM1/TM2** e Ctrl+K.
+2. Informe a etiqueta (`TM#` lê TM1, TM2, TM3…) e o equipamento que ela representa.
+   Essa associação fica salva no projeto. Escolha também a cor das etiquetas.
 3. Analise a página inteira ou apenas a área visível. Áreas excluídas são respeitadas.
-4. Confira a tabela: cada TMn tem posições, RJ45 e associação ao símbolo.
+4. Confira a tabela: cada código tem posições e associação ao símbolo.
    O filtro de código mostra apenas TM1, TM2 ou TM3 na planta; a opção de contornos
    sem código ajuda a inspecionar lacunas. Esses filtros são apenas visuais.
-   **TM2 é uma posição com dois RJ45**; não são duas marcações sobrepostas.
 5. Inspecione os códigos na planta e volte à prévia. Guarde os resultados pendentes.
    Os encontrados só por texto podem ser incluídos ou omitidos.
 6. Confira e confirme os pontos corretos. A categoria é genérica quando não há
@@ -103,8 +106,7 @@ associação ambígua ficam fora da gravação; contornos sem código legível s
 informados como lacunas a revisar. A busca reaproveita ocorrências existentes e
 preserva descartes e equipamentos incompatíveis já revisados.
 
-A rotina atual é para a família RJ45 configurada nas nomenclaturas, inicialmente
-TM#. Não estende uma amostra para todo equipamento de qualquer disciplina. A
+Cada leitura trata uma etiqueta por vez, com o equipamento que você escolheu. A
 associação geométrica usa contornos fechados compactos; símbolos distintos,
 ilegíveis ou sem contorno compatível podem ficar identificados somente por texto.
 

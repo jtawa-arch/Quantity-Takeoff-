@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.19.0 — Fase SDAI
+
+- **Uma disciplina em uso: SDAI.** Catálogo, equipamento ativo, cadastro, amostras, referências, quantitativo e exportação mostram só itens de SDAI. O campo de disciplina continua no banco; para incluir outra, acrescente-a em `bauen/scope.py`.
+- Marcações de outras disciplinas continuam guardadas, sem alteração. Elas saem da tela e dos totais, e a tela e o Excel informam quantas são.
+- Símbolo + texto: cada etiqueta, como TM#, aponta para um equipamento de SDAI escolhido no projeto. A contagem de pontos RJ45 continua no código para quando telecom voltar.
+
 ## 0.18.0 — Visual Bauen HUB
 
 - Visual claro em todo o sistema: menu lateral de ícones, cabeçalho com seletor de projeto e busca de ações, e título da planta com os totais do projeto.

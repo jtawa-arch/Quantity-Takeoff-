@@ -6,7 +6,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 |---|---|---|
 | GET | `/health` | Versão, modo e estado da configuração ODA |
 | GET / POST | `/projects` | Lista / cria com `{name}` |
-| GET / POST | `/catalog` | Lista / cria com `{discipline,name,color}` |
+| GET / POST | `/catalog` | Lista / cria com `{name,color,discipline?}`. Só disciplinas em uso; sem `discipline`, usa a primeira (SDAI) |
 | GET | `/projects/:id/files` | Arquivos com páginas, layers, avisos e proveniência |
 | POST | `/projects/:id/files` | Multipart `file`; importa PDF/DXF/DWG |
 | POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão |
@@ -25,6 +25,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | POST | `/files/:id/auto-count-pdf` | Procura repetições; aplica a política de confirmação/revisão |
 | PATCH | `/marks` | Altera lote em transação com controle de versão |
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
+| GET | `/projects/:id/quantities` | `{items,out_of_scope}`: as mesmas contagens e quantas marcações de outras disciplinas estão guardadas |
 | GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição |
 | GET | `/projects/:id/export.xlsx` | Excel com confirmados, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
 | GET | `/projects/:id/export.json` | Contrato versionado para integração futura |
@@ -50,6 +51,15 @@ Alteração em lote:
 Campos alteráveis: category_id, status, note. A nota aceita até 2.000 caracteres. Cada edição incrementa a versão. Em conflito HTTP 409, recarregue os registros e revise antes de reenviar. Não repita cegamente requisições de criação quando houver perda de resposta; confira o estado no servidor.
 
 Erros comuns: 400 validação/leitura, 403 header ausente, 404 entidade inexistente, 409 duplicidade/conflito, 413 upload acima de 100 MB. Payload de erro: `{ "error": "mensagem" }`.
+
+## Disciplinas em uso (v0.19)
+
+`bauen/scope.py` define as disciplinas em uso, hoje só `SDAI`. Catálogo, marcas,
+amostras, regras de etiqueta, contagens e exportação consideram apenas elas, mais
+as ocorrências ainda sem equipamento. Criar ou reclassificar com outra disciplina
+retorna 400; alterar uma marcação de disciplina fora de uso retorna 404. Os
+registros continuam no banco e no backup, sem alteração. O JSON de exportação
+ganha `disciplines` e `out_of_scope_marks`; o restante do contrato não mudou.
 
 ## Contrato de exportação 1.0
 
@@ -131,8 +141,9 @@ candidatos vetoriais rotacionados/escalados, mínimos ou incompletos.
 
 ## Símbolo + texto v0.12.1
 
-`POST /files/:id/symbol-text/preview` aceita `{page, color:"magenta"|"gray", region?}`.
-Lê as regras ativas RJ45 do projeto. Resposta: `preview_token`, `counts`, `by_code`,
+`POST /files/:id/symbol-text/preview` aceita `{page, pattern?, color:"magenta"|"gray", region?}`.
+Lê a regra ativa de `pattern`, como `TM#`, cadastrada em `nomenclature-rules` com o
+equipamento que ela representa. Sem `pattern`, usa as regras RJ45. Resposta: `preview_token`, `counts`, `by_code`,
 `labels`, `unlabeled_symbols`, `warnings` e `diagnostics`. Não grava marcações.
 Cada entrada de `by_code` separa posições e RJ45; inclui casos existentes e
 ambíguos para que o revisor entenda o escopo, antes da aplicação.

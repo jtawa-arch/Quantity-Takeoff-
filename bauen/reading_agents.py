@@ -164,13 +164,15 @@ def register(app,Problem,data,file_row,rules_for):
     from .marker_alignment import apply_alignment
     from .zones import load
 
+    scope = app.config['SCOPE']
+
     def snapshot(db, file, page_number):
         file_id = file['id']
         masks = load(db, file_id, page_number)
         rules = rules_for(db, file['project_id'])
         marks = []
-        for row in db.execute('''SELECT id,version,x,y,category_id,status,source,attrs
-                                 FROM marks WHERE file_id=? AND page=? ORDER BY id''', (file_id, page_number)):
+        for row in db.execute(f'''SELECT id,version,x,y,category_id,status,source,attrs
+                                  FROM marks WHERE file_id=? AND page=? AND {scope.marks()} ORDER BY id''', (file_id, page_number)):
             mark = dict(row)
             attrs = json.loads(mark.pop('attrs'))
             evidence = attrs.get('nomenclature_validation') or {}

@@ -88,11 +88,11 @@ async function main(){
   await p.locator('#cancelDialog').click();assert.equal(await p.locator('#confirmedCount').textContent(),'2');
 
   await quick('Validar textos');
-  await p.locator('#textRuleList').locator('..').locator('summary').click();
-  await p.locator('[data-toggle-rule="W"]').click();
-  await p.waitForFunction(()=>$('textRuleList').querySelector('[data-toggle-rule="W"]').textContent==='Desativar'&&!$('dialogSubmit').disabled);
-  await p.locator('[data-toggle-rule="W"]').click();
-  await p.waitForFunction(()=>$('textRuleList').querySelector('[data-toggle-rule="W"]').textContent==='Ativar'&&!$('dialogSubmit').disabled);
+  assert.equal(await p.locator('#textRuleList').textContent(),'Nenhuma etiqueta cadastrada.');
+  await p.locator('#textRulePattern').fill('am');await p.locator('#textRuleCategory').selectOption('SDAI-003');await p.locator('#textRuleSave').click();
+  await p.waitForFunction(()=>$('textRuleList').querySelector('[data-toggle-rule="AM"]')?.textContent==='Desativar'&&!$('dialogSubmit').disabled);
+  await p.locator('[data-toggle-rule="AM"]').click();
+  await p.waitForFunction(()=>$('textRuleList').querySelector('[data-toggle-rule="AM"]').textContent==='Ativar'&&!$('dialogSubmit').disabled);
   await p.locator('#cancelDialog').click();
   await quick('Dados e backup');await p.locator('#createBackup').click();
   await p.locator('#backupOutcome a').waitFor();

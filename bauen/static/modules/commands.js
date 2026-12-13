@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, esc, quickActions } from './context.js';
+import { $, state, esc, equipmentOptions, quickActions } from './context.js';
 import {register,useActions} from './registry.js';
 const {activeCategory,modal,normalize,renderCatalog,setReviewCollapsed,setSidebarCollapsed,toast}=useActions(["activeCategory", "modal", "normalize", "renderCatalog", "setReviewCollapsed", "setSidebarCollapsed", "toast"]);
 export function initialize(){
@@ -14,7 +14,7 @@ quickActions.push(...[
  ['Quantidades e ocorrências','Resultados totais revisão','railReview',''],
  ['Biblioteca de símbolos','Modelos amostras ensinadas','symbolsBtn',''],
  ['Validar textos','Nomenclaturas TM AP conferência','textBtn',''],
- ['Trocar equipamento ativo','Catálogo categoria disciplina','equipmentBtn',''],
+ ['Trocar equipamento ativo','Catálogo categoria','equipmentBtn',''],
  ['Cadastrar equipamento','Adicionar categoria catálogo','newCategory',''],
  ['Acervo de pranchas','Biblioteca plantas técnicas PDF','sheetsBtn',''],
  ['Referências de símbolos','Legendas simbologia','referencesBtn',''],
@@ -55,7 +55,7 @@ $('closeProjects').onclick=$('drawerBackdrop').onclick=()=>{setSidebarCollapsed(
 // Select the equipment without having to keep the project drawer open.
 $('equipmentBtn').onclick=()=>{
  if(!state.catalog.length){toast('Aguarde o catálogo carregar.');return;}
- modal('Equipamento ativo',`<label>Disciplina / equipamento<select id="chooseEquipment">${state.catalog.map(c=>`<option value="${esc(c.id)}" ${c.id===activeCategory()?.id?'selected':''}>${esc(c.discipline)} · ${esc(c.name)}</option>`).join('')}</select></label>`,async()=>{renderCatalog($('chooseEquipment').value);toast('Equipamento ativo atualizado.');},'Usar equipamento');
+ modal('Equipamento ativo',`<label>Equipamento<select id="chooseEquipment">${equipmentOptions(activeCategory()?.id)}</select></label>`,async()=>{renderCatalog($('chooseEquipment').value);toast('Equipamento ativo atualizado.');},'Usar equipamento');
 };
 
 let filteredQuickActions=[],quickIndex=0;

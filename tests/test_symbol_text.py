@@ -14,7 +14,7 @@ H={'X-Bauen-Client':'1'}
 
 class SymbolTextTests(unittest.TestCase):
     def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory();self.app=create_app(Path(self.tmp.name)/'data');self.app.testing=True;self.c=self.app.test_client()
+        self.tmp=tempfile.TemporaryDirectory();self.app=create_app(Path(self.tmp.name)/'data',disciplines=('SDAI','TELECOM','CFTV'));self.app.testing=True;self.c=self.app.test_client()
         self.project=self.c.post('/api/v1/projects',headers=H,json={'name':'TM família'}).json['id']
         with fitz.open() as d:
             p=d.new_page(width=600,height=400);p.insert_text((120,110),'TM1');raw=d.tobytes()

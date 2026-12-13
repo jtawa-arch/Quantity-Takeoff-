@@ -28,6 +28,7 @@ def sha(text):
 
 def register(app, Problem, data, project_row):
     dbpath = app.config['DB_PATH']
+    scope = app.config['SCOPE']
 
     def title(value, label='Nome'):
         if not isinstance(value, str) or not value.strip() or len(value) > 120:
@@ -64,10 +65,14 @@ def register(app, Problem, data, project_row):
                                 for i, p in enumerate(json.loads(r['metadata'])['pages'])])
                      for r in db.execute("SELECT * FROM files WHERE project_id=? AND removed=0 AND kind='pdf' AND status='ready'", (id,))]
             available = {f['sha256'].lower() for f in files}
+            # References and runs of disciplines out of use stay stored, off the list.
+            in_use = scope.ids(db)
             refs = [];reviewed_pages=set()
             for row in db.execute('''SELECT q.*,p.name project_name FROM quality_ground_truth q
                                     JOIN projects p ON p.id=q.project_id ORDER BY q.created DESC'''):
                 truth = json.loads(row['truth_json'])
+                if not in_use.issuperset(s['category_id'] for s in truth['scopes']):
+                    continue
                 pages = {(s['file_sha256'].lower(), s['page']) for s in truth['scopes']}
                 reviewed_pages.update(pages)
                 refs.append(dict(id=row['id'], name=row['name'], project_name=row['project_name'],
@@ -79,6 +84,8 @@ def register(app, Problem, data, project_row):
             runs = []
             for row in db.execute('SELECT * FROM quality_runs WHERE project_id=? ORDER BY created DESC', (id,)):
                 result = json.loads(row['result_json'])
+                if not in_use.issuperset(s['category_id'] for s in result['scopes']):
+                    continue
                 runs.append(dict(id=row['id'], name=row['name'], created=row['created'],
                     ground_truth_id=row['ground_truth_id'], ground_truth_sha256=result['ground_truth_sha256'],
                     application_version=result['prediction_application_version'], stage=result['prediction_stage'],
@@ -112,9 +119,9 @@ def register(app, Problem, data, project_row):
                     row = db.execute('SELECT * FROM files WHERE id=? AND project_id=? AND removed=0', (file, id)).fetchone()
                     if not row or digest(row['path']) != row['sha256']:
                         raise Problem('Um original do gabarito está ausente ou alterado.', 409)
-                    if not db.execute('SELECT 1 FROM catalog WHERE id=?', (category,)).fetchone():
+                    if not scope.category(db, category):
                         raise Problem('Equipamento do gabarito não encontrado.')
-                truth = make_ground_truth(payload(db, project), selected, reviewer,
+                truth = make_ground_truth(payload(db, project, scope), selected, reviewer,
                     complete=True, allow_reviewed_auto=body.get('allow_reviewed_auto', False))
                 result = store_reference(db, id, name, truth, 'quality.reference.freeze')
         except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
@@ -157,7 +164,9 @@ def register(app, Problem, data, project_row):
                 reference, truth = dataset(db, body.get('ground_truth_id'))
                 if truth.get('source_project_id') == id:
                     raise Problem('Crie um projeto separado de teste com os mesmos PDFs. O projeto de referência não deve avaliar a si próprio.', 409)
-                predictions = payload(db, project)
+                if not scope.ids(db).issuperset(s['category_id'] for s in truth['scopes']):
+                    raise Problem('Este gabarito inclui equipamentos de uma disciplina fora de uso.', 409)
+                predictions = payload(db, project, scope)
                 keys = {(s['file_sha256'].lower(), s['page'], s['category_id']) for s in truth['scopes']}
                 selected = [m for m in predictions['occurrences'] if m['source'] in sources and
                             (m['sha256'].lower(), m['page'], m['category_id']) in keys]

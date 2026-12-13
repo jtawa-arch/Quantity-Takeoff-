@@ -28,9 +28,11 @@ with fitz.open() as d:
  await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
  await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Símbolo + texto real');await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>state.project&&!state.busy&&!$('dialog').open);
  await p.locator('#fileInput').setInputFiles(fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
- await p.evaluate(()=>renderCatalog('TEL-RJ45'));
- await p.locator('#autoBtn').click();assert.equal(await p.locator('#dialogTitle').textContent(),'Buscar símbolo + texto');
- await p.locator('#symbolTextSampleOnly').click();await p.locator('#autoSymbolText').click();
+ // The label is associated with the chosen SDAI equipment in this project.
+ await p.locator('#autoBtn').click();await p.locator('#autoSymbolText').click();
+ await p.waitForFunction(()=>$('dialogTitle').textContent==='Buscar símbolo + texto'&&$('symbolTextPattern')&&!state.busy);
+ assert.equal(await p.locator('#symbolTextPattern').inputValue(),'TM#');
+ await p.locator('#symbolTextCategory').selectOption('SDAI-003');
  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>$('dialogTitle').textContent==='Conferir símbolos + texto'&&$('dialog').open,{},{timeout:180000});
  assert.equal(await p.evaluate(()=>state.marks.length),0);assert.ok(preview.labels.length>0);
  const codes=preview.by_code.map(r=>r.code);assert.ok(codes.includes('TM1')&&codes.includes('TM2'));
@@ -40,14 +42,17 @@ with fitz.open() as d:
  assert.equal(await p.locator('#symbolTextPreview circle').count(),preview.labels.length);
  await p.locator('#returnSymbolText').click();await p.locator('#dialogSubmit').click();
  await p.waitForFunction(()=>state.marks.length>0&&!$('dialog').open);
- const rows=await p.evaluate(()=>state.marks);assert.ok(rows.every(r=>r.status==='pending'));
+ const rows=await p.evaluate(()=>state.marks);assert.ok(rows.every(r=>r.status==='pending'&&r.category_id==='SDAI-003'));
  assert.equal(rows.length,preview.labels.filter(r=>r.outcome!=='ambiguous').length);
  await p.reload();await p.waitForFunction(()=>state.marks.length>0&&!state.busy);
  const exported=await p.evaluate(async()=>await (await fetch(`/api/v1/projects/${state.project}/export.json`)).json());
- assert.equal(exported.application_version,(await (await fetch(url+'/api/v1/health')).json()).version);assert.equal(exported.telecom_nomenclature.confirmed_points_rj45,0);
- assert.ok(exported.telecom_by_code.some(r=>r.code==='TM2'&&r.pending_points_rj45===r.pending_positions*2));
+ assert.equal(exported.application_version,(await (await fetch(url+'/api/v1/health')).json()).version);
+ // RJ45 ports belong to telecom; an SDAI label counts positions only.
+ assert.deepEqual(exported.telecom_by_code,[]);assert.ok(Object.values(exported.telecom_nomenclature).every(v=>v===0));
+ assert.ok(exported.occurrences.some(r=>r.attrs.nomenclature_validation.code==='TM2'&&r.discipline==='SDAI'));
+ assert.deepEqual((await p.evaluate(async()=>await (await fetch(`/api/v1/projects/${state.project}/nomenclature-rules`)).json())).map(r=>[r.pattern,r.category_id]),[['TM#','SDAI-003']]);
  if(process.env.BAUEN_REPORT){const report={...preview,exported};delete report.preview_token;fs.writeFileSync(process.env.BAUEN_REPORT,JSON.stringify(report,null,2));}
  assert.deepEqual(errors,[]);
- console.log('PASS symbol + text:',JSON.stringify({labels:preview.labels.length,counts:preview.counts,by_code:preview.by_code,stored:rows.length,points:exported.telecom_nomenclature}));
+ console.log('PASS symbol + text:',JSON.stringify({labels:preview.labels.length,counts:preview.counts,by_code:preview.by_code,stored:rows.length}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(server)server.kill();fs.rmSync(tmp,{recursive:true,force:true});});

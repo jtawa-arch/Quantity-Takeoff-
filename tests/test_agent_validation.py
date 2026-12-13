@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from bauen import db
 from bauen.exports import payload, workbook
 from bauen.reading_agents import register
+from bauen.scope import Scope
 
 
 class ValidationFlow(unittest.TestCase):
@@ -30,7 +31,8 @@ class ValidationFlow(unittest.TestCase):
                 con.execute("INSERT INTO projects(id,name,created) VALUES('p','Projeto','now')")
                 con.execute("INSERT INTO files(id,project_id,name,kind,sha256,path,status,metadata,created) VALUES('f','p','HSBC','pdf',?,?,'ready',?,'now')",
                             (hashlib.sha256(path.read_bytes()).hexdigest(),str(path),json.dumps({'pages':[{}]})))
-            app=SimpleNamespace(config={'DB_PATH':base},post=post,extensions={'analysis_compute':lambda *a,**kw:nullcontext()})
+            scope=Scope(('TELECOM',))
+            app=SimpleNamespace(config={'DB_PATH':base,'SCOPE':scope},post=post,extensions={'analysis_compute':lambda *a,**kw:nullcontext()})
             register(app,Problem,lambda:body,lambda con,id:con.execute('SELECT * FROM files WHERE id=?',(id,)).fetchone(),
                      lambda con,id:[dict(pattern='TM#',family='RJ45',category_id='TEL-RJ45',port_mode='suffix')])
             run=next(iter(routes.values()))
@@ -75,7 +77,7 @@ class ValidationFlow(unittest.TestCase):
             self.assertFalse(run('f')['alignments'])
 
             with db.connect(base) as con:
-                data=payload(con,con.execute('SELECT * FROM projects').fetchone())
+                data=payload(con,con.execute('SELECT * FROM projects').fetchone(),scope)
                 self.assertGreater(len(workbook(data,[]).getvalue()),1000)
                 self.assertEqual(data['telecom_nomenclature']['confirmed_positions'],len(validated))
                 self.assertEqual(data['telecom_nomenclature']['confirmed_points_rj45'],sum(r['rule']['points_rj45'] for r in validated))

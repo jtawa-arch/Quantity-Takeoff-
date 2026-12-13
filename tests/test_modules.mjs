@@ -1,7 +1,6 @@
 // Isolated module startup/handler test with a minimal DOM double. No browser.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),elements=new Map(),listeners=new Map();
 class Classes{
@@ -44,9 +43,9 @@ globalThis.requestAnimationFrame=()=>1;
 globalThis.BauenMarkers=require('../bauen/static/markers.js');
 const errors=[],calls=[];
 const data={projects:[{id:'project',name:'Module test'}],catalog:[{id:'SDAI-001',discipline:'SDAI',name:'Detector',color:'#1267ff'}],files:[{id:'file',name:'Test.pdf',kind:'pdf',status:'ready',metadata:{pages:[{index:0,name:'Page',width:600,height:400}],layers:[]}}]};
-globalThis.fetch=async url=>{calls.push(url);const body=url.endsWith('/projects')?data.projects:url.endsWith('/catalog')?data.catalog:url.endsWith('/files')?data.files:[];return {ok:true,json:async()=>body};};
+globalThis.fetch=async url=>{calls.push(url);const body=url.endsWith('/projects')?data.projects:url.endsWith('/catalog')?data.catalog:url.endsWith('/files')?data.files:url.endsWith('/quantities')?{items:[],out_of_scope:0}:[];return {ok:true,json:async()=>body};};
 process.on('unhandledRejection',e=>errors.push(e));
-await import(pathToFileURL(new URL('../bauen/static/app.js',import.meta.url).pathname));
+await import(new URL('../bauen/static/app.js',import.meta.url).href);
 for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r));
 assert.deepEqual(errors,[]);assert.equal(elements.get('toast').textContent,undefined);
 assert.equal(Bauen.state.file.id,'file');assert.equal(Bauen.state.busy,false);

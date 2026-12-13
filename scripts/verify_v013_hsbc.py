@@ -16,7 +16,7 @@ if output and output.exists():
     raise SystemExit('Refusing to overwrite an existing report')
 H = {'X-Bauen-Client': '1'}
 with tempfile.TemporaryDirectory() as td:
-    app = create_app(Path(td) / 'data')
+    app = create_app(Path(td) / 'data', disciplines=('SDAI', 'TELECOM'))
     c = app.test_client()
     project = c.post('/api/v1/projects', headers=H, json={'name': 'HSBC v0.13 regression'}).json['id']
     with source.open('rb') as stream:

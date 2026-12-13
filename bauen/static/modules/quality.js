@@ -1,4 +1,4 @@
-import {$,state,esc,quickActions} from './context.js';
+import {$,state,esc,equipmentOptions,quickActions} from './context.js';
 import {register,useActions} from './registry.js';
 const {api,modal,toast,run,taskRequest,awaitManualWrites,loadFile,renderFiles,applyView,mode}=useActions([
  'api','modal','toast','run','taskRequest','awaitManualWrites','loadFile','renderFiles','applyView','mode'
@@ -60,7 +60,7 @@ function openFreeze(project,info){
    const file=info.files.find(f=>f.id===r.file_id),pages=file.pages;
    if(!pages.some(p=>p.index===r.page))r.page=0;
    const counts=info.counts.find(c=>c.file_id===r.file_id&&c.page===r.page&&c.category_id===r.category_id);
-   return `<div class="quality-scope"><label>Planta<select data-q-file="${i}">${info.files.map(f=>`<option value="${esc(f.id)}" ${f.id===r.file_id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><label>Página<select data-q-page="${i}">${pages.map(p=>`<option value="${p.index}" ${p.index===r.page?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label>Equipamento<select data-q-category="${i}">${state.catalog.map(c=>`<option value="${esc(c.id)}" ${c.id===r.category_id?'selected':''}>${esc(c.discipline)} · ${esc(c.name)}</option>`).join('')}</select></label><small>${counts?.manual_confirmed||0} manuais confirmados · ${counts?.auto_confirmed||0} automáticos confirmados · ${counts?.pending||0} pendências</small><button type="button" data-q-remove="${i}" ${rows.length===1?'disabled':''}>Remover escopo</button></div>`;
+   return `<div class="quality-scope"><label>Planta<select data-q-file="${i}">${info.files.map(f=>`<option value="${esc(f.id)}" ${f.id===r.file_id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><label>Página<select data-q-page="${i}">${pages.map(p=>`<option value="${p.index}" ${p.index===r.page?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label>Equipamento<select data-q-category="${i}">${equipmentOptions(r.category_id)}</select></label><small>${counts?.manual_confirmed||0} manuais confirmados · ${counts?.auto_confirmed||0} automáticos confirmados · ${counts?.pending||0} pendências</small><button type="button" data-q-remove="${i}" ${rows.length===1?'disabled':''}>Remover escopo</button></div>`;
   }).join('');
   for(const [selector,key,convert] of [['[data-q-file]','file_id',String],['[data-q-page]','page',Number],['[data-q-category]','category_id',String]]){
    document.querySelectorAll(selector).forEach(b=>b.onchange=()=>{const index=Number(Object.values(b.dataset)[0]);rows[index][key]=convert(b.value);paintRows();});

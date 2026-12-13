@@ -1,4 +1,4 @@
-import {$, state, quickActions, esc} from './context.js';
+import {$, state, quickActions, esc, equipmentName} from './context.js';
 import {actions} from './registry.js';
 
 export function initialize(){
@@ -75,11 +75,11 @@ export function initialize(){
             if(!byCode.has(code))byCode.set(code,[]);
             byCode.get(code).push(row);
         }
-        const codes=[...byCode.keys()].sort();
+        const codes=[...byCode.keys()].sort(), telecom=validated.some(r=>r.rule.points_rj45);
         const report=codes.map((code,i)=>{
             const rows=byCode.get(code);
             const ports=rows.reduce((sum,r)=>sum+r.rule.points_rj45,0);
-            return '<tr><td>'+esc(code)+'</td><td class="num">'+rows.length+'</td><td class="num">'+ports+'</td><td><button type="button" data-valid="'+i+'">Ver evidências</button></td></tr>';
+            return '<tr><td>'+esc(code)+'</td><td class="num">'+rows.length+'</td>'+(telecom?'<td class="num">'+ports+'</td>':'')+'<td><button type="button" data-valid="'+i+'">Ver evidências</button></td></tr>';
         }).join('');
         const issues=alerts.map(a=>({...a,points:[...a.points],evidence:a.points.map(()=>null)}));
         for(const row of review){
@@ -90,11 +90,11 @@ export function initialize(){
         }
         const warnings=issues.map((a,i)=>'<button type="button" data-alert="'+i+'"><b>'+esc(a.name)+'</b><span>'+a.points.length+' posições · localizar</span></button>').join('');
         const saved=quantities.filter(q=>q.confirmed.length||q.pending.length);
-        const savedRows=saved.map(q=>'<p>'+esc(q.discipline)+' · '+esc(q.name)+' · '+q.confirmed.length+' confirmadas · '+q.pending.length+' pendentes</p>').join('');
+        const savedRows=saved.map(q=>'<p>'+esc(equipmentName(q))+' · '+q.confirmed.length+' confirmadas · '+q.pending.length+' pendentes</p>').join('');
         actions.modal('Agentes da prancha · página '+(state.page+1),
             '<h3>'+validated.length+' novas posições validadas pelos agentes</h3>'+
             '<p>Código e símbolo exclusivos, com distância semelhante em pelo menos três posições. Exclua legendas e detalhes em Ferramentas antes de incorporar.</p>'+
-            (report?'<div class="symbol-text-table"><table><thead><tr><th>Código</th><th class="num">Posições</th><th class="num">RJ45</th><th>Planta</th></tr></thead><tbody>'+report+'</tbody></table></div>':'')+
+            (report?'<div class="symbol-text-table"><table><thead><tr><th>Código</th><th class="num">Posições</th>'+(telecom?'<th class="num">RJ45</th>':'')+'<th>Planta</th></tr></thead><tbody>'+report+'</tbody></table></div>':'')+
             (alignments.length?'<button type="button" id="inspectAlignment">Conferir '+alignments.length+' marcações a centralizar</button>':'')+
             '<details><summary>Revisão · '+issues.length+' tipos de ocorrência</summary><div class="symbol-text-rows">'+(warnings||'Nenhuma ocorrência sinalizada.')+'</div></details>'+
             '<details><summary>Quantitativo já salvo</summary>'+(savedRows||'Nenhuma posição salva fora das áreas excluídas.')+'</details>'+

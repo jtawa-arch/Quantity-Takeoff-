@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, statusTone, esc, icon, quickActions } from './context.js';
+import { $, state, ns, statusNames, statusTone, esc, icon, disciplines, equipmentName } from './context.js';
 import {register,useActions} from './registry.js';
 const {api,applyView,awaitManualWrites,modal,recordEdit,renderZones,run,setReviewCollapsed,showReviewTab,syncManualUI}=useActions(["api", "applyView", "awaitManualWrites", "modal", "recordEdit", "renderZones", "run", "setReviewCollapsed", "showReviewTab", "syncManualUI"]);
 export function initialize(){
@@ -6,21 +6,25 @@ const markerPrefs={style:localStorage.getItem('bauen-marker-style')||'ring',size
 if(!['ring','solid','dot'].includes(markerPrefs.style))markerPrefs.style='ring';if(![5,8,12].includes(markerPrefs.size))markerPrefs.size=8;if(!['selected','none','zoom'].includes(markerPrefs.labels))markerPrefs.labels='selected';
 for(const [id,key] of [['markerStyle','style'],['markerSize','size'],['markerLabels','labels']]){$(id).value=String(markerPrefs[key]);$(id).onchange=()=>{markerPrefs[key]=key==='size'?Number($(id).value):$(id).value;localStorage.setItem('bauen-marker-'+key,String(markerPrefs[key]));renderMarkers();};}
 register({category,changeSelected,focusMark,renderMarkers,renderRows,renderSummary,visibleMarks});
-// One table body per discipline: the subtotal first, then its equipment.
+// One table body per discipline. A single discipline heads the table; with more, each has a subtotal row.
 async function renderSummary(){
  if(!state.project)return;
- const rows=(await api(`/projects/${state.project}/summary`)).filter(r=>r.confirmed||r.pending);
+ const {items,out_of_scope:hidden}=await api(`/projects/${state.project}/quantities`),rows=items.filter(r=>r.confirmed||r.pending);
+ const note=hidden?`<p class="scope">${hidden.toLocaleString('pt-BR')} ${hidden===1?'marcação de outra disciplina continua guardada':'marcações de outras disciplinas continuam guardadas'}, fora desta tela.</p>`:'';
  const total=list=>({confirmed:list.reduce((n,r)=>n+r.confirmed,0),pending:list.reduce((n,r)=>n+r.pending,0)});
  const cells=r=>`<td class="num${r.confirmed?'':' zero'}">${r.confirmed.toLocaleString('pt-BR')}</td><td class="num ${r.pending?'pending':'zero'}">${r.pending.toLocaleString('pt-BR')}</td>`;
  const project=total(rows);$('confirmedCount').textContent=project.confirmed;$('pendingCount').textContent=project.pending;
- if(!rows.length){$('summary').innerHTML='<p class="table-empty">Nenhum item contado neste projeto. Use Marcar, acima da planta, ou faça uma busca automática.</p>';return;}
+ if(!rows.length){$('summary').innerHTML='<p class="table-empty">Nenhum item contado neste projeto. Use Marcar, acima da planta, ou faça uma busca automática.</p>'+note;return;}
  const groups=new Map();for(const r of rows)groups.set(r.discipline,[...(groups.get(r.discipline)||[]),r]);
+ const names=disciplines(),single=names.length===1;
+ const parent=(name,list)=>`<tr><th scope="rowgroup">${esc(name)}</th>${cells(total(list))}</tr>`;
+ const equipment=r=>`<tr><td><span class="item"><i class="dot" style="background:${esc(r.color)}"></i>${esc(r.name)}</span></td>${cells(r)}</tr>`;
  // Items still without a category have no discipline; they close the list in a single row.
- const body=[...groups].sort(([a],[b])=>!a-!b).map(([discipline,list])=>`<tbody><tr><th scope="rowgroup">${esc(discipline||'Sem classificação')}</th>${cells(total(list))}</tr>${discipline?list.map(r=>`<tr><td><span class="item"><i class="dot" style="background:${esc(r.color)}"></i>${esc(r.name)}</span></td>${cells(r)}</tr>`).join(''):''}</tbody>`).join('');
- $('summary').innerHTML=`<table class="quantities"><thead><tr><th>Equipamento</th><th class="num" title="Confirmados">Conf.</th><th class="num" title="Pendentes">Pend.</th></tr></thead>${body}<tfoot><tr><th>Total do projeto</th>${cells(project)}</tr></tfoot></table>`;
+ const body=[...groups].sort(([a],[b])=>!a-!b).map(([discipline,list])=>`<tbody>${discipline?(single?'':parent(discipline,list))+list.map(equipment).join(''):parent('Sem classificação',list)}</tbody>`).join('');
+ $('summary').innerHTML=`<table class="quantities"><thead><tr><th>${esc(single?names[0]:'Equipamento')}</th><th class="num" title="Confirmados">Conf.</th><th class="num" title="Pendentes">Pend.</th></tr></thead>${body}<tfoot><tr><th>Total do projeto</th>${cells(project)}</tr></tfoot></table>${note}`;
 }
 function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
-function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>m.page===state.page&&(status==='all'||m.status===status)&&(!layer||m.layer===layer)&&(!search||[m.block,m.layer,m.note,category(m)?.name,category(m)?.discipline,JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search)));}
+function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>{if(m.page!==state.page||(status!=='all'&&m.status!==status)||(layer&&m.layer!==layer))return false;if(!search)return true;const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);});}
 let reviewSelectionKey='',reviewAnchorId=null;
 function renderRows(preferredAnchor=null){
  syncManualUI();
@@ -47,7 +51,7 @@ function renderRows(preferredAnchor=null){
   const evidence={matched:'símbolo + texto',text_only:'somente texto'}[validation?.outcome];
   const name=c?.name||'Classificar equipamento',join=parts=>esc(parts.filter(Boolean).join(' · '));
   const badges=`<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>${validation?.outcome==='conflict'?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}`;
-  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${join([validation?.code,name])}<small>${join([c?.discipline,m.block||m.note])}</small></td><td title="${esc(geometry)}">${join([m.layer,source,evidence])}</td><td class="num">${m.page+1}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" title="Localizar e inspecionar" aria-label="Localizar e inspecionar">${icon('locate-fixed')}</button></td></tr>`;
+  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${join([validation?.code,name])}<small>${join([disciplines().length>1&&c?.discipline,m.block||m.note])}</small></td><td title="${esc(geometry)}">${join([m.layer,source,evidence])}</td><td class="num">${m.page+1}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" title="Localizar e inspecionar" aria-label="Localizar e inspecionar">${icon('locate-fixed')}</button></td></tr>`;
  }).join('');
  $('tableEmpty').hidden=!!rows.length;
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));

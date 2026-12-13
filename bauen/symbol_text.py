@@ -50,13 +50,15 @@ def associate(labels,symbols,W,H):
 
 
 def register(app,root,Problem,data,file_row,rules_for):
-    dbpath=app.config['DB_PATH'];cache={}
-    def context(db,id,page):
+    dbpath=app.config['DB_PATH'];scope=app.config['SCOPE'];cache={}
+    def context(db,id,page,pattern=None):
         file=file_row(db,id);meta=json.loads(file['metadata'])
         if file['kind']!='pdf' or file['status']!='ready' or type(page)!=int or not 0<=page<len(meta['pages']):raise Problem('Abra uma página PDF pronta.')
-        rules=[r for r in rules_for(db,file['project_id']) if r.get('active',True) and r['family']=='RJ45']
-        if not rules:raise Problem('Ative uma regra da família RJ45, como TM#, na configuração de nomenclaturas.')
-        marks=[dict(r) for r in db.execute('SELECT * FROM marks WHERE file_id=? AND page=? ORDER BY id',(id,page))]
+        rules=[r for r in rules_for(db,file['project_id']) if r.get('active',True)]
+        # Uma etiqueta por leitura: a pedida, ou a família RJ45 quando nada é informado.
+        rules=[r for r in rules if (r['pattern']==pattern if pattern else r['family']=='RJ45')]
+        if not rules:raise Problem('Associe a etiqueta, como TM#, a um equipamento antes de analisar.')
+        marks=[dict(r) for r in db.execute(f'SELECT * FROM marks WHERE file_id=? AND page=? AND {scope.marks()} ORDER BY id',(id,page))]
         masks=zones.load(db,id,page)
         signature=dict(file=dict(file),rules=rules,zones=masks,marks=[(r['id'],r['version']) for r in marks])
         fingerprint=hashlib.sha256(json.dumps(signature,sort_keys=True).encode()).hexdigest()
@@ -64,11 +66,12 @@ def register(app,root,Problem,data,file_row,rules_for):
 
     @app.post('/api/v1/files/<id>/symbol-text/preview')
     def preview(id):
-        body=data();page=body.get('page');color=body.get('color','magenta')
+        body=data();page=body.get('page');color=body.get('color','magenta');pattern=body.get('pattern')
+        if pattern is not None and not isinstance(pattern,str):raise Problem('Etiqueta inválida.')
         if color not in ('magenta','gray'):raise Problem('Escolha leitura magenta ou preto/cinza.')
         try:region=valid_region(body.get('region') or dict(x=0,y=0,width=1,height=1))
         except ValueError as e:raise Problem(str(e)) from e
-        with connect(dbpath) as db:file,rules,current,masks,fingerprint=context(db,id,page)
+        with connect(dbpath) as db:file,rules,current,masks,fingerprint=context(db,id,page,pattern)
         source=file['path']
         if digest(source)!=file['sha256']:raise Problem('O PDF original foi alterado. Reimporte antes de analisar.')
         try:
@@ -107,16 +110,17 @@ def register(app,root,Problem,data,file_row,rules_for):
         counts['outlines_without_code']=len(unlabeled)
         for key in ('matched','text_only','ambiguous'):counts.setdefault(key,0)
         with connect(dbpath) as db:
-            if context(db,id,page)[-1]!=fingerprint or digest(source)!=file['sha256']:raise Problem('Dados mudaram durante a análise. Gere outra prévia.',409)
+            if context(db,id,page,pattern)[-1]!=fingerprint or digest(source)!=file['sha256']:raise Problem('Dados mudaram durante a análise. Gere outra prévia.',409)
         token=secrets.token_urlsafe(32)
         for key in list(cache):
             if time.monotonic()-cache[key]['created']>900:cache.pop(key)
         while len(cache)>=4:cache.pop(next(iter(cache)))
-        cache[token]=dict(created=time.monotonic(),file_id=id,page=page,rows=results,fingerprint=fingerprint,
+        cache[token]=dict(created=time.monotonic(),file_id=id,page=page,pattern=pattern,rows=results,fingerprint=fingerprint,
                           report=report,by_code=by_code,counts=counts)
         return jsonify(preview_token=token,counts=counts,by_code=by_code,labels=results,unlabeled_symbols=unlabeled,
             warnings=warnings,diagnostics=report,excluded_zones=excluded,dry_run=True,
-            note='Posições e RJ45 são estimativas de candidatos. Todos entram pendentes; TM2 representa uma posição com dois RJ45.')
+            note='As posições são candidatas e entram pendentes.'+
+                 (' TM2 representa uma posição com dois RJ45.' if any(r['family']=='RJ45' for r in rules) else ''))
 
     @app.post('/api/v1/files/<id>/symbol-text/apply')
     def apply(id):
@@ -129,7 +133,7 @@ def register(app,root,Problem,data,file_row,rules_for):
         added=annotated=preserved=0
         with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE')
-            file,rules,current,masks,fingerprint=context(db,id,saved['page'])
+            file,rules,current,masks,fingerprint=context(db,id,saved['page'],saved['pattern'])
             if fingerprint!=saved['fingerprint'] or digest(file['path'])!=file['sha256']:raise Problem('Prévia desatualizada. Analise novamente.',409)
             for r in saved['rows']:
                 if r['outcome']=='ambiguous' or (r['outcome']=='text_only' and not include_text):continue
@@ -158,7 +162,7 @@ def register(app,root,Problem,data,file_row,rules_for):
                                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                         (mark_id,id,saved['page'],r['x'],r['y'],r['category_id'],'pdf-text',
                          'symbol-text:'+mark_id,json.dumps(attrs,ensure_ascii=False),'pending',
-                         r['code']+' · '+('Símbolo + texto; conferir montagem.' if r['outcome']=='matched' else 'Somente texto; conferir símbolo e montagem.'),stamp,stamp))
+                         r['code']+' · '+('Símbolo + texto' if r['outcome']=='matched' else 'Somente texto')+'; conferir na planta.',stamp,stamp))
                     audit(db,file['project_id'],'symbol-text.create',mark_id,after=attrs);added+=1
             audit(db,file['project_id'],'symbol-text.apply',id,after=dict(added=added,annotated=annotated,preserved=preserved,by_code=saved['by_code']))
         cache.pop(body['preview_token'],None)

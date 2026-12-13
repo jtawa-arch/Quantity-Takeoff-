@@ -19,7 +19,7 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/v1/files/file/marks')return json(marks);
  if(p==='/api/v1/files/file/zones')return json([]);
  if(/^\/api\/v1\/files\/drawing-\d+\/(marks|zones)$/.test(p))return json([]);
- if(p==='/api/v1/projects/project/summary')return json(catalog.map(c=>({...c,confirmed:marks.filter(m=>m.category_id===c.id&&m.status==='confirmed').length,pending:marks.filter(m=>m.category_id===c.id&&m.status==='pending').length})));
+ if(p==='/api/v1/projects/project/quantities')return json({items:catalog.map(c=>({...c,confirmed:marks.filter(m=>m.category_id===c.id&&m.status==='confirmed').length,pending:marks.filter(m=>m.category_id===c.id&&m.status==='pending').length})),out_of_scope:3});
  if(p==='/api/v1/marks'&&req.method==='PATCH'){
   let raw='';for await(const part of req)raw+=part;const body=JSON.parse(raw);patches.push(body);
   for(const change of body.changes){const m=marks.find(m=>m.id===change.id);assert.equal(change.version,m.version);Object.assign(m,body.updates);m.version++;}
@@ -37,10 +37,11 @@ const server=http.createServer(async(req,res)=>{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];await require('./browser_support')(page);
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelectorAll('[data-check]').length===200);
-  // Quantities: discipline subtotal, equipment and project total agree.
+  // Quantities: the only discipline is the header; equipment and project total agree.
   assert.deepEqual(await page.locator('#summary tr').evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent))),[
-   ['Equipamento','Conf.','Pend.'],['SDAI','0','205'],[catalog[0].name,'0','205'],['Total do projeto','0','205'],
+   ['SDAI','Conf.','Pend.'],[catalog[0].name,'0','205'],['Total do projeto','0','205'],
   ]);
+  assert.match(await page.locator('#summary').textContent(),/3 marcações de outras disciplinas continuam guardadas/);
   await page.locator('#occurrencesTab').click();
   assert.equal(await page.locator('#batchActions').isVisible(),false);
   await page.locator('[data-check="m0"]').check();

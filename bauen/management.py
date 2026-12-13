@@ -14,7 +14,7 @@ from . import zones, storage
 
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
-    dbpath=app.config['DB_PATH'];secret=secrets.token_bytes(32)
+    dbpath=app.config['DB_PATH'];scope=app.config['SCOPE'];secret=secrets.token_bytes(32)
     def signed(value):return hmac.new(secret,json.dumps(value,sort_keys=True).encode(),hashlib.sha256).hexdigest()
     def verify(body,expected):
         if not isinstance(body.get('preview_token'),str) or not hmac.compare_digest(body['preview_token'],expected):
@@ -76,7 +76,7 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
             previous=db.execute('SELECT * FROM exclusion_zones WHERE id=? AND file_id=?',(body['zone_id'],id)).fetchone()
             if not previous:raise Problem('Área não encontrada.',404)
             version(body,previous)
-        marks=[dict(m) for m in db.execute("SELECT * FROM marks WHERE file_id=? AND page=? AND status!='rejected' ORDER BY id",(id,page))
+        marks=[dict(m) for m in db.execute(f"SELECT * FROM marks WHERE file_id=? AND page=? AND status!='rejected' AND {scope.marks()} ORDER BY id",(id,page))
                if zones.contains(box,m['x'],m['y'])]
         token=signed({'file':id,'file_version':file['version'],'box':box,'page':page,'name':name,
                       'previous':dict(previous) if previous else None,'marks':[(m['id'],m['version']) for m in marks]})

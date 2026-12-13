@@ -19,12 +19,13 @@ from bauen.db import connect
 
 H={'X-Bauen-Client':'1'}
 FULL={'x':0,'y':0,'width':1,'height':1}
+WITH_TELECOM=('SDAI','TELECOM')  # As regras de texto padrão (TM#, W…) são de telecom.
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
-        self.app=create_app(self.root/'data');self.c=self.app.test_client()
+        self.app=create_app(self.root/'data',disciplines=WITH_TELECOM);self.c=self.app.test_client()
         self.project=self.c.post('/api/v1/projects',json={'name':'Projeto original'},headers=H).json['id']
         d=fitz.open();p=d.new_page(width=420,height=300)
         for x in (40,160,280):
@@ -71,7 +72,7 @@ class ZoneTests(Base):
         self.assertEqual(self.patch('/marks',{'changes':[{'id':row['id'],'version':row['version']}],'updates':{'status':'confirmed'}}).status_code,409)
         self.assertEqual(self.post(f'/files/{self.file}/restore-marks',{'changes':[{'id':row['id'],'version':row['version'],
                          'expected':{'status':'rejected'},'values':{'status':'confirmed'}}]}).status_code,409)
-        blocked=self.post(f'/files/{self.file}/marks',dict(page=0,x=.25,y=.3,category_id='CFTV-001'))
+        blocked=self.post(f'/files/{self.file}/marks',dict(page=0,x=.25,y=.3,category_id='SDAI-003'))
         self.assertEqual(blocked.status_code,409)
         z=result['zone'];delete=self.c.delete(f'/api/v1/files/{self.file}/zones/{z["id"]}',json={'version':z['version']},headers=H)
         self.assertEqual(delete.status_code,200);self.assertEqual(self.rows()[0]['status'],'rejected')
@@ -157,7 +158,7 @@ class LifecycleTests(Base):
         rule={k:rule[k] for k in ('pattern','category_id','family','port_mode','port_value','compatible_categories')};rule['active']=True
         self.assertEqual(self.post(f'/projects/{self.project}/nomenclature-rules',rule).status_code,201)
         self.assertEqual(self.post(f'/files/{self.file}/validate-nomenclature',base).json['total_labels'],2)
-        restarted=create_app(self.root/'data').test_client()
+        restarted=create_app(self.root/'data',disciplines=WITH_TELECOM).test_client()
         self.assertTrue(next(r for r in restarted.get(f'/api/v1/projects/{self.project}/nomenclature-rules').json if r['pattern']=='W')['active'])
 
 
@@ -270,7 +271,7 @@ class StorageTests(Base):
             result=client.post('/api/v1/data/import',json=dict(body,preview_token=preview['preview_token']),headers=H)
         self.assertEqual(result.status_code,400,result.json)
         self.assertEqual(client.get('/api/v1/projects').json,[]);self.assertEqual(list((target/'files').iterdir()),[])
-        client.post('/api/v1/catalog',json={'discipline':'CUSTOM','name':'Meu equipamento','color':'#123456'},headers=H)
+        client.post('/api/v1/catalog',json={'name':'Meu equipamento','color':'#123456'},headers=H)
         self.assertEqual(client.post('/api/v1/data/import-preview',json=body,headers=H).status_code,409)
 
     def test_changed_original_in_legacy_directory_is_rejected(self):
