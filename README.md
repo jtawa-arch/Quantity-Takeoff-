@@ -181,6 +181,26 @@ comparar o reconhecimento bruto com a versão anterior, crie um projeto novo com
 o mesmo PDF e a mesma amostra. Não use um levantamento já corrigido para medir
 a qualidade do motor.
 
+## Conferir as ocorrências
+
+O painel **Ocorrências** lista os pontos da página aberta. Ao selecionar um item,
+uma barra aparece no rodapé do painel com **Confirmar**, **Excluir** e **⋯**, que
+reúne Reabrir, Observação, Aplicar equipamento ativo e Detalhes. O alvo de cada
+item centraliza o ponto na planta e o destaca.
+
+| Com a lista em foco | Ação |
+|---|---|
+| ↑ e ↓ | Percorrem a lista e mostram o ponto na planta |
+| C | Confirma a seleção |
+| Del | Exclui a seleção da contagem; o histórico fica guardado |
+| Esc | Limpa a seleção |
+| Shift + clique ou Shift + seta | Seleciona um intervalo |
+| Ctrl + clique ou Espaço | Soma ou tira um item da seleção |
+| Enter | Centraliza o item na planta |
+
+Para conferir em sequência, filtre por **Pendentes**: depois de C ou Del, o próximo
+item já fica selecionado. Ctrl+Z desfaz.
+
 ## Onde estão os recursos
 
 | Recurso | Acesso | Comportamento |

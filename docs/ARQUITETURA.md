@@ -73,7 +73,11 @@ O frontend principal continua em `static/app.js`. `static/markers.js` concentra 
 política pura de visibilidade: calcula a área visível, mantém todos os
 pendentes/selecionados e limita somente os demais. Um aviso acompanha qualquer
 redução por densidade. A tabela continua filtrando as ocorrências da página
-inteira. O HTML fica em `templates/index.html`, renderizado
+inteira. Pontos manuais e mudanças de estado, equipamento ou observação passam por
+uma fila única no navegador (`enqueue`, em `modules/manual.js`): aparecem na tela na
+hora e são gravados um de cada vez, na ordem em que foram feitos. Trocar de planta,
+desfazer e salvar esperam essa fila; fechar a página com algo por gravar pede
+confirmação. Uma mudança recusada volta ao estado anterior na tela. O HTML fica em `templates/index.html`, renderizado
 por Flask com `bauen.__version__`; os assets usam a mesma versão na query string.
 API, exportação e inicialização importam essa mesma constante.
 

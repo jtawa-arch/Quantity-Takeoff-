@@ -35,8 +35,10 @@ function positionQuickMenu(menu){
  const trigger=document.querySelector(`[popovertarget="${menu.id}"]`);if(!trigger)return;
  const rect=trigger.getBoundingClientRect(),w=menu.offsetWidth;
  const left=Math.max(8,Math.min(innerWidth-w-8,menu.id==='toolsMenu'?rect.left:rect.right-w));
- menu.style.left=left+'px';menu.style.top=Math.min(rect.bottom+7,innerHeight-100)+'px';
- menu.style.maxHeight=Math.max(100,innerHeight-rect.bottom-16)+'px';
+ // A trigger at the bottom of the screen opens its menu upwards.
+ const below=innerHeight-rect.bottom-16,above=rect.top-16,up=below<Math.min(menu.scrollHeight,160)&&above>below;
+ menu.style.maxHeight=Math.max(100,up?above:below)+'px';
+ menu.style.left=left+'px';menu.style.top=(up?rect.top-7-menu.offsetHeight:Math.min(rect.bottom+7,innerHeight-100))+'px';
 }
 for(const menu of quickMenus){
  const trigger=document.querySelector(`[popovertarget="${menu.id}"]`);

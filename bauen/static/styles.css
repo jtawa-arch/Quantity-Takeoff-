@@ -54,7 +54,7 @@ button,.btn,.quality-download{
 button:hover:not(:disabled),.btn:hover,.quality-download:hover{background:var(--b-bg-hover);border-color:var(--b-line-hover)}
 button:disabled{opacity:.45;cursor:default}
 .primary{--b-bg:var(--primary);--b-line:var(--primary);--b-bg-hover:var(--primary-hover);--b-line-hover:var(--primary-hover);color:#fff}
-.icon-btn,.tabs button,.file,.quick-menu>button,.viewer-zoom button,#commandResults button,#clearBtn{--b-bg:transparent;--b-line:transparent;--b-line-hover:transparent}
+.icon-btn,.tabs button,.file,.quick-menu>button,.viewer-zoom button,#commandResults button{--b-bg:transparent;--b-line:transparent;--b-line-hover:transparent}
 .icon-btn{flex:none;width:40px;padding:0;color:var(--muted)}
 .icon-btn[aria-pressed=true]{--b-bg:var(--primary-soft);color:var(--primary)}
 /* Botões dentro de linhas, listas e barras. */
@@ -107,27 +107,18 @@ tbody tr.selected{background:var(--primary-soft)}
 .item{display:flex;align-items:baseline;gap:8px}
 .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--border-strong)}
 
-/* Ocorrências: tabela completa no painel largo, linhas empilhadas no estreito. */
-.occurrences th:nth-child(2){width:36%}
+/* Ocorrências: cada item em duas linhas, com o estado ao lado do nome. */
+.occurrences,.occurrences tbody{display:block}
+.occurrences:focus-visible{box-shadow:none}
+.occurrences tr{display:grid;grid-template-columns:16px minmax(0,1fr) auto 32px;align-items:center;column-gap:10px;padding:7px 8px 7px 12px;border-bottom:1px solid var(--border);cursor:default}
+.occurrences:focus-visible .current{box-shadow:inset 0 0 0 2px var(--primary)}
+.occurrences td{padding:0;border:0}
+.occurrences td:first-child{display:flex}
 .occurrences td:nth-child(2){font-weight:500}
-.occurrences td:nth-child(3){color:var(--muted);font-size:var(--t12);overflow-wrap:anywhere}
-.occurrences .badge{display:flex;width:fit-content}
-.occurrences .badge+.badge{margin-top:4px}
-.occurrences .selection-actions-row{background:none}
-.occurrences .selection-actions-row td{padding:12px}
-@container (max-width:519px){
-  .occurrences,.occurrences tbody{display:block}
-  .occurrences thead,.occurrences td:nth-child(4){display:none}
-  .occurrences tr{display:grid;grid-template-columns:16px minmax(0,1fr) auto 32px;gap:2px 10px;padding:10px 12px;border-bottom:1px solid var(--border)}
-  .occurrences td{padding:0;border:0}
-  .occurrences td:nth-child(1){padding-top:2px}
-  .occurrences td:nth-child(2){grid-area:1/2/2/4;overflow-wrap:anywhere}
-  .occurrences td:nth-child(3){grid-area:2/2}
-  .occurrences td:nth-child(5){grid-area:2/3/3/5;display:grid;justify-items:end;align-content:start}
-  .occurrences td:nth-child(6){grid-area:1/4}
-  .occurrences .selection-actions-row{display:block;padding:12px}
-  .occurrences .selection-actions-row td{display:block;padding:0}
-}
+.occurrences td:is(:nth-child(2),:nth-child(5)){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.occurrences td:nth-child(3){display:flex;gap:4px}
+.occurrences td:nth-child(4){grid-area:1/4/3/5}
+.occurrences td:nth-child(5){grid-area:2/2/3/4;color:var(--muted);font-size:var(--t12)}
 
 /* ---------- Menu lateral ---------- */
 .nav-rail{position:fixed;inset:0 auto 0 0;z-index:30;display:flex;flex-direction:column;gap:8px;width:var(--bar);padding:0 12px 16px;background:var(--nav)}
@@ -198,6 +189,7 @@ body:not(.has-plant) #pageSelect{display:none}
 #drawing{pointer-events:none}
 #foundMarkers{fill:var(--primary);fill-opacity:.2;stroke:var(--primary);stroke-width:1.5}
 #foundMarkers circle{vector-effect:non-scaling-stroke}
+#markers .spot{fill:none;stroke:var(--primary);stroke-width:3;vector-effect:non-scaling-stroke;pointer-events:none}
 #selectionBox{fill:var(--primary);fill-opacity:.14;stroke:var(--primary);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .exclusion-area{fill:var(--warning);fill-opacity:.1;stroke:var(--warning);stroke-width:1.5;stroke-dasharray:7 4}
 .exclusion-label{fill:var(--warning);stroke:var(--surface);stroke-width:2px;paint-order:stroke}
@@ -227,22 +219,24 @@ body[data-tool]:not([data-tool=pan]) .viewer-caption{display:block}
 #visibleCount{font-weight:400;font-variant-numeric:tabular-nums}
 .review-content{flex:1;display:flex;flex-direction:column;min-height:0}
 #quantitiesPane,#occurrencesPane{flex:1;min-height:0;overflow:auto}
+#occurrencesPane{display:flex;flex-direction:column;scroll-padding-bottom:56px}
+#occurrencesPane>*{flex-shrink:0}
 .scope{padding:0 16px 12px;color:var(--muted);font-size:var(--t12);overflow-wrap:anywhere}
 .table-empty{padding:24px 16px;color:var(--muted);font-size:var(--t13);text-align:center}
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 12px}
 #search,#statusFilter:has(+[hidden]){grid-column:1/-1}
-.confidence{display:flex;align-items:center;gap:8px;margin:0 12px 12px;padding:8px 8px 8px 12px;border-radius:var(--r-btn);background:var(--surface-muted);color:var(--text);font-size:var(--t13)}
-.confidence label{flex:1;min-width:0;font-size:inherit;font-weight:400}
+.confidence{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 12px 12px;padding:8px 8px 8px 12px;border-radius:var(--r-btn);background:var(--surface-muted);color:var(--text);font-size:var(--t13)}
+.confidence label{flex:1 1 92px;font-size:inherit;font-weight:400}
 .confidence :is(input,button){height:32px}
 .confidence input{width:56px;padding:0 4px 0 8px;font-variant-numeric:tabular-nums}
-.confidence button{padding:0 12px;font-variant-numeric:tabular-nums}
+.confidence button{margin-left:auto;padding:0 12px;font-variant-numeric:tabular-nums}
 .select-all{padding:0 12px 12px;border-bottom:1px solid var(--border)}
 .table-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px;color:var(--muted);font-size:var(--t12)}
-#batchActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px}
-#batchActions :is(#selectionCount,#classifyBtn,#clearBtn){grid-column:1/-1}
-#batchActions button{height:auto;min-height:36px;min-width:0;padding:4px 8px;white-space:normal;line-height:1.3}
-#selectionCount{color:var(--heading);font-size:var(--t13);font-weight:600}
-#tableEmpty~#batchActions{margin:12px}
+/* Ocupa o próprio espaço no fim da lista: rolando até o fim, nenhum item fica atrás dela. */
+.batch-bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:4px;height:56px;margin-top:auto;padding:0 8px 0 12px;border-top:1px solid var(--border-strong);background:var(--surface)}
+#selectionCount{flex:1;min-width:0;color:var(--heading);font-size:var(--t13);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.batch-bar button{height:36px;padding:0 12px}
+.batch-bar .icon-btn{width:32px;padding:0}
 #reviewResizeHandle,#resizeHandle{position:absolute;top:0;bottom:0;z-index:3;width:8px;cursor:col-resize;touch-action:none;transition:background-color .15s}
 #reviewResizeHandle{left:0}
 #resizeHandle{right:0}
@@ -255,6 +249,13 @@ body.review-collapsed .drawing-layout{grid-template-columns:minmax(0,1fr) 50px}
 @container (max-width:319px){
   .review-head .tabs button{font-size:var(--t12)}
   #visibleCount{display:none}
+}
+@container (max-width:345px){
+  .batch-bar button{padding:0 8px}
+  .batch-bar .icon-btn{width:28px}
+}
+@container (max-width:319px){
+  #selectionCount span{display:none}
 }
 
 /* ---------- Painel de projetos ---------- */
@@ -329,7 +330,7 @@ dialog .panel-head{padding:8px 8px 8px 20px;border-bottom:1px solid var(--border
 #commandResults .command-active{--b-bg:var(--primary-soft);--b-bg-hover:var(--primary-soft);color:var(--primary)}
 .command-empty{padding:12px;color:var(--muted)}
 #commandDialog .menu-note{padding:12px 24px}
-#toast{position:fixed;bottom:24px;left:50%;z-index:60;max-width:min(640px,90vw);padding:12px 16px;border-radius:var(--r-btn);background:var(--heading);color:#fff;font-size:var(--t13);transform:translateX(-50%);visibility:hidden;pointer-events:none}
+#toast{position:fixed;bottom:88px;left:50%;z-index:60;max-width:min(640px,90vw);padding:12px 16px;border-radius:var(--r-btn);background:var(--heading);color:#fff;font-size:var(--t13);transform:translateX(-50%);visibility:hidden;pointer-events:none}
 #toast.visible{visibility:visible}
 #busy{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#fbfcfee0;color:var(--heading)}
 #busy span{color:var(--muted);font-size:var(--t13)}

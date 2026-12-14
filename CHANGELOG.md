@@ -11,6 +11,9 @@
 - Opção **Símbolo + texto** na busca: a etiqueta ao lado, como TM1 ou DF-012, confirma ou desempata o achado. Etiqueta de outro equipamento deixa o achado como Divergente.
 - Marcar ou confirmar durante a busca não descarta mais o resultado. Os achados são conciliados com o levantamento no momento de gravar.
 - O projeto guarda suas configurações em uma coluna nova do banco. O backup automático é criado antes da mudança, na primeira abertura.
+- **Ocorrências com a lista inteira à vista.** As ações ficam em uma barra de 56 px no rodapé do painel, que só aparece quando há seleção e não cobre nenhum item: Confirmar, Excluir, ⋯ (Reabrir, Observação, Aplicar equipamento ativo e Detalhes) e ×. Cada item ocupa duas linhas: nome e estado, e abaixo a origem.
+- Teclado na lista: ↑ e ↓ percorrem, C confirma, Del exclui, Esc limpa a seleção e Shift + clique seleciona um intervalo. O alvo de cada item centraliza o ponto na planta e o destaca com um anel.
+- Confirmar não abre mais uma janela de confirmação; Ctrl+Z desfaz. A mudança aparece na hora e é gravada em ordem. Se o servidor recusar, a marcação volta ao estado anterior, selecionada.
 
 ## 0.18.0 — Visual Bauen HUB
 

@@ -9,7 +9,7 @@ const root=path.join(__dirname,'../bauen');
 const catalog=[{id:'one',name:'Detector de fumaça endereçável com identificação longa',discipline:'SDAI',color:'#487fee'},{id:'two',name:'Acionador manual',discipline:'SDAI',color:'#e6ad34'}];
 const file={id:'file',name:'Planta de teste',kind:'dxf',status:'ready',metadata:{pages:[{index:0,name:'Térreo',width:1000,height:700},{index:1,name:'Pavimento',width:1000,height:700}],layers:[{name:'SDAI'}]}};
 let marks=Array.from({length:205},(_,i)=>({id:'m'+i,page:0,category_id:'one',block:'Equipamento '+(i+1),layer:'SDAI',source:'manual',note:'',attrs:{},x:.1+(i%10)*.08,y:.2+Math.floor(i/10)*.02,status:'pending',version:1}));
-const patches=[];
+const patches=[];let patchDelay=0,refuse=null;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost'),p=url.pathname;
  const json=data=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
@@ -21,7 +21,10 @@ const server=http.createServer(async(req,res)=>{
  if(/^\/api\/v1\/files\/drawing-\d+\/(marks|zones)$/.test(p))return json([]);
  if(p==='/api/v1/projects/project/quantities')return json({items:catalog.map(c=>({...c,confirmed:marks.filter(m=>m.category_id===c.id&&m.status==='confirmed').length,pending:marks.filter(m=>m.category_id===c.id&&m.status==='pending').length})),out_of_scope:3});
  if(p==='/api/v1/marks'&&req.method==='PATCH'){
-  let raw='';for await(const part of req)raw+=part;const body=JSON.parse(raw);patches.push(body);
+  let raw='';for await(const part of req)raw+=part;const body=JSON.parse(raw);
+  if(patchDelay)await new Promise(resolve=>setTimeout(resolve,patchDelay));
+  if(refuse){res.statusCode=400;const error=refuse;refuse=null;return json({error});}
+  patches.push(body);
   for(const change of body.changes){const m=marks.find(m=>m.id===change.id);assert.equal(change.version,m.version);Object.assign(m,body.updates);m.version++;}
   return json({updated:body.changes.length});
  }
@@ -36,54 +39,118 @@ const server=http.createServer(async(req,res)=>{
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];await require('./browser_support')(page);
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelectorAll('[data-check]').length===200);
+  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelectorAll('[data-check]').length===200&&document.querySelector('#summary table'));
   // Quantities: the only discipline is the header; equipment and project total agree.
   assert.deepEqual(await page.locator('#summary tr').evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent))),[
    ['SDAI','Conf.','Pend.'],[catalog[0].name,'0','205'],['Total do projeto','0','205'],
   ]);
   assert.match(await page.locator('#summary').textContent(),/3 marcações de outras disciplinas continuam guardadas/);
   await page.locator('#occurrencesTab').click();
-  assert.equal(await page.locator('#batchActions').isVisible(),false);
+  const bar=page.locator('#batchActions'),list=page.locator('#occurrences'),row=i=>page.locator(`[data-row="m${i}"]`);
+  const selection=()=>page.evaluate(()=>[...state.selected].sort((a,b)=>a.slice(1)-b.slice(1)));
+  const saved=()=>page.waitForFunction(()=>$('saveStatus').textContent==='Tudo salvo'&&$('busy').hidden&&!$('dialog').open);
+  const current=()=>page.evaluate(()=>document.activeElement.id==='occurrences'&&$('occurrences').getAttribute('aria-activedescendant'));
+  assert.equal(await bar.isVisible(),false);
+  // Each item has two lines: name and state, then where it came from, without repeating the only discipline.
+  const item=await row(0).evaluate(tr=>{const box=i=>tr.cells[i].getBoundingClientRect();return {name:box(1).toJSON(),state:box(2).toJSON(),details:box(4).toJSON(),text:tr.cells[4].textContent};});
+  assert.ok(Math.abs((item.name.top+item.name.bottom)-(item.state.top+item.state.bottom))<4&&item.details.top>=item.name.bottom-1);
+  assert.equal(item.text,'Equipamento 1 · Marcação manual');
+  // The bar appears with the selection, at the foot of the panel, and covers no item.
   await page.locator('[data-check="m0"]').check();
-  assert.equal(await page.locator('#batchActions button').count(),6);
-  assert.equal(await page.locator('#batchActions').isVisible(),true);
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.check),'m0');
-  assert.equal(await page.evaluate(()=>$('batchActions').closest('tr').previousElementSibling.querySelector('input').dataset.check),'m0');
+  assert.equal(await bar.isVisible(),true);assert.equal(await current(),'row-m0');
+  assert.deepEqual(await bar.locator('button').evaluateAll(all=>all.map(b=>b.textContent.trim()||b.getAttribute('aria-label'))),['Confirmar','Excluir','Mais ações','Limpar seleção']);
+  const foot=await page.evaluate(()=>{
+   const pane=$('occurrencesPane'),bar=$('batchActions').getBoundingClientRect(),box=pane.getBoundingClientRect();
+   pane.scrollTop=pane.scrollHeight;const last=$('moreRows').getBoundingClientRect(),fixed=$('batchActions').getBoundingClientRect();pane.scrollTop=0;
+   return {height:bar.height,gap:box.bottom-bar.bottom,fixed:box.bottom-fixed.bottom,free:fixed.top-last.bottom};
+  });
+  assert.ok(foot.height<=56&&Math.abs(foot.gap)<1&&Math.abs(foot.fixed)<1&&foot.free>=0,JSON.stringify(foot));
   await page.locator('[data-check="m1"]').check();
-  assert.equal(await page.locator('#selectionCount').textContent(),'2 equipamentos selecionados');
-  assert.equal(await page.evaluate(()=>$('batchActions').closest('tr').previousElementSibling.querySelector('input').dataset.check),'m1');
+  assert.equal(await page.locator('#selectionCount').textContent(),'2 selecionados');assert.equal(await current(),'row-m1');
   await page.evaluate(()=>renderCatalog('two'));
-  async function action(id,updates,dialog){
-   const n=patches.length;await page.locator('#'+id).click();
-   if(dialog){if(id==='noteBtn')await page.locator('#noteText').fill('Revisado em conjunto');await page.locator('#dialogSubmit').click();}
-   await page.waitForFunction(()=>$('saveStatus').textContent==='Tudo salvo'&&$('busy').hidden&&!$('dialog').open);
+  async function action(id,updates,{menu=false,dialog=false}={}){
+   const n=patches.length;if(menu)await page.locator('#batchMenuBtn').click();await page.locator('#'+id).click();
+   if(dialog){await page.locator('#noteText').fill('Revisado em conjunto');await page.locator('#dialogSubmit').click();}
+   await saved();
    assert.equal(patches.length,n+1);assert.deepEqual(patches.at(-1).updates,updates);
-   assert.deepEqual(patches.at(-1).changes.map(m=>m.id),['m0','m1']);
+   assert.deepEqual(patches.at(-1).changes.map(m=>m.id),['m0','m1']);assert.deepEqual(await selection(),['m0','m1']);
   }
-  await action('classifyBtn',{category_id:'two'});
-  await page.locator('#confirmBtn').click();assert.equal(patches.length,1);await page.locator('#cancelDialog').click();
-  await action('confirmBtn',{status:'confirmed'},true);
+  await page.locator('#batchMenuBtn').click();
+  assert.deepEqual(await page.locator('#batchMenu button').evaluateAll(all=>all.map(b=>b.textContent+(b.disabled?' (só com um item)':''))),['Reabrir','Observação','Aplicar equipamento ativo','Detalhes (só com um item)']);
+  assert.ok(await page.evaluate(()=>$('batchMenu').getBoundingClientRect().bottom<=$('batchMenuBtn').getBoundingClientRect().top),'the menu opens above the bar');
+  await page.keyboard.press('Escape');assert.deepEqual(await selection(),['m0','m1']);
+  await action('classifyBtn',{category_id:'two'},{menu:true});
+  await action('confirmBtn',{status:'confirmed'});assert.equal(await page.locator('#toast').textContent(),'2 ocorrências confirmadas. Ctrl+Z desfaz.');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'occurrences');
+  const repeated=patches.length;await page.locator('#confirmBtn').click();assert.match(await page.locator('#toast').textContent(),/Nada mudou/);assert.equal(patches.length,repeated);
   await action('rejectBtn',{status:'rejected'});
-  await action('pendingBtn',{status:'pending'});
-  await action('noteBtn',{note:'Revisado em conjunto'},true);
-  await page.locator('[data-check="m1"]').uncheck();
-  assert.equal(await page.evaluate(()=>$('batchActions').closest('tr').previousElementSibling.querySelector('input').dataset.check),'m0');
-  await page.locator('[data-check="m0"]').uncheck();assert.equal(await page.locator('#batchActions').isVisible(),false);
-  await page.locator('#selectAll').check();assert.equal(await page.locator('#selectionCount').textContent(),'205 equipamentos selecionados');
-  assert.equal(await page.evaluate(()=>$('batchActions').closest('tr').previousElementSibling.querySelector('input').dataset.check),'m0');
-  await page.locator('#rejectBtn').click();await page.waitForFunction(()=>!state.busy);assert.equal(patches.at(-1).changes.length,205);
-  await page.locator('#clearBtn').click();assert.equal(await page.locator('#batchActions').isVisible(),false);
-  await page.locator('#statusFilter').selectOption('rejected');await page.locator('[data-check="m0"]').check();
-  await page.locator('#pendingBtn').click();await page.waitForFunction(()=>!state.busy);
-  assert.equal(await page.locator('[data-check="m0"]').count(),0);assert.equal(await page.locator('#batchActions').isVisible(),true);
+  await action('pendingBtn',{status:'pending'},{menu:true});
+  await action('noteBtn',{note:'Revisado em conjunto'},{menu:true,dialog:true});
+  await page.locator('[data-check="m1"]').uncheck();assert.deepEqual(await selection(),['m0']);
+  await page.locator('[data-check="m0"]').uncheck();assert.equal(await bar.isVisible(),false);
+
+  // Keyboard: arrows walk, Shift takes an interval, Esc clears, and C confirms instead of starting a count.
+  await row(3).click();assert.deepEqual(await selection(),['m3']);
+  await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');assert.deepEqual(await selection(),['m5']);assert.equal(await current(),'row-m5');
+  await page.keyboard.press('ArrowUp');assert.deepEqual(await selection(),['m4']);
+  await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowDown');assert.deepEqual(await selection(),['m4','m5','m6']);
+  await page.keyboard.press('Shift+ArrowUp');assert.deepEqual(await selection(),['m4','m5']);
+  await row(9).click({modifiers:['Shift']});assert.deepEqual(await selection(),['m4','m5','m6','m7','m8','m9']);
+  await row(2).click({modifiers:['Shift']});assert.deepEqual(await selection(),['m2','m3','m4']);
+  await row(8).click({modifiers:['Control']});assert.deepEqual(await selection(),['m2','m3','m4','m8']);
+  await row(10).click({modifiers:['Shift']});assert.deepEqual(await selection(),['m2','m3','m4','m8','m9','m10']);
+  await page.keyboard.press('Escape');assert.deepEqual(await selection(),[]);assert.equal(await bar.isVisible(),false);
+  await row(2).click();await page.keyboard.press('c');await saved();
+  assert.deepEqual([patches.at(-1).updates,patches.at(-1).changes.map(m=>m.id)],[{status:'confirmed'},['m2']]);assert.equal(await page.evaluate(()=>state.mode),'pan');
+  await page.keyboard.press('Delete');await saved();assert.deepEqual(patches.at(-1).updates,{status:'rejected'});assert.equal(marks[2].status,'rejected');
+
+  // With the pending list, the next item takes the place of the one decided, however fast the keys come.
+  await page.locator('#statusFilter').selectOption('pending');await row(3).click();
+  patchDelay=150;const before=patches.length;
+  for(const key of ['c','c','Delete','c'])await page.keyboard.press(key);
+  assert.deepEqual(await selection(),['m7'],'the list does not wait for the server');
+  await saved();patchDelay=0;
+  assert.deepEqual(patches.slice(before).map(p=>[p.changes[0].id,p.updates.status]),[['m3','confirmed'],['m4','confirmed'],['m5','rejected'],['m6','confirmed']]);
+  // Undo keeps the filter while it shows what came back.
+  await page.evaluate(()=>{window.restored=[];const send=window.fetch;window.fetch=async(path,options)=>{
+   if(!String(path).endsWith('/restore-marks'))return send(path,options);
+   const changes=JSON.parse(options.body).changes,marks=changes.map(c=>{const m=state.marks.find(m=>m.id===c.id);return {...m,...c.values,version:m.version+1};});
+   restored.push(...marks);return new Response(JSON.stringify({marks}),{headers:{'Content-Type':'application/json'}});
+  };});
+  await page.keyboard.press('Control+z');await page.waitForFunction(()=>restored.length===1&&!state.busy);
+  assert.deepEqual(await selection(),['m6']);assert.equal(await page.locator('#statusFilter').inputValue(),'pending');
+  Object.assign(marks[6],{status:'pending',version:marks[6].version+1});
+  await page.keyboard.press('Control+y');await page.waitForFunction(()=>restored.length===2&&!state.busy);
+  assert.equal(await page.locator('#statusFilter').inputValue(),'all','a filter that hides the change is removed');
+  Object.assign(marks[6],{status:'confirmed',version:marks[6].version+1});
+  // A change the server refuses goes back on the screen, selected.
+  await row(7).click();refuse='Ocorrência em área excluída.';await page.keyboard.press('c');
+  await page.waitForFunction(()=>$('saveStatus').textContent==='Alteração não salva');
+  assert.equal(await page.locator('#toast').textContent(),'Ocorrência em área excluída.');
+  assert.deepEqual(await page.evaluate(()=>[state.marks[7].status,state.marks[7].version,[...state.selected]]),['pending',marks[7].version,['m7']]);
+  // The target centres the plan on the item and circles it, without changing the selection.
+  await page.locator('[data-focus="m12"]').click();
+  const target=await page.evaluate(()=>{const m=state.marks.find(m=>m.id==='m12'),v=state.view,ring=document.querySelector('#markers .spot');return {dx:v.x+v.w/2-m.x*state.baseW,dy:v.y+v.h/2-m.y*state.baseH,w:v.w,ring:[ring.getAttribute('cx')-m.x*state.baseW,ring.getAttribute('cy')-m.y*state.baseH],selected:[...state.selected],open:$('dialog').open};});
+  assert.ok(Math.abs(target.dx)<.01&&Math.abs(target.dy)<.01&&target.w<=180,JSON.stringify(target));assert.deepEqual([target.ring,target.selected,target.open],[[0,0],['m7'],false]);
+  await page.evaluate(()=>fit());
+  // One item has its details in the menu.
+  await page.locator('#batchMenuBtn').click();await page.locator('#detailsBtn').click();assert.match(await page.locator('#dialog').textContent(),/Detalhes da ocorrência[\s\S]*Equipamento 8/);await page.locator('#closeDialog').click();
   await page.locator('#clearBtn').click();
+
+  await page.locator('#selectAll').check();assert.equal(await page.locator('#selectionCount').textContent(),'205 selecionados');
+  const rejected=marks.filter(m=>m.status==='rejected').length;
+  await page.locator('#rejectBtn').click();await saved();assert.equal(patches.at(-1).changes.length,205-rejected);
+  await page.locator('#clearBtn').click();assert.equal(await bar.isVisible(),false);
+  await page.locator('#statusFilter').selectOption('rejected');await page.locator('[data-check="m0"]').check();
+  await page.locator('#batchMenuBtn').click();await page.locator('#pendingBtn').click();await saved();
+  assert.equal(await page.locator('[data-check="m0"]').count(),0);assert.equal(await bar.isVisible(),false,'what leaves the list leaves the selection');
   await page.locator('#statusFilter').selectOption('all');
   await page.evaluate(()=>{state.selected=new Set(['m204']);renderRows();});
-  assert.equal(await page.locator('[data-check="m204"]').count(),1);assert.equal(await page.locator('#batchActions').isVisible(),true);
-  await page.locator('#search').fill('Equipamento 1');assert.equal(await page.locator('#batchActions').isVisible(),false);
+  assert.equal(await page.locator('[data-check="m204"]').count(),1);assert.equal(await bar.isVisible(),true);
+  await page.locator('#search').fill('Equipamento 1');assert.equal(await bar.isVisible(),false);
   await page.locator('#search').fill('');
   await page.locator('[data-check="m0"]').check();
-  await page.locator('#pageSelect').selectOption('1');assert.equal(await page.locator('#batchActions').isVisible(),false);
+  await page.locator('#pageSelect').selectOption('1');assert.equal(await bar.isVisible(),false);
   await page.locator('#pageSelect').selectOption('0');await page.locator('[data-check="m0"]').check();
   const handle=page.locator('#reviewResizeHandle');
   async function drag(delta){const b=await handle.boundingBox();await page.mouse.move(b.x+3,b.y+100);await page.mouse.down();await page.mouse.move(b.x+3+delta,b.y+100,{steps:8});await page.mouse.up();}
@@ -156,27 +223,27 @@ const server=http.createServer(async(req,res)=>{
    }))];
    setSidebarCollapsed(false);renderFiles();
   });
-  const list=page.locator('#files');
-  assert.ok(await list.evaluate(e=>e.scrollHeight>e.clientHeight));
-  const overflowingRows=await list.locator('.file').evaluateAll(rows=>rows.flatMap(row=>{
+  const files=page.locator('#files');
+  assert.ok(await files.evaluate(e=>e.scrollHeight>e.clientHeight));
+  const overflowingRows=await files.locator('.file').evaluateAll(rows=>rows.flatMap(row=>{
    const card=row.getBoundingClientRect(),info=row.querySelector('.file-info').getBoundingClientRect();
    return info.bottom>card.bottom+1||info.right>card.right+1
     ? [{name:row.textContent,card:card.toJSON(),info:info.toJSON()}] : [];
   }));
   assert.deepEqual(overflowingRows,[],'Filename and page count fit in every card');
-  await list.hover();await page.mouse.wheel(0,250);
+  await files.hover();await page.mouse.wheel(0,250);
   await page.waitForFunction(()=>$('files').scrollTop>0);
   assert.equal(await page.evaluate(()=>state.file.id),'file');
   await page.keyboard.down('Shift');
   try{await page.mouse.wheel(0,120);}finally{await page.keyboard.up('Shift');}
   await page.waitForFunction(()=>state.file.id==='drawing-0'&&!state.busy);
-  assert.equal(await list.locator('[aria-current=true]').getAttribute('data-file'),'drawing-0');
-  assert.ok(await list.locator('[aria-current=true]').evaluate(row=>{
+  assert.equal(await files.locator('[aria-current=true]').getAttribute('data-file'),'drawing-0');
+  assert.ok(await files.locator('[aria-current=true]').evaluate(row=>{
    const card=row.getBoundingClientRect(),list=row.parentElement.getBoundingClientRect();
    return card.top>=list.top-1&&card.bottom<=list.bottom+1;
   }));
 
   assert.deepEqual(errors,[]);
-  console.log('PASS: review actions, selection, filters, markers, quantities table, resizing, responsive layouts, and wheel navigation in the file list.');
+  console.log('PASS: review actions, selection, keyboard, write queue, filters, markers, quantities table, resizing, responsive layouts, and wheel navigation in the file list.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

@@ -1,11 +1,11 @@
 import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName } from './context.js';
 import {register,useActions} from './registry.js';
-const {api,applyView,awaitManualWrites,modal,recordEdit,renderZones,run,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "awaitManualWrites", "modal", "recordEdit", "renderZones", "run", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
+const {api,applyView,enqueue,hasManualWrites,modal,recordEdit,renderZones,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "enqueue", "hasManualWrites", "modal", "recordEdit", "renderZones", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
 export function initialize(){
 const markerPrefs={style:localStorage.getItem('bauen-marker-style')||'ring',size:Number(localStorage.getItem('bauen-marker-size'))||5,labels:localStorage.getItem('bauen-marker-labels')||'selected'};
 if(!['ring','solid','dot'].includes(markerPrefs.style))markerPrefs.style='ring';if(![5,8,12].includes(markerPrefs.size))markerPrefs.size=8;if(!['selected','none','zoom'].includes(markerPrefs.labels))markerPrefs.labels='selected';
 for(const [id,key] of [['markerStyle','style'],['markerSize','size'],['markerLabels','labels']]){$(id).value=String(markerPrefs[key]);$(id).onchange=()=>{markerPrefs[key]=key==='size'?Number($(id).value):$(id).value;localStorage.setItem('bauen-marker-'+key,String(markerPrefs[key]));renderMarkers();};}
-register({category,changeSelected,focusMark,renderMarkers,renderRows,renderSummary,visibleMarks});
+register({category,changeMarks,renderMarkers,renderRows,renderSummary,visibleMarks});
 // One table body per discipline. A single discipline heads the table; with more, each has a subtotal row.
 async function renderSummary(){
  if(!state.project)return;
@@ -27,7 +27,7 @@ function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
 function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>{if(m.page!==state.page||(status!=='all'&&m.status!==status)||(layer&&m.layer!==layer))return false;if(!search)return true;const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);});}
 // Where an occurrence came from and how much it resembles the sample.
 const origins={cad:'Bloco CAD','pdf-text':'Identificação por texto','pdf-auto':'Busca automática'};
-function origin(m){return (origins[m.source]||'Marcação manual')+(m.attrs?.score?` · ${m.source==='pdf-text'?'confiança':'semelhança'} ${percent(m.attrs.score)}%`:'');}
+function origin(m){return (origins[m.source]||'Marcação manual')+(m.attrs?.score?` · ${percent(m.attrs.score)}% de ${m.source==='pdf-text'?'confiança':'semelhança'}`:'');}
 function evidence(m){
  const a=m.attrs||{};
  if(!a.score||a.coverage===undefined)return '';
@@ -52,64 +52,75 @@ $('confidence').onchange=()=>{
 };
 $('confirmAbove').onclick=()=>{
  const ids=aboveThreshold().map(m=>m.id),limit=$('confidence').value,apart=visibleMarks().filter(m=>m.status==='pending'&&divergent(m)).length;
- modal(`Confirmar todos acima de ${limit}%`,`<p><b>${count(ids.length,'ocorrência pendente','ocorrências pendentes')}</b> desta página, com ${limit}% ou mais de semelhança, ${ids.length===1?'passa':'passam'} a contar no quantitativo.</p>${apart?`<p>${count(apart,'divergente continua pendente','divergentes continuam pendentes')}.</p>`:''}<p class="muted">Confira antes se não há símbolos de legenda ou de detalhe entre elas. Ctrl+Z desfaz.</p>`,()=>changeMarks(ids,{status:'confirmed'}),`Confirmar ${ids.length.toLocaleString('pt-BR')}`);
+ modal(`Confirmar todos acima de ${limit}%`,`<p><b>${count(ids.length,'ocorrência pendente','ocorrências pendentes')}</b> desta página, com ${limit}% ou mais de semelhança, ${ids.length===1?'passa':'passam'} a contar no quantitativo.</p>${apart?`<p>${count(apart,'divergente continua pendente','divergentes continuam pendentes')}.</p>`:''}<p class="muted">Confira antes se não há símbolos de legenda ou de detalhe entre elas. Ctrl+Z desfaz.</p>`,async()=>{await changeMarks(ids,{status:'confirmed'});},`Confirmar ${ids.length.toLocaleString('pt-BR')}`);
 };
 
-let reviewSelectionKey='',reviewAnchorId=null;
-function renderRows(preferredAnchor=null){
- syncManualUI();
- // Keep the original controls (and their handlers) while rebuilding the list.
- const actions=$('batchActions'),focused=document.activeElement;
- const focusCheck=focused?.dataset?.check,focusAction=actions.contains(focused)?focused.id:null;
- $('selectionActionsHome').append(actions);
- const rows=visibleMarks(),selected=state.selected;
- $('visibleCount').textContent=rows.length;
- $('selectionCount').textContent=selected.size===1?'1 equipamento selecionado':`${selected.size} equipamentos selecionados`;
- actions.hidden=!selected.size;
- const selectionKey=JSON.stringify([...selected]),selectionChanged=selectionKey!==reviewSelectionKey;
- reviewSelectionKey=selectionKey;
- let rendered=rows.slice(0,state.limit);
- // A canvas selection can refer to a row beyond the current 200-item page.
- if(selected.size&&!rendered.some(m=>selected.has(m.id))){
-  const index=rows.findIndex(m=>selected.has(m.id));
-  if(index>=0){state.limit=Math.max(state.limit,Math.ceil((index+1)/200)*200);rendered=rows.slice(0,state.limit);}
+// The list works like a file list: a click or an arrow picks one item, Ctrl adds or removes it
+// and Shift takes the interval that starts at the last item picked.
+let current=null,anchor=null,base=[],seen='',shownRow=null,spot=null;
+const selectionKey=()=>[...state.selected].join();
+function pick(id,{shift=false,toggle=false}={}){
+ const ids=visibleMarks().map(m=>m.id),to=ids.indexOf(id),from=ids.indexOf(anchor);
+ if(to<0)return;
+ if(shift&&from>=0)state.selected=new Set([...base,...ids.slice(Math.min(from,to),Math.max(from,to)+1)]);
+ else{
+  if(!toggle)state.selected=new Set([id]);
+  else if(!state.selected.delete(id))state.selected.add(id);
+  anchor=id;base=[...state.selected];
  }
+ current=id;spot=state.selected.has(id)?id:null;seen=selectionKey();renderRows();renderMarkers();
+}
+// Centres the plan on an item. Without zoom, only when the item is out of sight.
+function show(mark,zoom){
+ const v=state.view,x=mark.x*state.baseW,y=mark.y*state.baseH;
+ if(!zoom&&x>v.x&&x<v.x+v.w&&y>v.y&&y<v.y+v.h)return;
+ const w=zoom?Math.min(v.w,180):v.w,h=w*$('viewer').clientHeight/$('viewer').clientWidth;
+ state.view={x:x-w/2,y:y-h/2,w,h};applyView();
+}
+function step(delta,shift){
+ const rows=visibleMarks(),at=rows.findIndex(m=>m.id===current);if(!rows.length)return;
+ const next=rows[at<0?(delta>0?0:rows.length-1):Math.max(0,Math.min(rows.length-1,at+delta))];
+ pick(next.id,{shift});show(next);
+}
+function locate(id){const mark=state.marks.find(m=>m.id===id);current=spot=id;renderRows();show(mark,true);renderMarkers();}
+
+// Second line of an item: what it has besides the equipment and the state.
+function details(m){
+ const text={matched:'símbolo + texto',text_only:'somente texto'}[m.attrs?.nomenclature_validation?.outcome];
+ // With a single discipline, neither its name nor a layer called like it adds anything.
+ const [only,more]=disciplines(),discipline=more&&category(m)?.discipline,layer=more||m.layer!==only?m.layer:'';
+ return [discipline,m.block,layer,origin(m),text,m.note].filter(Boolean).join(' · ');
+}
+function renderRows(){
+ syncManualUI();
+ const rows=visibleMarks(),selected=state.selected;
+ if(selectionKey()!==seen){ // Changed on the plan, by "select all" or after an action.
+  seen=selectionKey();spot=null;
+  if(selected.size){
+   if(!selected.has(current))current=rows.find(m=>selected.has(m.id))?.id||null;
+   showReviewTab(false);setReviewCollapsed(false);
+  }
+  anchor=current;base=[...selected];
+ }
+ const at=rows.findIndex(m=>m.id===current);if(at<0)current=null;
+ // The current item can be beyond the 200 items shown at first.
+ if(at>=state.limit)state.limit=Math.ceil((at+1)/200)*200;
+ const rendered=rows.slice(0,state.limit);
+ $('visibleCount').textContent=rows.length;
  $('rows').innerHTML=rendered.map(m=>{
-  const c=category(m),validation=m.attrs?.nomenclature_validation;
-  const text={matched:'símbolo + texto',text_only:'somente texto'}[validation?.outcome];
-  const name=c?.name||'Classificar equipamento',join=parts=>esc(parts.filter(Boolean).join(' · '));
-  const badges=`<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}`;
-  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${join([validation?.code,name])}<small>${join([disciplines().length>1&&c?.discipline,m.block||m.note])}</small></td><td title="${esc(evidence(m))}">${join([m.layer,origin(m),text])}</td><td class="num">${m.page+1}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" title="Localizar e inspecionar" aria-label="Localizar e inspecionar">${icon('locate-fixed')}</button></td></tr>`;
+  const on=selected.has(m.id),name=[m.attrs?.nomenclature_validation?.code,category(m)?.name||'Classificar equipamento'].filter(Boolean).join(' · ');
+  const badges=`${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>`;
+  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td><input type="checkbox" data-check="${m.id}" tabindex="-1" ${on?'checked':''} aria-label="Selecionar ${esc(name)}"></td><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}">${esc(details(m))}</td></tr>`;
  }).join('');
  $('tableEmpty').hidden=!!rows.length;renderConfidence(rows);
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));
  $('selectAll').indeterminate=rows.some(m=>selected.has(m.id))&&!$('selectAll').checked;
  $('tableFoot').textContent=`${Math.min(state.limit,rows.length)} de ${rows.length} ocorrências nesta página`;
  $('moreRows').hidden=rows.length<=state.limit;
- ['classifyBtn','confirmBtn','rejectBtn','pendingBtn','noteBtn','clearBtn'].forEach(id=>$(id).disabled=!selected.size);
- $('rows').querySelectorAll('[data-check]').forEach(el=>el.onchange=()=>{el.checked?selected.add(el.dataset.check):selected.delete(el.dataset.check);renderRows();renderMarkers();});
- $('rows').querySelectorAll('[data-focus]').forEach(el=>el.onclick=()=>focusMark(state.marks.find(m=>m.id===el.dataset.focus)));
- const checks=[...$('rows').querySelectorAll('[data-check]')];
- const selectedChecks=new Map(checks.filter(el=>selected.has(el.dataset.check)).map(el=>[el.dataset.check,el]));
- const anchor=selectedChecks.get(preferredAnchor)||(!selectionChanged&&selectedChecks.get(reviewAnchorId))||[...selected].reverse().map(id=>selectedChecks.get(id)).find(Boolean);
- reviewAnchorId=anchor?.dataset.check||null;
- if(selected.size){
-  if(anchor){
-   const row=document.createElement('tr'),cell=document.createElement('td');
-   row.className='selection-actions-row';cell.colSpan=6;cell.append(actions);row.append(cell);
-   anchor.closest('tr').after(row);
-  }else{
-   // A status action can hide every selected row under the active filter.
-   // Keep the selection manageable until it is explicitly cleared.
-   $('tableEmpty').after(actions);
-  }
-  if(selectionChanged){showReviewTab(false);setReviewCollapsed(false);}
- }
- if(focusCheck)checks.find(el=>el.dataset.check===focusCheck)?.focus({preventScroll:true});
- if(focusAction){if(selected.size)$(focusAction).focus({preventScroll:true});else $('selectAll').focus({preventScroll:true});}
- if(selectionChanged&&selected.size)requestAnimationFrame(()=>{
-  if(!actions.hidden&&!$('occurrencesPane').hidden)actions.scrollIntoView({block:'nearest'});
- });
+ $('batchActions').hidden=!selected.size;
+ $('selectionCount').innerHTML=`${selected.size.toLocaleString('pt-BR')}<span> ${selected.size===1?'selecionado':'selecionados'}</span>`;
+ if(current)$('occurrences').setAttribute('aria-activedescendant','row-'+current);else $('occurrences').removeAttribute('aria-activedescendant');
+ if(current!==shownRow){shownRow=current;$('row-'+current)?.scrollIntoView({block:'nearest'});}
 }
 function renderMarkers(){
  if(typeof renderZones==='function')renderZones();
@@ -122,7 +133,7 @@ function renderMarkers(){
   const v=state.view,seen=state.found.points.map(([x,y])=>[x*state.baseW,y*state.baseH]).filter(([x,y])=>x>=v.x&&x<=v.x+v.w&&y>=v.y&&y<=v.y+v.h);
   $('foundMarkers').append(...seen.slice(0,1000).map(([x,y])=>{const dot=document.createElementNS(ns,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r',radius);return dot;}));
  }
- const layout=BauenMarkers.plan(visibleMarks(),state.selected,state.view,state.baseW,state.baseH,radius*1.5);
+ const visible=visibleMarks(),layout=BauenMarkers.plan(visible,state.selected,state.view,state.baseW,state.baseH,radius*1.5);
  if(layout.omitted){
   notice.textContent=`${layout.rows.length} de ${layout.total} marcações nesta área · ${layout.pending} pendente(s) exibido(s). Amplie para ver as demais.`;
   notice.hidden=false;
@@ -150,31 +161,92 @@ function renderMarkers(){
   title.textContent=`${c?.name||mark.block||'Sem classificação'} · ${statusNames[mark.status]}`;
   g.append(title);fragment.append(g);
  }
+ // Ring around the item located from the list.
+ const located=spot&&visible.find(m=>m.id===spot);
+ if(located){const ring=document.createElementNS(ns,'circle');for(const [key,value] of Object.entries({cx:located.x*state.baseW,cy:located.y*state.baseH,r:radius*2.6,class:'spot'}))ring.setAttribute(key,value);fragment.append(ring);}
  group.append(fragment);
 }
 
 for(const id of ['search','statusFilter','layerFilter'])$(id).addEventListener(id==='search'?'input':'change',()=>{state.selected.clear();state.limit=200;renderRows();renderMarkers();});
-$('selectAll').onchange=e=>{const rows=visibleMarks();rows.forEach(m=>e.target.checked?state.selected.add(m.id):state.selected.delete(m.id));renderRows(rows[0]?.id);renderMarkers();};
-$('clearBtn').onclick=()=>{state.selected.clear();renderRows();renderMarkers();};$('moreRows').onclick=()=>{state.limit+=200;renderRows();};$('showMarks').onchange=renderMarkers;
-function changeSelected(updates){return changeMarks([...state.selected],updates);}
+$('selectAll').onchange=e=>{visibleMarks().forEach(m=>e.target.checked?state.selected.add(m.id):state.selected.delete(m.id));renderRows();renderMarkers();};
+$('moreRows').onclick=()=>{state.limit+=200;renderRows();};$('showMarks').onchange=renderMarkers;
+const backToList=()=>$('occurrences').focus({preventScroll:true});
+$('clearBtn').onclick=()=>{const inside=$('occurrencesPane').contains(document.activeElement);state.selected.clear();spot=null;renderRows();renderMarkers();if(inside)backToList();};
+$('rows').onmousedown=e=>{if(e.shiftKey)e.preventDefault();}; // Shift + click takes items, not text.
+$('rows').onclick=e=>{
+ const id=e.target.closest('[data-row]')?.dataset.row;if(!id)return;
+ if(e.target.closest('[data-focus]'))locate(id);
+ else pick(id,{shift:e.shiftKey,toggle:e.ctrlKey||e.metaKey||e.target.matches('[data-check]')});
+ backToList();
+};
+// With the list in focus, C confirms instead of starting a manual count.
+$('occurrences').onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const key=e.key.length===1?e.key.toLowerCase():e.key;
+ if(key==='ArrowDown'||key==='ArrowUp')step(key==='ArrowDown'?1:-1,e.shiftKey);
+ else if(key===' '&&current)pick(current,{toggle:true});
+ else if(key==='Enter'&&current)locate(current);
+ else if(key==='c'||key==='Delete'){if(!e.repeat)decide({status:key==='c'?'confirmed':'rejected'},true);}
+ else if(key==='Escape'&&state.selected.size)$('clearBtn').click();
+ else return;
+ e.preventDefault();e.stopPropagation();
+};
+
+// Shows a change at once and saves it in the queue of writes, so a quick sequence of keys never waits.
+// Resolves with how many marks changed; Ctrl+Z undoes them together.
 async function changeMarks(ids,updates){
- await awaitManualWrites();
- const file=state.file.id,wanted=new Set(ids);
- const rows=state.marks.filter(m=>wanted.has(m.id));
- const items=rows.map(m=>({id:m.id,page:m.page,before:Object.fromEntries(Object.keys(updates).map(k=>[k,m[k]])),after:{...updates}})).filter(m=>JSON.stringify(m.before)!==JSON.stringify(m.after));
- if(!items.length)return;
- $('saveStatus').textContent='Salvando…';
+ const file=state.file.id,wanted=new Set(ids),keys=Object.keys(updates);
+ const rows=state.marks.filter(m=>wanted.has(m.id)&&keys.some(key=>m[key]!==updates[key]));
+ if(!rows.length)return 0;
+ const items=rows.map(m=>({id:m.id,page:m.page,before:Object.fromEntries(keys.map(key=>[key,m[key]])),after:{...updates}}));
+ const redraw=()=>{
+  // What leaves the list with the change leaves the selection too.
+  const listed=new Set(visibleMarks().map(m=>m.id));
+  state.selected=new Set([...state.selected].filter(id=>listed.has(id)));
+  renderRows();renderMarkers();
+ };
+ for(const m of rows)Object.assign(m,updates);
+ redraw();
  try{
-  await api('/marks',{method:'PATCH',body:JSON.stringify({changes:rows.map(m=>({id:m.id,version:m.version})),updates})});
-  recordEdit(file,{items,label:'alteração de marcações'});
-  state.marks=await api(`/files/${file}/marks`);renderRows();renderMarkers();await renderSummary();$('saveStatus').textContent='Tudo salvo';
- }catch(e){$('saveStatus').textContent='Alteração não salva';if(/outra aba/.test(e.message)){state.marks=await api(`/files/${file}/marks`);renderRows();renderMarkers();}throw e;}
+  await enqueue(async()=>{
+   // The sheet may have been read again since the change.
+   const loaded=new Map(state.marks.map(m=>[m.id,m])),marks=rows.map(m=>loaded.get(m.id)||m);
+   try{
+    await api('/marks',{method:'PATCH',body:JSON.stringify({changes:marks.map(m=>({id:m.id,version:m.version})),updates})});
+    for(const m of marks)Object.assign(m,updates,{version:m.version+1});
+    recordEdit(file,{items,label:'alteração de marcações'});
+    if(marks.some((m,i)=>m!==rows[i]))redraw();
+   }catch(error){
+    // Not saved: the marks go back to what they were, selected so they can be found.
+    marks.forEach((m,i)=>Object.assign(m,items[i].before));
+    if(/outra aba/.test(error.message))state.marks=await api(`/files/${file}/marks`).catch(()=>state.marks);
+    state.selected=new Set(items.map(item=>item.id));redraw();
+    throw error;
+   }
+  });
+ }catch(error){$('saveStatus').textContent='Alteração não salva';throw error;}
+ if(!hasManualWrites())await renderSummary();
+ return rows.length;
 }
-
-$('classifyBtn').onclick=()=>run(()=>changeSelected({category_id:$('category').value}),'Classificando seleção…');
-$('confirmBtn').onclick=()=>{const count=state.selected.size;modal('Confirmar levantamento',`<p>Confirmar <strong>${count} ocorrência(s)</strong> selecionada(s)?</p><p>Confira se os pontos pertencem à área da planta e representam equipamentos. Exclua símbolos da legenda, detalhes repetidos e componentes de conjuntos contados como unidade.</p>`,async()=>{await changeSelected({status:'confirmed'});},'Confirmar seleção');};
-$('rejectBtn').onclick=()=>run(()=>changeSelected({status:'rejected'}));$('pendingBtn').onclick=()=>run(()=>changeSelected({status:'pending'}));
-$('noteBtn').onclick=()=>{const selected=state.marks.filter(m=>state.selected.has(m.id));modal('Observação da seleção',`<label>Observação<textarea id="noteText" rows="4" maxlength="2000">${esc(selected.length===1?selected[0].note:'')}</textarea></label><p class="muted">Será aplicada às ${selected.length} ocorrências selecionadas.</p>`,()=>changeSelected({note:$('noteText').value}));};
-function focusMark(mark){state.selected=new Set([mark.id]);const width=180,height=width*$('viewer').clientHeight/$('viewer').clientWidth;state.view={x:mark.x*state.baseW-width/2,y:mark.y*state.baseH-height/2,w:width,h:height};applyView();renderRows();modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${esc(origin(mark))}${evidence(mark)?'<br>'+esc(evidence(mark)):''}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);}
-
+// Applies a change to the selection. From the keyboard, the next item takes the place of one that left the list.
+const outcomes={confirmed:['ocorrência confirmada','ocorrências confirmadas'],rejected:['ocorrência excluída da contagem','ocorrências excluídas da contagem'],pending:['ocorrência reaberta','ocorrências reabertas']};
+async function decide(updates,advance=false){
+ if(state.busy)return;
+ if(!state.selected.size){toast('Selecione uma ocorrência na lista.');return;}
+ const at=visibleMarks().findIndex(m=>state.selected.has(m.id)),saved=changeMarks([...state.selected],updates),left=visibleMarks();
+ if(advance&&!state.selected.size&&left.length){const next=left[Math.min(Math.max(at,0),left.length-1)];pick(next.id);show(next);}
+ if(document.activeElement===document.body||$('batchActions').contains(document.activeElement))backToList();
+ try{
+  const changed=await saved;
+  toast(changed?`${count(changed,...(outcomes[updates.status]||['ocorrência alterada','ocorrências alteradas']))}. Ctrl+Z desfaz.`:'Nada mudou: a seleção já estava assim.');
+ }catch(error){toast(error.message);}
+}
+$('confirmBtn').onclick=()=>decide({status:'confirmed'});$('rejectBtn').onclick=()=>decide({status:'rejected'});
+$('pendingBtn').onclick=()=>decide({status:'pending'});$('classifyBtn').onclick=()=>decide({category_id:$('category').value});
+$('noteBtn').onclick=()=>{const selected=state.marks.filter(m=>state.selected.has(m.id));modal('Observação da seleção',`<label>Observação<textarea id="noteText" rows="4" maxlength="2000">${esc(selected.length===1?selected[0].note:'')}</textarea></label><p class="muted">Será aplicada a ${count(selected.length,'ocorrência selecionada','ocorrências selecionadas')}.</p>`,async()=>{await changeMarks([...state.selected],{note:$('noteText').value});});};
+$('detailsBtn').onclick=()=>{const mark=state.marks.find(m=>state.selected.has(m.id));modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${esc(origin(mark))}${evidence(mark)?'<br>'+esc(evidence(mark)):''}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);};
+$('batchMenu').addEventListener('beforetoggle',()=>{
+ $('detailsBtn').disabled=state.selected.size!==1;
+ $('classifyBtn').title='Trocar para '+(state.catalog.find(c=>c.id===$('category').value)?.name||'o equipamento ativo');
+});
 }
