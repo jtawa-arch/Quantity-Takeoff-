@@ -57,7 +57,7 @@ async function main(){
  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>!$('surveyPanel').hidden);
  assert.equal(await p.evaluate(()=>state.busy),false); // The screen stays free while it runs.
  await ended();
- assert.deepEqual(await p.locator('#surveySteps b').allTextContents(),['1. Contador','2. Validador','3. Confirmador']);
+ assert.deepEqual(await p.locator('#surveySteps b').allTextContents(),['1. Contador','2. Inspetor','3. Aprovador']);
  assert.equal(await text('surveyTitle'),'Levantamento concluído · Projeto inteiro');assert.equal(await text('surveyStage'),'2 ocorrências esperam a sua revisão.');
  assert.deepEqual(await p.locator('#surveySteps li>span').allTextContents(),['9 candidatos','7 válidos · 1 suspeito · 1 rejeitado','6 confirmados · 2 para revisar · 1 rejeitado']);
  // The open plant and the totals are already up to date: manual point, 4 confirmed here and 2 in the DXF.
@@ -93,7 +93,7 @@ async function main(){
  // History: who, when and why, with each occurrence of the survey on request.
  await p.evaluate(()=>$('historyBtn').click());await opened();
  const saved=p.locator('.audit-line',{hasText:'Levantamento: resultado gravado'});await saved.locator('summary').click();
- assert.match(await saved.innerText(),/Confirmador \(regras\)[\s\S]*Confirma o que é válido e tem 90% ou mais de confiança/);
+ assert.match(await saved.innerText(),/Aprovador \(regras\)[\s\S]*Confirma o que é válido e tem 90% ou mais de confiança/);
  await saved.locator('[data-run] button').click();await saved.locator('li').first().waitFor();assert.equal(await saved.locator('li').count(),9);
  await p.locator('#cancelDialog').click();
 

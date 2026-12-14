@@ -117,10 +117,10 @@ class ExecucaoTest(Caso):
         r = self.levantar()
         eventos = self.get(f'/projects/{self.projeto}/audit').json
         self.assertEqual([(e['action'], e['author']) for e in eventos if e['run_id']],
-                         [('survey.confirm', 'Confirmador (regras)'), ('survey.validate', 'Validador (regras)'), ('survey.count', 'Contador (regras)')])
+                         [('survey.confirm', 'Aprovador (regras)'), ('survey.validate', 'Inspetor (regras)'), ('survey.count', 'Contador (regras)')])
         self.assertEqual({e['author'] for e in eventos if not e['run_id']}, {'Usuário'})
         marcacoes = self.get(f"/surveys/{r['id']}/events").json
-        self.assertEqual((len(marcacoes), {e['author'] for e in marcacoes}), (7, {'Confirmador (regras)'}))
+        self.assertEqual((len(marcacoes), {e['author'] for e in marcacoes}), (7, {'Aprovador (regras)'}))
         self.assertTrue(all(e['reason'] and e['created'] for e in marcacoes))
 
     def test_history_lists_the_run_and_its_undo_apart(self):
@@ -334,7 +334,7 @@ class ExecucaoTest(Caso):
         self.assertIn('símbolo da legenda', automatica['Motivo'])
         cabeca, *linhas = [[c.value for c in linha] for linha in livro['Histórico']]
         self.assertEqual(cabeca[-2:], ['Quem', 'Motivo'])
-        self.assertEqual({l[-2] for l in linhas}, {'Usuário', 'Contador (regras)', 'Validador (regras)', 'Confirmador (regras)'})
+        self.assertEqual({l[-2] for l in linhas}, {'Usuário', 'Contador (regras)', 'Inspetor (regras)', 'Aprovador (regras)'})
 
     def test_a_search_is_not_a_decision_of_the_user(self):
         """Bloco achado por Buscar iguais e ainda pendente continua aberto ao levantamento; confirmado, não."""

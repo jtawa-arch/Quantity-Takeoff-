@@ -12,7 +12,8 @@ from ..tasks import Cancelled
 from . import agent, confirmer, contracts, counter, validator
 
 Adaptador = namedtuple('Adaptador', 'rotulo funcao versao agente', defaults=(False,))
-ETAPAS = {'contador': 'Contador', 'validador': 'Validador', 'confirmador': 'Confirmador'}
+# Nome na tela e no Histórico. As chaves estão nos dados salvos e na API: não mudam com o nome.
+ETAPAS = {'contador': 'Contador', 'validador': 'Inspetor', 'confirmador': 'Aprovador'}
 REGRAS = 'regras'
 ADAPTADORES = {
     'contador': {REGRAS: Adaptador('Regras', counter.contar, counter.VERSAO)},

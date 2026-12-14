@@ -1,4 +1,4 @@
-"""Validador por agente de IA com um cliente simulado: nada sai deste computador e nada é cobrado."""
+"""Inspetor por agente de IA com um cliente simulado: nada sai deste computador e nada é cobrado."""
 import base64
 import json
 import re
@@ -49,10 +49,10 @@ class AgenteTest(Caso):
             r = self.levantar()
         nota = r['resumo']['etapas']['validador']
         self.assertEqual((nota['pedida'], nota['implementacao'], nota['custo_usd']), ('claude', 'regras', 0))
-        self.assertIn('falta instalar o pacote. Validador feito por regras.', nota['aviso'])
+        self.assertIn('falta instalar o pacote. Inspetor feito por regras.', nota['aviso'])
         self.assertEqual(r['resumo']['total']['confirmados'], 7)
         evento = next(e for e in self.get(f'/projects/{self.projeto}/audit').json if e['action'] == 'survey.validate')
-        self.assertEqual((evento['author'], evento['reason']), ('Validador (regras)', nota['aviso']))
+        self.assertEqual((evento['author'], evento['reason']), ('Inspetor (regras)', nota['aviso']))
 
     def test_judges_each_candidate_and_signs_the_result(self):
         cliente = Falso()
@@ -63,7 +63,7 @@ class AgenteTest(Caso):
         marca = self.marcas(self.arquivo)[0]['attrs']['survey']
         self.assertEqual((marca['origem'], marca['versao_do_agente']), ('agente claude', agent.VERSAO))
         evento = next(e for e in self.get(f'/projects/{self.projeto}/audit').json if e['action'] == 'survey.validate')
-        self.assertEqual(evento['author'], 'Validador (agente claude)')
+        self.assertEqual(evento['author'], 'Inspetor (agente claude)')
         # O que saiu: recortes pequenos, nomes de equipamento e textos próximos. Nada do projeto nem da prancha inteira.
         pedido = cliente.pedidos[0]
         texto = json.dumps(pedido, ensure_ascii=False)

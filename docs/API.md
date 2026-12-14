@@ -211,7 +211,8 @@ sobrando ou de outro tipo é recusado. A definição completa está em `bauen/su
 | `decisao` | `candidato`, `acao` (`confirmar`, `revisar`, `rejeitar`) |
 
 Os três têm também `motivo`, `confianca` (0 a 1), `origem` (`regra` ou `agente NOME`) e
-`versao_do_agente`. Validador e Confirmador respondem uma vez por candidato.
+`versao_do_agente`. Inspetor e Aprovador respondem uma vez por candidato.
+Nos dados, eles usam as chaves `validador` e `confirmador`.
 
 Códigos em `regras`: `ja-marcado`, `excluido-antes`, `sobreposto`, `repetido`, `mesmo-lugar`,
 `nao-encontrado`, `simbolo-incompativel`, `fora-da-planta`, `sem-simbolo`, `so-referencia`,

@@ -3,7 +3,7 @@ import {useActions} from './registry.js';
 const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
 // Counter, validator and confirmer run on the server. This module starts a survey, follows it,
 // shows its summary, undoes it and walks through what was left for review.
-const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Validador',confirmador:'Confirmador'};
+const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Inspetor',confirmador:'Aprovador'};
 const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
 const RULES={
  'nao-encontrado':'Estava no levantamento anterior e não foi encontrado','excluido-antes':'Ponto que você já tinha excluído',sobreposto:'Em cima de outro equipamento',repetido:'Repetido no mesmo lugar','mesmo-lugar':'Dois equipamentos para o mesmo símbolo',

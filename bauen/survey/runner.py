@@ -153,7 +153,7 @@ class Executor:
             self._etapa(id, 'contador', itens=len(candidatos))
             time.sleep(.02)                    # Dá a vez a quem espera o motor: uma busca ou uma importação.
         self._etapa(id, 'contador', estado='feito', itens=len(candidatos), aviso=notas['contador']['aviso'])
-        # 2. Validador: uma passada sobre todas as plantas, porque há regras sobre as quantidades do projeto.
+        # 2. Inspetor: uma passada sobre todas as plantas, porque há regras sobre as quantidades do projeto.
         self._etapa(id, 'validador', estado='andamento')
         progress(2, 'Conferindo cada achado…')
         contexto = self._contexto(dados, plantas, biblioteca)
@@ -164,7 +164,7 @@ class Executor:
         pareceres = {p['candidato']: p for p in pareceres}
         self._etapa(id, 'validador', estado='feito', itens=len(pareceres), implementacao=notas['validador']['implementacao'], aviso=notas['validador']['aviso'],
                     resultados={r: sum(p['resultado'] == r for p in pareceres.values()) for r in contracts.RESULTADOS})
-        # 3. Confirmador: aplica o limiar do projeto e grava tudo de uma vez.
+        # 3. Aprovador: aplica o limiar do projeto e grava tudo de uma vez.
         self._etapa(id, 'confirmador', estado='andamento')
         progress(10, 'Aplicando o limiar de confiança…')
         decisoes, notas['confirmador'] = stages.executar('confirmador', opcoes['etapas']['confirmador'], [pareceres[c] for c in esperados],
@@ -286,7 +286,7 @@ class Executor:
         return amostras+[s for s in legenda if livre(s)]+guardados
 
     def _contexto(self, dados, plantas, biblioteca):
-        """O que o Validador enxerga além dos candidatos: marcações do projeto, símbolos e aprovações anteriores."""
+        """O que o Inspetor enxerga além dos candidatos: marcações do projeto, símbolos e aprovações anteriores."""
         return contracts.entrada(
             'contexto', plantas={k: {c: p[c] for c in p if c not in ('blocos', 'marcacoes')} for k, p in plantas.items()},
             ocorrencias={k: [{'id': m['id'], 'x': m['x'], 'y': m['y'], 'equipamento': m['category_id'], 'status': m['status'], 'decidida': m['decidida']}

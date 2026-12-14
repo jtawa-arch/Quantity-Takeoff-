@@ -336,7 +336,7 @@ class _Guardados:
 # ---- A etapa ---------------------------------------------------------------------------------
 
 def validar(candidatos, contexto, limites, cliente=None):
-    """Mesma entrada e mesma saída do Validador por regras, com o olhar do agente no que depende de olhar."""
+    """Mesma entrada e mesma saída do Inspetor por regras, com o olhar do agente no que depende de olhar."""
     if candidatos and cliente is None:
         cliente = _cliente()                   # Avisa logo se falta algo, antes de qualquer conta.
     with portion(0, 15):

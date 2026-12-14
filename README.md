@@ -167,10 +167,10 @@ O sistema conta os equipamentos de SDAI sozinho e deixa para você só o que tem
 | Etapa | O que faz |
 |---|---|
 | Contador | Lê a legenda da planta e encontra os símbolos. Usa também Meus símbolos, os blocos já classificados e as etiquetas |
-| Validador | Confere cada achado e responde válido, suspeito ou rejeitado, sempre com o motivo |
-| Confirmador | Confirma só o que é válido e alcança a confiança mínima. Suspeitos vão para revisão; rejeitados nunca são confirmados |
+| Inspetor | Confere cada achado e responde válido, suspeito ou rejeitado, sempre com o motivo |
+| Aprovador | Confirma só o que é válido e alcança a confiança mínima. Suspeitos vão para revisão; rejeitados nunca são confirmados |
 
-Áreas excluídas, legenda, notas e carimbo não contam. O Validador deixa para revisão:
+Áreas excluídas, legenda, notas e carimbo não contam. O Inspetor deixa para revisão:
 etiqueta de outro equipamento, desenho parecido com outro, mais de uma central no
 projeto, acionador sem avisador a até 5 metros e símbolo com tamanho ou cor diferente
 do da legenda. O que repete ou cai em cima de um ponto que você já decidiu é rejeitado.
@@ -201,7 +201,7 @@ Limites:
 
 ### Agente de IA (opcional)
 
-O Validador pode ser feito por um agente de IA, o Claude. Ele vem **desligado**: sem ele,
+O Inspetor pode ser feito por um agente de IA, o Claude. Ele vem **desligado**: sem ele,
 tudo roda neste computador. Com ele, recortes da planta em volta de cada achado, os
 textos ao lado e os nomes dos equipamentos vão para a Anthropic, um serviço externo e
 pago. A planta inteira, o nome do projeto e o dos arquivos não vão.
@@ -214,7 +214,7 @@ pago. A planta inteira, o nome do projeto e o dos arquivos não vão.
    `ANTHROPIC_API_KEY` do Windows. A credencial fica neste computador: nunca passa pela
    tela, pelo banco nem pelo backup.
 3. Abra o programa e, em **Levantamento automático → Agentes e limites**, escolha
-   **Agente de IA** no Validador. Ajuste o tempo e o custo máximos por execução.
+   **Agente de IA** no Inspetor. Ajuste o tempo e o custo máximos por execução.
 
 A escolha vale para o projeto aberto. Se o agente falhar, demorar demais ou for passar do
 custo, a etapa é feita por regras e o resumo avisa. Com o agente, o resumo também mostra

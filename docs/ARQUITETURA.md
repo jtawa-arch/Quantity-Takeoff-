@@ -76,7 +76,7 @@ inclusive exclusões.
 
 Todo achado de uma busca, de qualquer camada, entra como `pending` com `attrs.score`.
 O usuário confirma no item, na seleção ou em "Confirmar todos acima de X%", que usa o
-limiar do projeto e deixa de fora os divergentes. A exceção é o Confirmador do
+limiar do projeto e deixa de fora os divergentes. A exceção é o Aprovador do
 [levantamento automático](#levantamento-automático-v019), que confirma o que é válido e
 alcança esse mesmo limiar. Scores não são probabilidades. Legenda e dispositivo podem ter desenho idêntico: marque a legenda
 como área excluída.
@@ -203,7 +203,7 @@ a outro equipamento nas regras do projeto marca o achado como divergente.
 Três etapas independentes, ligadas só pelo contrato JSON de `contracts.py`:
 
 ```
-planta + biblioteca → Contador → candidatos → Validador → pareceres → Confirmador → decisões → banco
+planta + biblioteca → Contador → candidatos → Inspetor → pareceres → Aprovador → decisões → banco
 ```
 
 | Arquivo em `bauen/survey/` | Responsabilidade |
@@ -214,9 +214,9 @@ planta + biblioteca → Contador → candidatos → Validador → pareceres → 
 | `library.py` | Biblioteca do projeto: amostras, legendas e blocos já classificados |
 | `counter.py` | Contador por regras, sobre a busca em camadas |
 | `references.py` | Último recurso do Contador: comparação com as Referências; nunca confirma |
-| `validator.py` | Validador por regras |
-| `agent.py` | Validador por agente de IA |
-| `confirmer.py` | Confirmador: limiar do projeto |
+| `validator.py` | Inspetor por regras (chave `validador` nos dados) |
+| `agent.py` | Inspetor por agente de IA |
+| `confirmer.py` | Aprovador: limiar do projeto (chave `confirmador` nos dados) |
 | `runner.py` | Fila em segundo plano, andamento, cancelamento e retomada |
 | `store.py` | Leitura do projeto, conciliação com o que já existe, gravação, resumo e desfazer |
 | `routes.py` | Rotas |
@@ -249,7 +249,7 @@ confere o contrato. Se o agente falhar, passar do limite ou responder fora do fo
 etapa é refeita por regras e o resumo avisa. Com agente no Contador, o limite vale para cada
 planta; nas outras etapas, para a execução.
 
-**Agente do Validador.** `agent.py` usa o pacote oficial `anthropic`, importado só quando o
+**Agente do Inspetor.** `agent.py` usa o pacote oficial `anthropic`, importado só quando o
 agente é escolhido. As regras rodam antes e decidem os fatos (já marcado, repetido); o
 agente responde apenas se o desenho é aquele equipamento. Vão para o serviço recortes em
 volta dos candidatos, os símbolos da biblioteca, o texto ao lado e os nomes dos
