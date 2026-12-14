@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#132d86">
 <title>BAUEN · Quantitativos</title>
+<link rel="icon" type="image/png" href="/static/bauen-symbol.png">
 <link rel="stylesheet" href="/static/styles.css?v={{ version }}">
 <script defer src="/static/markers.js?v={{ version }}"></script>
 <script type="module" src="/static/app.js?v={{ version }}"></script>
@@ -72,7 +73,7 @@
   <button id="equipmentBtn">Trocar equipamento ativo</button>
   <button data-mode="erase" title="Excluir ponto (E)">Excluir ponto <kbd>E</kbd></button>
   <p class="menu-label">Biblioteca</p>
-  <button id="sheetsBtn" title="Pranchas técnicas recebidas: importe uma folha para revisá-la no projeto">Pranchas <span class="badge mini-count">32</span></button>
+  <button id="sheetsBtn" title="Pranchas técnicas recebidas: importe uma folha para revisá-la no projeto">Pranchas <span class="badge">{{ sheets }}</span></button>
   <button id="referencesBtn" title="Ver amostras de legendas identificadas; exemplos para revisão, não contagens validadas">Referências <span class="badge">{{ references }}</span></button>
   <button id="newCategory">Cadastrar equipamento</button>
   <p class="menu-label">Mais</p>

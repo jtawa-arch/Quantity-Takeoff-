@@ -65,9 +65,10 @@ def pdf_import(path, folder):
             pages.append({'content_mode':mode,'vector_paths':vector_paths,'index':index,'name':f'Página {index+1}','width':page.rect.width,
               'height':page.rect.height,'image':image_name,'texts':texts,
               'detail_render':True,'text_search_limited':vector_paths>1000 and len(texts)<200})
-    limitations=['Pouco texto pesquisável: nomes desenhados como vetores não são lidos pelo filtro textual. Use amostra visual e confira a legenda.'] if any(p['text_search_limited'] for p in pages) else []
-    return {'pages':pages,'layers':[],'warnings':limitations+['A busca por amostra percorre a página inteira, permite rotações e pequenas variações de escala. Revise principalmente os resultados com menor confiança e símbolos sobrepostos a linhas.'],
-      'extraction':'PDF classificado por presença de caminhos vetoriais; contagem automática por amostra visual.'},[]
+    limitations=['Pouco texto pesquisável: nomes desenhados como vetores não são lidos pelo filtro textual. Use a busca por amostra e confira a legenda.'] if any(p['text_search_limited'] for p in pages) else []
+    drawn=any(p['vector_paths']>=20 for p in pages)
+    return {'pages':pages,'layers':[],'warnings':limitations+['A busca por amostra aceita o símbolo girado e em outro tamanho. Revise primeiro os achados com menor semelhança e os símbolos sobre linhas.'],
+      'extraction':'PDF com desenho vetorial: a busca compara os traços dos símbolos.' if drawn else 'PDF sem desenho vetorial, como folha escaneada: a busca compara a imagem.'},[]
 
 def dxf_import(path, folder, opened=None):
     """Importa o DXF. ``opened`` recebe o desenho já aberto, para quem precisa de outra leitura dele."""

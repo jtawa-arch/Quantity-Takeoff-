@@ -19,6 +19,8 @@
 - **Quantidades por pavimento**, com subtotal em cada grupo e o total do projeto no fim. Um filtro mostra um pavimento só, e uma matriz cruza equipamentos e pavimentos.
 - Exportar segue o filtro. O Excel ganhou a aba **Por pavimento** e a coluna Pavimento nas ocorrências; o JSON traz os mesmos dados. Projeto sem pavimento definido continua com as abas de antes.
 - As plantas já importadas recebem o pavimento lido do nome do arquivo na primeira abertura, depois do backup automático. A mudança fica no histórico.
+- Inventário de todas as ações da interface, testadas uma a uma, em `docs/INVENTARIO_ACOES_v0.19.md`. O menu Ferramentas continua como estava.
+- O catálogo não aceita mais dois equipamentos com o mesmo nome. O contador de Pranchas já abre com o valor certo. Detalhes do arquivo descreve a busca atual nas novas importações.
 
 ## 0.18.0 — Visual Bauen HUB
 

@@ -221,7 +221,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     @app.get('/')
     def index():
         references=sum(entry['discipline'] in scope.disciplines for entry in reference_symbols())
-        return render_template('index.html',version=__version__,disciplines=scope.disciplines,references=references)
+        return render_template('index.html',version=__version__,disciplines=scope.disciplines,references=references,sheets=len(reference_sheets()))
 
     @app.get('/api/v1/health')
     def health():return jsonify(version=__version__,mode='local-single-user',dwg=converter_status())
@@ -247,7 +247,11 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         if disc not in scope.disciplines:raise Problem('Disciplina fora de uso. Use: '+', '.join(scope.disciplines)+'.')
         if not isinstance(color,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',color):raise Problem('Cor inválida.')
         id='CUSTOM-'+uid()[:12]
-        with connect(dbpath) as db:db.execute('INSERT INTO catalog VALUES(?,?,?,?)',(id,disc,name,color))
+        with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
+            same=next((r['name'] for r in db.execute('SELECT name FROM catalog WHERE discipline=?',(disc,)) if floors.plain(r['name'])==floors.plain(name)),None)
+            if same:raise Problem(f'O equipamento "{same}" já está no catálogo.',409)
+            db.execute('INSERT INTO catalog VALUES(?,?,?,?)',(id,disc,name,color))
         return jsonify(id=id),201
 
     def nomenclature_rules(db, project):

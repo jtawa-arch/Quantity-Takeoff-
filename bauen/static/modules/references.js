@@ -50,7 +50,6 @@ async function openReferenceSheets(){
   },'Importando prancha de referência…'));
 }
 $('sheetsBtn').onclick=()=>run(openReferenceSheets,'Carregando acervo técnico…');
-api('/reference-sheets').then(rows=>$('sheetsBtn').querySelector('.mini-count').textContent=rows.length).catch(()=>{});
 
 // Segunda etapa opt-in. Preserva o motor de detecção por símbolos, marcações
 // confirmadas e a contabilidade; texto sozinho é sempre apenas pendência.

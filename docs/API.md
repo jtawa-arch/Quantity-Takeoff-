@@ -6,7 +6,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 |---|---|---|
 | GET | `/health` | Versão, modo e estado da configuração ODA |
 | GET / POST | `/projects` | Lista / cria com `{name}` |
-| GET / POST | `/catalog` | Lista / cria com `{name,color,discipline?}`. Só disciplinas em uso; sem `discipline`, usa a primeira (SDAI) |
+| GET / POST | `/catalog` | Lista / cria com `{name,color,discipline?}`. Só disciplinas em uso; sem `discipline`, usa a primeira (SDAI). Nome já usado na disciplina: 409 |
 | GET | `/projects/:id/files` | Arquivos com pavimento, páginas, layers, avisos e proveniência, na ordem dos pavimentos |
 | POST | `/projects/:id/files` | Multipart `file`, `pavimento?`, `depois_de?`; importa PDF/DXF/DWG. Sem `pavimento`, usa o do código do arquivo |
 | GET | `/projects/:id/floors?file=:nome` | `{options,in_use,suggestion}`: nomes para escolher, os já usados e o lido do nome do arquivo |

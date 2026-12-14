@@ -45,11 +45,17 @@ class ScopeTest(unittest.TestCase):
     def test_catalog_is_sdai_only_and_new_equipment_keeps_the_discipline_field(self):
         sdai = self.open()
         self.assertEqual({c['discipline'] for c in sdai.get('/api/v1/catalog').json}, {'SDAI'})
-        self.assertIn(b'<span class="badge">SDAI</span>', sdai.get('/').data)
+        page = sdai.get('/').data.decode()
+        self.assertIn('<span class="badge">SDAI</span>', page)
+        # Os contadores do menu já chegam certos na página, sem valor provisório.
+        self.assertIn(f'Pranchas <span class="badge">{len(sdai.get("/api/v1/reference-sheets").json)}</span>', page)
         created = sdai.post('/api/v1/catalog', headers=H, json={'name': 'Sirene externa'})
         self.assertEqual(created.status_code, 201, created.json)
         item = next(c for c in sdai.get('/api/v1/catalog').json if c['id'] == created.json['id'])
         self.assertEqual(item['discipline'], 'SDAI')
+        # Um equipamento por nome, sem diferenciar acento ou maiúscula.
+        again = sdai.post('/api/v1/catalog', headers=H, json={'name': 'SIRENE  EXTERNA'})
+        self.assertEqual((again.status_code, again.json['error']), (409, 'O equipamento "Sirene externa" já está no catálogo.'))
         for other in ('CFTV', '', None, 3, ['SDAI']):
             self.assertEqual(sdai.post('/api/v1/catalog', headers=H, json={'name': 'X', 'discipline': other}).status_code, 400)
         self.assertEqual({c['discipline'] for c in self.open(WIDE).get('/api/v1/catalog').json}, set(WIDE))
