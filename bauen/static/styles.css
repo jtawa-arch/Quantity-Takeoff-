@@ -105,6 +105,18 @@ tbody tr.selected{background:var(--primary-soft)}
 .quantities tbody th{color:var(--heading);font-weight:600}
 .quantities tfoot :is(th,td){position:sticky;bottom:0;border-top:1px solid var(--border-strong);border-bottom:0;background:var(--surface-muted);color:var(--heading);font-weight:700}
 .item{display:flex;align-items:baseline;gap:8px}
+/* Pavimentos: grupos recolhíveis na tabela e colunas na matriz, que rola de lado com os nomes fixos. */
+.fold{--b-bg:transparent;--b-line:transparent;--b-line-hover:transparent;--b-bg-hover:transparent;height:auto;padding:0;gap:4px;color:inherit;white-space:normal;text-align:left}
+td .fold,th .fold{height:auto;padding:0}
+.fold .i{width:16px;height:16px}
+:is(.fold[aria-expanded=true],.floor[open]>summary) .i{transform:rotate(90deg)}
+.quantities .level th:first-child{padding-left:12px}
+.quantities .level td:first-child{padding-left:32px}
+.quantities .level tr:first-child>*{background:var(--surface-muted)}
+.matrix :is(th,td):first-child{position:sticky;left:0;z-index:1;min-width:132px;background:var(--surface)}
+.matrix thead th{min-width:64px;white-space:normal}
+.matrix :is(thead,tfoot) th:first-child{z-index:2;background:var(--surface-muted)}
+.matrix td small{display:inline;margin-left:4px;color:var(--warning);font-weight:600}
 .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--border-strong)}
 
 /* Ocorrências: cada item em duas linhas, com o estado ao lado do nome. */
@@ -218,8 +230,12 @@ body[data-tool]:not([data-tool=pan]) .viewer-caption{display:block}
 .review-head .tabs button{flex:1;min-width:0;gap:6px;padding:0 4px}
 #visibleCount{font-weight:400;font-variant-numeric:tabular-nums}
 .review-content{flex:1;display:flex;flex-direction:column;min-height:0}
-#quantitiesPane,#occurrencesPane{flex:1;min-height:0;overflow:auto}
-#occurrencesPane{display:flex;flex-direction:column;scroll-padding-bottom:56px}
+#quantitiesPane,#occurrencesPane{flex:1;display:flex;flex-direction:column;min-height:0}
+#summary,#occurrencesPane{overflow:auto}
+#summary{flex:1;min-height:0}
+#occurrencesPane{scroll-padding-bottom:56px}
+.floor-bar{display:flex;gap:8px;padding:0 12px 12px}
+.floor-bar select{flex:1}
 #occurrencesPane>*{flex-shrink:0}
 .scope{padding:0 16px 12px;color:var(--muted);font-size:var(--t12);overflow-wrap:anywhere}
 .table-empty{padding:24px 16px;color:var(--muted);font-size:var(--t13);text-align:center}
@@ -266,9 +282,21 @@ body.review-collapsed .drawing-layout{grid-template-columns:minmax(0,1fr) 50px}
 .sidebar h3,.side-block{margin-top:4px;padding-top:12px;border-top:1px solid var(--border)}
 .side-block{display:grid;gap:8px}
 .sidebar .file-list{flex:1 1 0;min-height:140px;overflow:auto}
-.file{justify-content:flex-start;width:100%;height:auto;padding:8px 12px;text-align:left;white-space:normal}
-.file+.file{margin-top:4px}
-.file.active{color:var(--primary);--b-bg:var(--primary-soft);--b-bg-hover:var(--primary-soft)}
+/* Plantas por pavimento: cada grupo recolhe e recebe plantas arrastadas. */
+.floor{border-radius:var(--r-btn)}
+.floor+.floor{margin-top:4px}
+.floor.over{outline:2px dashed var(--primary);outline-offset:-2px}
+.floor summary{display:flex;align-items:center;gap:4px;min-height:32px;padding:0 12px 0 4px;border-radius:var(--r-btn);color:var(--heading);font-size:var(--t13);font-weight:600;list-style:none;cursor:pointer}
+.floor summary::-webkit-details-marker{display:none}
+.floor summary .i{width:16px;height:16px}
+.floor summary span{flex:1;min-width:0;overflow-wrap:anywhere}
+.floor summary small{color:var(--muted);font-size:var(--t12);font-variant-numeric:tabular-nums}
+.plant{display:flex;align-items:center;gap:2px;margin-top:2px;padding-right:4px;border-radius:var(--r-btn);transition:background-color .15s}
+:is(.plant,.floor summary):hover{background:var(--surface-muted)}
+.plant .icon-btn{width:32px;height:32px}
+.file{flex:1;min-width:0;justify-content:flex-start;height:auto;padding:8px 4px 8px 12px;--b-bg-hover:transparent;text-align:left;white-space:normal}
+.plant:has(.active){background:var(--primary-soft)}
+.file.active{color:var(--primary)}
 .file-info{flex:1;min-width:0;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
 .file small{display:block;color:var(--muted);font-size:var(--t12);font-weight:400}
 .drawer-backdrop{display:none}
@@ -277,6 +305,7 @@ body.review-collapsed .drawing-layout{grid-template-columns:minmax(0,1fr) 50px}
 .quick-menu{position:fixed;inset:auto;width:264px;max-width:calc(100vw - 16px);margin:0;padding:8px;overflow-y:auto;border:1px solid var(--border-strong);border-radius:var(--r-card);background:var(--surface);color:var(--text)}
 .quick-menu>button{display:flex;justify-content:flex-start;width:100%;height:36px;padding:0 8px;font-weight:500}
 .quick-menu .badge{margin-left:auto}
+.quick-menu>[aria-pressed=true]{--b-bg:var(--primary-soft);--b-bg-hover:var(--primary-soft);color:var(--primary)}
 .quick-menu label,.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 8px;color:var(--text);font-size:var(--t13);font-weight:500}
 .quick-menu .check{justify-content:flex-start;height:36px}
 .quick-menu select{width:130px}
@@ -290,7 +319,7 @@ dialog::backdrop{background:#0f225766}
 dialog .panel-head{padding:8px 8px 8px 20px;border-bottom:1px solid var(--border)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border)}
 #dialogContent{flex:1;min-height:0;padding:20px;overflow:auto;font-size:var(--t14);overflow-wrap:anywhere}
-:is(#dialogContent,#dialogContent details)>*+*{margin-top:12px}
+:is(#dialogContent,#dialogContent details,#floorOther)>*+*{margin-top:12px}
 #dialogContent h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #dialogContent h3:not(:first-child){margin-top:20px}
 #dialogContent label{display:block}

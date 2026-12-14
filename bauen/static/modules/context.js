@@ -1,6 +1,6 @@
 export const $=id=>document.getElementById(id);
 export const ns='http://www.w3.org/2000/svg';
-export const state={projects:[],catalog:[],files:[],marks:[],zones:[],project:null,file:null,page:0,mode:'pan',selected:new Set(),found:null,view:{x:0,y:0,w:1000,h:700},baseW:1000,baseH:700,limit:200,busy:false};
+export const state={projects:[],catalog:[],files:[],marks:[],zones:[],project:null,file:null,page:0,floor:null,mode:'pan',selected:new Set(),found:null,view:{x:0,y:0,w:1000,h:700},baseW:1000,baseH:700,limit:200,busy:false};
 export const statusNames={pending:'Pendente',confirmed:'Confirmado',rejected:'Excluído'};
 // Badge colour of each state; excluded items stay neutral.
 export const statusTone={pending:'warning',confirmed:'success',rejected:''};
@@ -10,6 +10,8 @@ export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 // Similarity as a whole percentage. Rounded down: the screen never promises more than the search found.
 export const percent=score=>Math.floor((score||0)*100+1e-6);
 export const count=(n,one,many)=>`${n.toLocaleString('pt-BR')} ${n===1?one:many}`;
+// state.floor: the floor shown in the quantities and exported. null is all of them; '' is the plants without one.
+export const floorName=name=>name||'Sem pavimento';
 // Search sensitivity and confidence threshold belong to each project.
 export const settings=()=>state.projects.find(p=>p.id===state.project)?.settings||{sensitivity:.86,threshold:.9};
 // The server lists only the disciplines in use. The name is enough while there is just one.

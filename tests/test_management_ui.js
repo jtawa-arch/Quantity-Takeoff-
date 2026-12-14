@@ -57,7 +57,7 @@ async function main(){
   }
   await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
   await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Projeto UI');await p.locator('#dialogSubmit').click();await idle();
-  await p.locator('#fileInput').setInputFiles(path.join(tmp,'drawing.pdf'));await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
+  await require('./browser_support').importPlant(p,path.join(tmp,'drawing.pdf'));await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
   await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption('SDAI-001');await p.locator('#dialogSubmit').click();await idle();
   await dragBox(38/420,48/300,24/420,32/300);await p.waitForFunction(()=>$('pendingCount').textContent==='3'&&!$('taskResult').hidden&&!state.busy);
   // Nothing enters the count by itself: the three findings are confirmed in the list.
@@ -106,7 +106,7 @@ async function main(){
 
   await quick('Trocar equipamento ativo');await p.locator('#chooseEquipment').selectOption('SDAI-001');
   await p.locator('#dialogSubmit').click();await idle();
-  await p.locator('#fileInput').setInputFiles(path.join(tmp,'drawing.dxf'));await p.waitForFunction(()=>state.file?.kind==='dxf'&&!state.busy);
+  await require('./browser_support').importPlant(p,path.join(tmp,'drawing.dxf'));await p.waitForFunction(()=>state.file?.kind==='dxf'&&!state.busy);
   await p.locator('#autoBtn').click();
   for(const checkbox of await p.locator('[data-cad-source]').all())await checkbox.check();
   await p.locator('#dialogSubmit').click();

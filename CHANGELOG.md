@@ -15,6 +15,10 @@
 - Teclado na lista: ↑ e ↓ percorrem, C confirma, Del exclui, Esc limpa a seleção e Shift + clique seleciona um intervalo. O alvo de cada item centraliza o ponto na planta e o destaca com um anel.
 - Confirmar não abre mais uma janela de confirmação; Ctrl+Z desfaz. A mudança aparece na hora e é gravada em ordem. Se o servidor recusar, a marcação volta ao estado anterior, selecionada.
 - Dois cliques seguidos com o botão do meio do mouse encaixam a prancha inteira na tela, como o botão Ajustar.
+- **Plantas por pavimento.** Ao importar, o sistema lê o pavimento no código do arquivo (TER, PV1, SS1, COB…) e pede a confirmação. Em Projetos e arquivos, as plantas ficam em grupos recolhíveis, com a quantidade de cada um. Para trocar, arraste a planta ou use o menu ⋯ dela.
+- **Quantidades por pavimento**, com subtotal em cada grupo e o total do projeto no fim. Um filtro mostra um pavimento só, e uma matriz cruza equipamentos e pavimentos.
+- Exportar segue o filtro. O Excel ganhou a aba **Por pavimento** e a coluna Pavimento nas ocorrências; o JSON traz os mesmos dados. Projeto sem pavimento definido continua com as abas de antes.
+- As plantas já importadas recebem o pavimento lido do nome do arquivo na primeira abertura, depois do backup automático. A mudança fica no histórico.
 
 ## 0.18.0 — Visual Bauen HUB
 

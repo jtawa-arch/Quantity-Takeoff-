@@ -43,7 +43,7 @@ globalThis.requestAnimationFrame=()=>1;
 globalThis.BauenMarkers=require('../bauen/static/markers.js');
 const errors=[],calls=[];
 const data={projects:[{id:'project',name:'Module test'}],catalog:[{id:'SDAI-001',discipline:'SDAI',name:'Detector',color:'#1267ff'}],files:[{id:'file',name:'Test.pdf',kind:'pdf',status:'ready',metadata:{pages:[{index:0,name:'Page',width:600,height:400}],layers:[]}}]};
-globalThis.fetch=async url=>{calls.push(url);const body=url.endsWith('/projects')?data.projects:url.endsWith('/catalog')?data.catalog:url.endsWith('/files')?data.files:url.endsWith('/quantities')?{items:[],out_of_scope:0}:[];return {ok:true,json:async()=>body};};
+globalThis.fetch=async url=>{calls.push(url);const body=url.endsWith('/projects')?data.projects:url.endsWith('/catalog')?data.catalog:url.endsWith('/files')?data.files:url.endsWith('/quantities')?{items:[],floors:[],out_of_scope:0}:[];return {ok:true,json:async()=>body};};
 process.on('unhandledRejection',e=>errors.push(e));
 await import(new URL('../bauen/static/app.js',import.meta.url).href);
 for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r));
@@ -89,7 +89,7 @@ globalThis.fetch=async(url,options)=>{
   if(options?.method==='DELETE'){cancelled++;return reply({});}
   polled.push(url.split('?')[1]);return new Promise(resolve=>answer=resolve);
  }
- return reply(url.endsWith('/quantities')?{items:[],out_of_scope:0}:[]);
+ return reply(url.endsWith('/quantities')?{items:[],floors:[],out_of_scope:0}:[]);
 };
 // Waits for the next poll of the page and answers it.
 async function job(status,progress,stage,extra={}){

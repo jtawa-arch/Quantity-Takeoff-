@@ -27,6 +27,7 @@
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
 <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-table-2" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
 <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
 <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
 <symbol id="i-square-dashed-mouse-pointer" viewBox="0 0 24 24"><path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z"/><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h2"/><path d="M14 3h1"/><path d="M3 9v1"/><path d="M21 9v2"/><path d="M3 14v1"/></symbol>
@@ -91,7 +92,10 @@
 <div id="exportMenu" class="quick-menu" popover="auto">
   <button id="exportBtn">Exportar Excel</button>
   <button id="jsonBtn">Exportar JSON</button>
+  <p id="exportScope" class="menu-note" hidden></p>
 </div>
+
+<div id="floorMenu" class="quick-menu" popover="auto"></div>
 
 <div id="viewMenu" class="quick-menu" popover="auto">
   <p class="menu-label">Aparência</p>
@@ -202,7 +206,11 @@
         </div>
         <div class="review-content">
           <div id="quantitiesPane">
-            <p class="scope"><span id="projectTitle">Novo levantamento</span> · todas as plantas</p>
+            <div id="floorBar" class="floor-bar" hidden>
+              <select id="floorFilter" aria-label="Pavimento das quantidades"></select>
+              <button type="button" id="matrixBtn" class="icon-btn" aria-pressed="false" title="Matriz: equipamentos nas linhas e pavimentos nas colunas" aria-label="Ver em matriz"><svg class="i" aria-hidden="true"><use href="#i-table-2"/></svg></button>
+            </div>
+            <p class="scope"><span id="projectTitle">Novo levantamento</span> · <span id="floorScope">todas as plantas</span></p>
             <div id="summary"><p class="table-empty">Crie um projeto e importe uma planta para começar a contagem.</p></div>
           </div>
           <div id="occurrencesPane" hidden>

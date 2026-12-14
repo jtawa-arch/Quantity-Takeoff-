@@ -31,8 +31,10 @@ quickActions.push(...[
 ]);
 const quickMenus=[...document.querySelectorAll('.quick-menu')];
 function closeQuickMenus(){for(const menu of quickMenus)if(menu.matches(':popover-open'))menu.hidePopover();}
+// The menu of a plant has one trigger per plant and keeps the one in use; the others have a single trigger.
+const triggerOf=menu=>menu.trigger||document.querySelector(`[popovertarget="${menu.id}"]`);
 function positionQuickMenu(menu){
- const trigger=document.querySelector(`[popovertarget="${menu.id}"]`);if(!trigger)return;
+ const trigger=triggerOf(menu);if(!trigger)return;
  const rect=trigger.getBoundingClientRect(),w=menu.offsetWidth;
  const left=Math.max(8,Math.min(innerWidth-w-8,menu.id==='toolsMenu'?rect.left:rect.right-w));
  // A trigger at the bottom of the screen opens its menu upwards.
@@ -40,10 +42,13 @@ function positionQuickMenu(menu){
  menu.style.maxHeight=Math.max(100,up?above:below)+'px';
  menu.style.left=left+'px';menu.style.top=(up?rect.top-7-menu.offsetHeight:Math.min(rect.bottom+7,innerHeight-100))+'px';
 }
+document.addEventListener('keydown',e=>{
+ const trigger=e.key==='ArrowDown'&&e.target.closest?.('[popovertarget]');if(!trigger)return;
+ const menu=$(trigger.getAttribute('popovertarget'));e.preventDefault();if(!menu.matches(':popover-open'))trigger.click();
+ positionQuickMenu(menu);menu.querySelector('button:not(:disabled),input')?.focus();
+});
 for(const menu of quickMenus){
- const trigger=document.querySelector(`[popovertarget="${menu.id}"]`);
- menu.addEventListener('toggle',e=>{const open=e.newState==='open';trigger.setAttribute('aria-expanded',String(open));if(open)positionQuickMenu(menu);});
- trigger.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();menu.showPopover();positionQuickMenu(menu);menu.querySelector('button:not(:disabled),input')?.focus();}});
+ menu.addEventListener('toggle',e=>{const open=e.newState==='open';triggerOf(menu)?.setAttribute('aria-expanded',String(open));if(open)positionQuickMenu(menu);});
  menu.addEventListener('keydown',e=>{
   if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||e.target.tagName==='INPUT')return;
   e.preventDefault();const items=[...menu.querySelectorAll('button:not(:disabled),input')];let index=items.indexOf(document.activeElement);
@@ -52,7 +57,7 @@ for(const menu of quickMenus){
  menu.addEventListener('click',e=>{if(e.target.closest('button')&&!e.target.closest('.settings-row')&&menu.matches(':popover-open'))menu.hidePopover();});
 }
 window.addEventListener('resize',()=>{quickMenus.filter(m=>m.matches(':popover-open')).forEach(positionQuickMenu);});
-document.addEventListener('focusin',e=>{for(const menu of quickMenus){const trigger=document.querySelector(`[popovertarget="${menu.id}"]`);if(menu.matches(':popover-open')&&!menu.contains(e.target)&&!trigger.contains(e.target))menu.hidePopover();}});
+document.addEventListener('focusin',e=>{for(const menu of quickMenus)if(menu.matches(':popover-open')&&!menu.contains(e.target)&&!triggerOf(menu)?.contains(e.target))menu.hidePopover();});
 $('closeProjects').onclick=$('drawerBackdrop').onclick=()=>{setSidebarCollapsed(true);$('sidebarToggle').focus({preventScroll:true});};
 // Select the equipment without having to keep the project drawer open.
 $('equipmentBtn').onclick=()=>{

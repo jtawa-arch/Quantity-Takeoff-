@@ -1,6 +1,6 @@
-import { $, state, esc, icon, disciplines, equipmentOptions } from './context.js';
+import { $, state, esc, icon, disciplines, equipmentOptions, floorName } from './context.js';
 import {register,useActions} from './registry.js';
-const {awaitManualWrites,mode,api,applyView,category,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,run,setSidebarCollapsed,setFocus,syncManualUI,toast}=useActions(["awaitManualWrites", "mode", "api", "applyView", "category", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "run", "setSidebarCollapsed", "setFocus", "syncManualUI", "toast"]);
+const {askFloor,awaitManualWrites,mode,api,applyView,category,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,setFocus,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "mode", "api", "applyView", "category", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "setFocus", "syncManualUI", "toast"]);
 export function initialize(){
 let loadedViewKey=null;
 let tabProject=null, openTabs=[], tabViews=new Map(), tabPages=new Map();
@@ -31,7 +31,7 @@ function openSheet(id){if(id===state.file?.id||!state.files.some(f=>f.id===id))r
 function closeSheet(id){if(state.busy)return;if(id!==state.file?.id){openTabs=openTabs.filter(v=>v!==id);renderTabs();return;}return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;state.pilotJob=null;const index=openTabs.indexOf(id);openTabs=openTabs.filter(v=>v!==id);const next=openTabs[Math.min(index,openTabs.length-1)];state.file=state.files.find(f=>f.id===next)||null;state.page=tabPages.get(next)||0;state.selected.clear();renderFiles();await loadFile();},'Fechando aba…');}
 $('addSheetTab').onclick=()=>{setFocus(false);setSidebarCollapsed(false);};
 
-register({openSheet,closeSheet,rememberView,activeCategory,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles});
+register({openSheet,closeSheet,rememberView,activeCategory,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles,renderTitle});
 async function init(){const [projects,catalog]=await Promise.all([api('/projects'),api('/catalog')]);state.projects=projects;state.catalog=catalog;renderCatalog();const saved=localStorage.getItem('bauen-q-project');state.project=projects.some(p=>p.id===saved)?saved:projects[0]?.id;projectOptions();if(state.project)await loadProject();else renderFile();}
 function renderCatalog(id=$('category').value){$('category').innerHTML=equipmentOptions(id);syncManualUI();}
 $('newProject').onclick=()=>modal('Novo levantamento','<label>Nome do projeto<input id="projectName" required maxlength="200" placeholder="Ex.: Ourânia · Pavimento térreo" autofocus></label>',async()=>{const p=await api('/projects',{method:'POST',body:JSON.stringify({name:$('projectName').value})});state.projects.unshift(p);state.project=p.id;projectOptions();await loadProject();},'Criar projeto');
@@ -40,21 +40,27 @@ $('newCategory').onclick=()=>{
  const list=disciplines();
  modal('Cadastrar equipamento',`${list.length>1?`<label>Disciplina<select id="newDisc">${list.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`:''}<label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável"></label><label>Cor da marcação<input id="newColor" type="color" value="#195bdb"></label>`,async()=>{const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value})});state.catalog=await api('/catalog');renderCatalog(r.id);});
 };
-async function loadProject(){await awaitManualWrites();loadedViewKey=null;openTabs=[];tabViews.clear();tabPages.clear();mode('pan');localStorage.setItem('bauen-q-project',state.project);state.files=await api(`/projects/${state.project}/files`);state.file=state.files[0]||null;state.page=0;state.selected.clear();fileList.scrollTop=0;renderFiles();await loadFile();}
+async function loadProject(){await awaitManualWrites();loadedViewKey=null;openTabs=[];tabViews.clear();tabPages.clear();mode('pan');localStorage.setItem('bauen-q-project',state.project);state.floor=null;state.files=await api(`/projects/${state.project}/files`);state.file=state.files[0]||null;state.page=0;state.selected.clear();fileList.replaceChildren();renderFiles();await loadFile();}
 function fileDetail(file){
  const pages=file.metadata.pages.length;
  return `${file.kind.toUpperCase()} · ${file.status==='awaiting_conversion'?'aguardando DXF':pages===1?'1 página':pages+' páginas'}`;
 }
+function renderTitle(){const f=state.file;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f)+(f.pavimento?' · '+f.pavimento:''):'Importe uma planta para começar';}
+// Plants come from the server in the order of their floors. Each one can be dragged to another group.
 function renderFiles(){
  const activeId=state.file?.id;
  const previousId=fileList.querySelector('.file.active')?.dataset.file;
  const focusedId=document.activeElement?.dataset?.file;
  const previousScroll=fileList.scrollTop;
+ const folded=new Set([...fileList.querySelectorAll('.floor:not([open])')].map(group=>group.dataset.floor));
  $('fileCount').textContent=state.files.length;
- fileList.innerHTML=state.files.map(file=>{
+ const floors=new Map();for(const file of state.files)floors.set(file.pavimento||'',[...(floors.get(file.pavimento||'')||[]),file]);
+ if(activeId&&activeId!==previousId)folded.delete(state.file.pavimento||'');
+ const plant=file=>{
   const active=file.id===activeId;
-  return `<button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button>`;
- }).join('');
+  return `<div class="plant" data-plant="${esc(file.id)}" draggable="true"><button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button><button type="button" class="icon-btn" popovertarget="floorMenu" aria-expanded="false" title="Mudar pavimento" aria-label="Mudar o pavimento de ${esc(file.name)}">${icon('ellipsis')}</button></div>`;
+ };
+ fileList.innerHTML=[...floors].map(([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(floor)?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span><small>${files.length}</small></summary>${files.map(plant).join('')}</details>`).join('');
  fileList.scrollTop=previousScroll;
  fileList.querySelectorAll('[data-file]').forEach(button=>{
   const id=button.dataset.file;
@@ -72,13 +78,13 @@ function renderFiles(){
  renderTabs();
 }
 async function loadFile(){[state.marks,state.zones]=state.file?await Promise.all([api(`/files/${state.file.id}/marks`),api(`/files/${state.file.id}/zones`)]):[[],[]];state.limit=200;renderFile();await renderSummary();}
-function renderFile(){renderTabs();const f=state.file,ready=f&&f.status==='ready';document.body.classList.toggle('has-plant',!!ready);$('empty').hidden=!!f;if(!f)loadedViewKey=null;$('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f):'Importe uma planta para começar';if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');$('pageSelect').innerHTML=(f?.metadata.pages||[]).map(p=>`<option value="${p.index}">${esc(p.name)}</option>`).join('');$('pageSelect').value=state.page;const layers=f?.metadata.layers||[];$('layerFilter').innerHTML='<option value="">Todos os layers</option>'+layers.map(l=>`<option value="${esc(l.name)}">${esc(l.name)}${l.off||l.frozen?' (oculto)':''}</option>`).join('');$('layerFilter').hidden=!layers.length;loadPage();}
+function renderFile(){renderTabs();const f=state.file,ready=f&&f.status==='ready';document.body.classList.toggle('has-plant',!!ready);$('empty').hidden=!!f;if(!f)loadedViewKey=null;$('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;renderTitle();if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');$('pageSelect').innerHTML=(f?.metadata.pages||[]).map(p=>`<option value="${p.index}">${esc(p.name)}</option>`).join('');$('pageSelect').value=state.page;const layers=f?.metadata.layers||[];$('layerFilter').innerHTML='<option value="">Todos os layers</option>'+layers.map(l=>`<option value="${esc(l.name)}">${esc(l.name)}${l.off||l.frozen?' (oculto)':''}</option>`).join('');$('layerFilter').hidden=!layers.length;loadPage();}
 function loadPage(){clearDetail();const page=state.file?.metadata.pages[state.page];state.selected.clear();if(page){state.baseW=1000;state.baseH=1000*page.height/page.width;$('drawing').setAttribute('href',`/api/v1/files/${state.file.id}/pages/${state.page}/drawing`);$('drawing').setAttribute('width',state.baseW);$('drawing').setAttribute('height',state.baseH);$('drawing').setAttribute('preserveAspectRatio','none');const key=state.file.id+':'+state.page;if(loadedViewKey!==key){loadedViewKey=key;const saved=tabViews.get(key);if(saved){state.view={...saved};applyView();}else fit();}else applyView();}renderRows();renderMarkers();window.dispatchEvent(new Event('bauen-page-change'));}
 $('pageSelect').onchange=()=>{rememberView();state.page=Number($('pageSelect').value);if(state.file)tabPages.set(state.file.id,state.page);state.limit=200;loadPage();};
 $('drawing').addEventListener('error',()=>toast('Falha ao carregar a planta. Confira o terminal.'));
 function chooseUpload(){if(!state.project){$('newProject').click();return;}$('fileInput').click();}
 $('uploadBtn').onclick=$('emptyImport').onclick=chooseUpload;
-$('fileInput').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;run(async()=>{await awaitManualWrites();rememberView();const fd=new FormData();fd.append('file',file);const r=await api(`/projects/${state.project}/files`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===r.id);state.page=0;renderFiles();await loadFile();if(state.file?.status==='ready'&&innerWidth<=1200)setSidebarCollapsed(true);toast(r.status==='awaiting_conversion'?'DWG preservado. Vincule o DXF para continuar.':'Planta importada. Confira as informações do arquivo.');},'Importando e preparando a planta…');};
+$('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let floor;try{floor=await askFloor(file.name);}catch(error){report(error);}if(!floor)return;run(async()=>{await awaitManualWrites();rememberView();const fd=new FormData();fd.append('file',file);for(const [key,value] of Object.entries(floor))fd.append(key,value);const r=await api(`/projects/${state.project}/files`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===r.id);state.page=0;renderFiles();await loadFile();if(state.file?.status==='ready'&&innerWidth<=1200)setSidebarCollapsed(true);toast(r.status==='awaiting_conversion'?'DWG preservado. Vincule o DXF para continuar.':'Planta importada. Confira as informações do arquivo.');},'Importando e preparando a planta…');};
 $('convertedBtn').onclick=()=>$('convertedInput').click();
 $('convertedInput').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;run(async()=>{const fd=new FormData();fd.append('file',file);await api(`/files/${state.file.id}/converted`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===state.file.id);renderFiles();await loadFile();toast('DXF vinculado. Confira os blocos e a equivalência ao DWG.');},'Validando DXF convertido…');};
 function normalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}

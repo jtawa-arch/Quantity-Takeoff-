@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 from .db import now
-from . import __version__, settings
+from . import __version__, floors, settings
 
 STATUS={'pending':'Pendente','confirmed':'Confirmado','rejected':'Excluído'}
 
@@ -14,10 +14,21 @@ def safe(value):
     if isinstance(value,str) and value.startswith(('=','+','-','@','\t','\r')): return "'"+value
     return value
 
-def payload(db,project,scope):
-    rows=[dict(r) for r in db.execute(f'''SELECT m.*,f.name file_name,f.sha256,c.name item,c.discipline
+def bold(sheet):
+    for cell in sheet[sheet.max_row]:cell.font=Font(bold=True)
+
+def payload(db,project,scope,floor=None):
+    """Conteúdo das exportações. ``floor`` limita às plantas de um pavimento ('' são as sem pavimento)."""
+    of_floor,args=('',(project['id'],)) if floor is None else (' AND f.pavimento=?',(project['id'],floor))
+    rows=[dict(r) for r in db.execute(f'''SELECT m.*,f.name file_name,f.sha256,f.pavimento,c.name item,c.discipline
       FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
-      WHERE f.project_id=? AND f.removed=0 AND {scope.marks('m.category_id')} ORDER BY f.created,m.created''',(project['id'],))]
+      WHERE f.project_id=? AND f.removed=0{of_floor} AND {scope.marks('m.category_id')} ORDER BY {floors.ORDER},m.created''',args)]
+    plants=[dict(r) for r in db.execute(f'SELECT * FROM files f WHERE f.project_id=? AND f.removed=0{of_floor} ORDER BY {floors.ORDER}',args)]
+    levels={p['pavimento']:{} for p in plants}
+    for r in rows:
+        if r['status']=='rejected':continue
+        item=levels[r['pavimento']].setdefault(r['category_id'],{'external_item_id':r['category_id'],'discipline':r['discipline'],'description':r['item'],'unit':'un','quantity':0,'pending':0})
+        item['quantity' if r['status']=='confirmed' else 'pending']+=1
     counts=Counter((r['category_id'],r['discipline'],r['item']) for r in rows if r['status']=='confirmed')
     by_code={}
     telecom={'confirmed_positions':0,'confirmed_points_rj45':0,
@@ -39,30 +50,47 @@ def payload(db,project,scope):
       'integration_status':'Arquivo de intercâmbio; sem vínculo com BAUEN Orçamentos.',
       'disciplines':list(scope.disciplines),'out_of_scope_marks':scope.hidden(db,project['id']),
       'telecom_nomenclature':telecom,'telecom_by_code':sorted(by_code.values(),key=lambda v:v['code']),
+      'floor_filter':floor,
+      'floors':[{'pavimento':name,'files':[p['name'] for p in plants if p['pavimento']==name],
+        'items':sorted(items.values(),key=lambda i:(i['discipline'] or '',i['description'] or ''))} for name,items in levels.items()],
       'items':[{'external_item_id':i,'discipline':d,'description':n,'unit':'un','quantity':q} for (i,d,n),q in counts.items()],
       'occurrences':[dict(r,attrs=json.loads(r['attrs'])) for r in rows],
-      'exclusion_zones':[dict(r) for r in db.execute('SELECT z.* FROM exclusion_zones z JOIN files f ON f.id=z.file_id WHERE f.project_id=? AND f.removed=0',(project['id'],))],
-      'removed_files':[dict(id=r['id'],name=r['name'],sha256=r['sha256']) for r in db.execute('SELECT * FROM files WHERE project_id=? AND removed=1',(project['id'],))],
-      'files':[dict(id=r['id'],name=r['name'],sha256=r['sha256'],kind=r['kind'],status=r['status'],
-        metadata=json.loads(r['metadata'])) for r in db.execute('SELECT * FROM files WHERE project_id=? AND removed=0',(project['id'],))]}
+      'exclusion_zones':[dict(r) for r in db.execute('SELECT z.* FROM exclusion_zones z JOIN files f ON f.id=z.file_id WHERE f.project_id=? AND f.removed=0'+of_floor,args)],
+      'removed_files':[dict(id=r['id'],name=r['name'],sha256=r['sha256']) for r in db.execute('SELECT * FROM files f WHERE f.project_id=? AND f.removed=1'+of_floor,args)],
+      'files':[dict(id=r['id'],name=r['name'],pavimento=r['pavimento'],sha256=r['sha256'],kind=r['kind'],status=r['status'],
+        metadata=json.loads(r['metadata'])) for r in plants]}
 
 def workbook(data,history):
     wb=Workbook(); summary=wb.active;summary.title='Quantitativo confirmado'
     summary.append(['Código externo','Disciplina','Equipamento','Unidade','Quantidade confirmada'])
     for r in data['items']:summary.append([safe(v) for v in [r['external_item_id'],r['discipline'],r['description'],'un',r['quantity']]])
+    levels=data.get('floors',[]);split=data.get('floor_filter') is not None or any(level['pavimento'] for level in levels)
+    if split:
+        # Uma seção por pavimento, cada uma fechada pelo seu total.
+        sheet=wb.create_sheet('Por pavimento');sheet.append(['Pavimento','Código externo','Equipamento','Unidade','Confirmados','Pendentes'])
+        totals=[]
+        for level in levels:
+            name=level['pavimento'] or floors.NONE
+            for i in level['items']:sheet.append([safe(v) for v in [name,i['external_item_id'],i['description'] or 'Sem classificação','un',i['quantity'],i['pending']]])
+            totals.append([sum(i[key] for i in level['items']) for key in ('quantity','pending')])
+            sheet.append([safe('Total · '+name),None,None,None,*totals[-1]]);bold(sheet)
+        if len(levels)>1:sheet.append(['Total do projeto',None,None,None,*map(sum,zip(*totals))]);bold(sheet)
     for status,title in [('confirmed','Ocorrências confirmadas'),('pending','Pendências'),('rejected','Excluídos')]:
         sheet=wb.create_sheet(title)
-        sheet.append(['ID','Arquivo','SHA-256','Página','Disciplina','Equipamento','Origem','Bloco','Layer','X normalizado','Y normalizado','Atributos','Observação','Atualização UTC'])
+        sheet.append(['ID','Arquivo','SHA-256','Página','Disciplina','Equipamento','Origem','Bloco','Layer','X normalizado','Y normalizado','Atributos','Observação','Atualização UTC','Pavimento'])
         for r in data['occurrences']:
-            if r['status']==status: sheet.append([safe(v) for v in [r['id'],r['file_name'],r['sha256'],r['page']+1,r['discipline'],r['item'],r['source'],r['block'],r['layer'],r['x'],r['y'],json.dumps(r['attrs'],ensure_ascii=False),r['note'],r['updated']]])
+            if r['status']==status: sheet.append([safe(v) for v in [r['id'],r['file_name'],r['sha256'],r['page']+1,r['discipline'],r['item'],r['source'],r['block'],r['layer'],r['x'],r['y'],json.dumps(r['attrs'],ensure_ascii=False),r['note'],r['updated'],r.get('pavimento') or None]])
     info=wb.create_sheet('Critérios e arquivos');info.append(['Campo','Valor'])
     info.append(['Projeto',safe(data['project']['name'])]);info.append(['Gerado UTC',data['exported_at']]);info.append(['Critério',data['quantity_rule']])
     info.append(['Versão do aplicativo',data.get('application_version',__version__)])
     if data.get('disciplines'):info.append(['Disciplina',safe(', '.join(data['disciplines']))])
+    if split:info.append(['Pavimento','Todos' if data.get('floor_filter') is None else safe('Só '+(data['floor_filter'] or floors.NONE))])
     if data.get('out_of_scope_marks'):info.append(['Fora desta exportação',f"{data['out_of_scope_marks']} marcações de outras disciplinas continuam guardadas no projeto."])
     info.append(['Importante','Pendências e excluídos não entram no total. Não inclui metragem de cabos ou áreas.'])
     for f in data['files']:
-        info.append(['Arquivo',safe(f['name'])]);info.append(['Estado',f['status']]);info.append(['SHA-256',f['sha256']])
+        info.append(['Arquivo',safe(f['name'])])
+        if split:info.append(['Pavimento da planta',safe(f['pavimento'] or floors.NONE)])
+        info.append(['Estado',f['status']]);info.append(['SHA-256',f['sha256']])
         for warning in f['metadata'].get('warnings',[]):info.append(['Conferência',safe(warning)])
     for f in data.get('removed_files',[]):info.append(['Planta removida (fora dos totais)',safe(f['name'])])
     for z in data.get('exclusion_zones',[]):info.append(['Área excluída',safe(f"{z['name']} | arquivo {z['file_id']} | página {z['page']+1} | {z['x']},{z['y']},{z['width']},{z['height']}")])

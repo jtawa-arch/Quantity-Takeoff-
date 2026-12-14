@@ -24,7 +24,7 @@ async function main(){
  await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
  await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Busca em camadas');await p.locator('#dialogSubmit').click();
  await p.waitForFunction(()=>state.project&&!state.busy&&!$('dialog').open);
- await p.locator('#fileInput').setInputFiles(fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
+ await require('./browser_support').importPlant(p,fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
  // Rectangle in page points, drawn with the mouse.
  async function drag(x0,y0,x1,y1){
   const [a,b]=await p.evaluate(corners=>{

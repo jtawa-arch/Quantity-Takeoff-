@@ -25,6 +25,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/cad_search.py`, `bauen/cad_review.py` | Índice dos blocos do DXF; prévia e aplicação da contagem CAD |
 | `bauen/labels.py` | Etiqueta ao lado do símbolo: confirma, desempata ou aponta divergência |
 | `bauen/settings.py` | Sensibilidade e limiar de cada projeto |
+| `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes e ordem |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/templates/index.html` | Estrutura da aplicação |
 | `bauen/static/styles.css` | Único arquivo de estilo: tokens visuais, componentes e responsividade |
@@ -37,7 +38,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 ## Modelo e regras de precisão
 
 - **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`).
-- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão.
+- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão, pavimento (`pavimento`) e posição dele (`pavimento_ordem`).
 - **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
 - **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
 - **audit**: ação, entidade, antes/depois e data UTC. Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
@@ -49,6 +50,12 @@ que estão em uso (hoje, SDAI) e fornece o filtro aplicado por todas as rotas. A
 marcações das demais não são alteradas nem somadas: a tela e a exportação informam
 apenas quantas são. Para voltar a usar uma disciplina, inclua-a em `ACTIVE`. Com mais
 de uma, a interface volta a mostrar a disciplina ao lado do nome do equipamento.
+
+O pavimento pertence ao arquivo, não à página. `floors.py` lê o código do nome, dá a cada
+pavimento conhecido uma posição fixa e encaixa os nomes novos entre dois existentes, sem
+renumerar os demais. Na tela, `floors.js` cuida da pergunta na importação, do menu da
+planta e do arraste; `quantities.js`, do filtro, dos grupos e da matriz, que só redesenham
+as contagens já recebidas.
 
 O hash do arquivo original bloqueia reimportação idêntica no mesmo projeto. Isso não detecta sobreposição entre revisões ou entre plantas. Uma marcação manual repetida da mesma categoria em até 0,001 da largura/altura normalizada é recusada; inspeção manual continua necessária para sobreposição com candidatos CAD não classificados.
 

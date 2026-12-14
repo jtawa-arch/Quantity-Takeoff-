@@ -1,6 +1,6 @@
 import { $, state, ns, esc, count, percent, settings, quickActions } from './context.js';
 import {register,useActions} from './registry.js';
-const {api,awaitManualWrites,font,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,reviewPending,run,searchFields,searchValues,setFocus,toast}=useActions(["api", "awaitManualWrites", "font", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "reviewPending", "run", "searchFields", "searchValues", "setFocus", "toast"]);
+const {api,awaitManualWrites,font,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,renderSummary,reviewPending,run,searchFields,searchValues,setFocus,toast}=useActions(["api", "awaitManualWrites", "font", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "renderSummary", "reviewPending", "run", "searchFields", "searchValues", "setFocus", "toast"]);
 export function initialize(){
 register({backupLink,finishZoneDrawing,later,openCadReview,openDataSettings,openFileManager,openProjectManager,openZones,refreshActiveFile,refreshProjects,renderZones,showCadPreview,startZoneDrawing});
 'use strict';
@@ -15,8 +15,7 @@ async function refreshProjects(preferred=state.project){
  if(state.project)await loadProject();
  else{
   state.file=null;state.files=[];state.marks=[];state.zones=[];state.selected.clear();
-  localStorage.removeItem('bauen-q-project');renderFiles();renderFile();
-  $('confirmedCount').textContent='0';$('pendingCount').textContent='0';$('summary').replaceChildren();
+  localStorage.removeItem('bauen-q-project');renderFiles();renderFile();await renderSummary();
  }
 }
 

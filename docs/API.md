@@ -7,8 +7,9 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET | `/health` | Versão, modo e estado da configuração ODA |
 | GET / POST | `/projects` | Lista / cria com `{name}` |
 | GET / POST | `/catalog` | Lista / cria com `{name,color,discipline?}`. Só disciplinas em uso; sem `discipline`, usa a primeira (SDAI) |
-| GET | `/projects/:id/files` | Arquivos com páginas, layers, avisos e proveniência |
-| POST | `/projects/:id/files` | Multipart `file`; importa PDF/DXF/DWG |
+| GET | `/projects/:id/files` | Arquivos com pavimento, páginas, layers, avisos e proveniência, na ordem dos pavimentos |
+| POST | `/projects/:id/files` | Multipart `file`, `pavimento?`, `depois_de?`; importa PDF/DXF/DWG. Sem `pavimento`, usa o do código do arquivo |
+| GET | `/projects/:id/floors?file=:nome` | `{options,in_use,suggestion}`: nomes para escolher, os já usados e o lido do nome do arquivo |
 | POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão |
 | GET | `/files/:id/pages/:index/drawing` | Representação visual otimizada; índice de página inicia em zero |
 | GET / POST | `/files/:id/marks` | Lista / cria ocorrência manual; estado explícito pending ou confirmed |
@@ -26,10 +27,10 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | POST | `/files/:id/auto-count-pdf` | Busca os símbolos iguais a uma amostra; todos ficam pendentes |
 | PATCH | `/marks` | Altera lote em transação com controle de versão |
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
-| GET | `/projects/:id/quantities` | `{items,out_of_scope}`: as mesmas contagens e quantas marcações de outras disciplinas estão guardadas |
+| GET | `/projects/:id/quantities` | `{items,floors,out_of_scope}`: as mesmas contagens, as de cada pavimento e quantas marcações de outras disciplinas estão guardadas |
 | GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição |
-| GET | `/projects/:id/export.xlsx` | Excel com confirmados, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
-| GET | `/projects/:id/export.json` | Contrato versionado para integração futura |
+| GET | `/projects/:id/export.xlsx?pavimento=` | Excel com confirmados, seções por pavimento, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
+| GET | `/projects/:id/export.json?pavimento=` | Contrato versionado para integração futura |
 
 Criar marcação: `{ "page": 0, "x": 0.25, "y": 0.60, "category_id": "SDAI-001" }`.
 X/Y são relativos à página visual: canto superior esquerdo = (0,0), inferior direito = (1,1). Unidade de quantidade nesta versão é exclusivamente `un`.
@@ -62,6 +63,22 @@ retorna 400; alterar uma marcação de disciplina fora de uso retorna 404. Os
 registros continuam no banco e no backup, sem alteração. O JSON de exportação
 ganha `disciplines` e `out_of_scope_marks`; o restante do contrato não mudou.
 
+## Pavimentos (v0.19)
+
+Cada arquivo tem `pavimento` (texto; vazio quando não definido) e `pavimento_ordem`,
+número que define a sequência na tela e na exportação. `PATCH /files/:id` aceita
+`{version,pavimento,depois_de?}`. Nomes conhecidos (Subsolo n, Térreo, Mezanino,
+Pavimento n, Pavimento tipo, Cobertura) têm posição própria. Para um nome novo,
+`depois_de` diz qual pavimento vem antes; vazio coloca no início. A troca entra no
+histórico como `file.floor`.
+
+`quantities.floors` é uma lista de `{pavimento,files,items}` na ordem de exibição, com
+os pavimentos sem nada contado. A soma das partes é igual a `items`.
+
+Nas exportações, `pavimento` limita tudo às plantas daquele pavimento; `?pavimento=`
+vazio traz as plantas sem pavimento. Nome inexistente responde 404. O JSON acrescenta
+`floor_filter`, `floors` e `pavimento` em cada arquivo e ocorrência.
+
 ## Contrato de exportação 1.0
 
 - `schema_version`: `1.0`.
@@ -83,7 +100,7 @@ Não é enviado ao Orçamentos automaticamente. Uma integração posterior deve 
 | PATCH | `/projects/:id` | `{version,name? ,archived?,confirm_name?}`; arquivar exige nome atual |
 | GET | `/projects/:id/files?include_removed=1` | Inclui removidos; padrão retorna só ativos |
 | GET | `/files/:id` | Metadados atuais e versão |
-| PATCH | `/files/:id` | `{version,name?,removed?,confirm_name?}`; remover exige nome atual |
+| PATCH | `/files/:id` | `{version,name?,removed?,confirm_name?,pavimento?,depois_de?}`; remover exige nome atual |
 | GET | `/files/:id/zones` | Todas as áreas persistidas da planta |
 | POST | `/files/:id/zones/preview` | `{page,name,box,zone_id?,version?}`; informa impacto e token |
 | POST | `/files/:id/zones` | Mesmo corpo da prévia + `preview_token` |

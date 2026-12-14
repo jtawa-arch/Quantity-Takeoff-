@@ -5,6 +5,7 @@ quantitativo e exportação mostram apenas essa disciplina. Marcações de outra
 disciplinas continuam guardadas no projeto, e a tela informa quantas são.
 **Buscar iguais** ficou bem mais rápido e mostra os achados na planta enquanto
 trabalha. Tudo o que ele encontra entra como **pendente**, com a semelhança em %.
+Plantas, quantidades e exportação ficam separadas por **pavimento**.
 
 **Novidade 0.18.0:** visual claro, com as quantidades em tabela por disciplina e o
 total do projeto sempre visível. O projeto é escolhido no cabeçalho. O menu
@@ -201,6 +202,34 @@ item centraliza o ponto na planta e o destaca.
 Para conferir em sequência, filtre por **Pendentes**: depois de C ou Del, o próximo
 item já fica selecionado. Ctrl+Z desfaz.
 
+## Plantas e quantidades por pavimento
+
+Ao importar, o sistema sugere o pavimento pelo código do arquivo e pergunta se está
+certo. Em `SDAI-EX-1005-TER-R00`, o quarto trecho indica o pavimento:
+
+| Código | Pavimento |
+|---|---|
+| TER | Térreo |
+| PV1, PAV1, 1º Pavimento | Pavimento 1 |
+| SS1, SUB1 | Subsolo 1 |
+| MEZ | Mezanino |
+| TIP | Pavimento tipo |
+| COB | Cobertura |
+
+Outros nomes, como Casa de máquinas, entram em **Outro…**, com a posição na ordem.
+
+- Em **Projetos e arquivos**, cada pavimento é um grupo que abre e fecha. Para trocar
+  uma planta de pavimento, arraste-a para outro grupo ou use o menu **⋯** dela.
+- Em **Quantidades**, o filtro mostra todos os pavimentos ou um só. Com todos, cada
+  pavimento tem seu subtotal, e o total do projeto fica no fim. O botão ao lado do
+  filtro troca a lista por uma matriz: equipamentos nas linhas e pavimentos nas colunas.
+- **Exportar** segue o filtro, e o menu avisa o que vai sair. O Excel traz a aba
+  **Por pavimento**, com uma seção para cada um.
+
+O pavimento vale para o arquivo inteiro: em um PDF com vários pavimentos, separe as
+páginas antes de importar. A planta de um **Pavimento tipo** conta uma vez; o sistema
+não multiplica pelo número de repetições.
+
 ## Onde estão os recursos
 
 | Recurso | Acesso | Comportamento |
@@ -210,6 +239,7 @@ item já fica selecionado. Ctrl+Z desfaz.
 | Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
 | Gerenciar projetos | Painel Projetos ou Ações | Renomear, arquivar e restaurar |
 | Gerenciar plantas | Ferramentas ou Ações | Renomear, remover dos totais e restaurar |
+| Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
 | Dados e backup | Ajustes ou Ações | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
 | Regra W | Validar textos → Configurar nomenclaturas | Ativação explícita por projeto após conferir a legenda |
 

@@ -1,28 +1,11 @@
 import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName } from './context.js';
 import {register,useActions} from './registry.js';
-const {api,applyView,enqueue,hasManualWrites,modal,recordEdit,renderZones,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "enqueue", "hasManualWrites", "modal", "recordEdit", "renderZones", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
+const {api,applyView,enqueue,hasManualWrites,modal,recordEdit,renderSummary,renderZones,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "enqueue", "hasManualWrites", "modal", "recordEdit", "renderSummary", "renderZones", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
 export function initialize(){
 const markerPrefs={style:localStorage.getItem('bauen-marker-style')||'ring',size:Number(localStorage.getItem('bauen-marker-size'))||5,labels:localStorage.getItem('bauen-marker-labels')||'selected'};
 if(!['ring','solid','dot'].includes(markerPrefs.style))markerPrefs.style='ring';if(![5,8,12].includes(markerPrefs.size))markerPrefs.size=8;if(!['selected','none','zoom'].includes(markerPrefs.labels))markerPrefs.labels='selected';
 for(const [id,key] of [['markerStyle','style'],['markerSize','size'],['markerLabels','labels']]){$(id).value=String(markerPrefs[key]);$(id).onchange=()=>{markerPrefs[key]=key==='size'?Number($(id).value):$(id).value;localStorage.setItem('bauen-marker-'+key,String(markerPrefs[key]));renderMarkers();};}
-register({category,changeMarks,renderMarkers,renderRows,renderSummary,visibleMarks});
-// One table body per discipline. A single discipline heads the table; with more, each has a subtotal row.
-async function renderSummary(){
- if(!state.project)return;
- const {items,out_of_scope:hidden}=await api(`/projects/${state.project}/quantities`),rows=items.filter(r=>r.confirmed||r.pending);
- const note=hidden?`<p class="scope">${hidden.toLocaleString('pt-BR')} ${hidden===1?'marcação de outra disciplina continua guardada':'marcações de outras disciplinas continuam guardadas'}, fora desta tela.</p>`:'';
- const total=list=>({confirmed:list.reduce((n,r)=>n+r.confirmed,0),pending:list.reduce((n,r)=>n+r.pending,0)});
- const cells=r=>`<td class="num${r.confirmed?'':' zero'}">${r.confirmed.toLocaleString('pt-BR')}</td><td class="num ${r.pending?'pending':'zero'}">${r.pending.toLocaleString('pt-BR')}</td>`;
- const project=total(rows);$('confirmedCount').textContent=project.confirmed;$('pendingCount').textContent=project.pending;
- if(!rows.length){$('summary').innerHTML='<p class="table-empty">Nenhum item contado neste projeto. Use Marcar, acima da planta, ou faça uma busca automática.</p>'+note;return;}
- const groups=new Map();for(const r of rows)groups.set(r.discipline,[...(groups.get(r.discipline)||[]),r]);
- const names=disciplines(),single=names.length===1;
- const parent=(name,list)=>`<tr><th scope="rowgroup">${esc(name)}</th>${cells(total(list))}</tr>`;
- const equipment=r=>`<tr><td><span class="item"><i class="dot" style="background:${esc(r.color)}"></i>${esc(r.name)}</span></td>${cells(r)}</tr>`;
- // Items still without a category have no discipline; they close the list in a single row.
- const body=[...groups].sort(([a],[b])=>!a-!b).map(([discipline,list])=>`<tbody>${discipline?(single?'':parent(discipline,list))+list.map(equipment).join(''):parent('Sem classificação',list)}</tbody>`).join('');
- $('summary').innerHTML=`<table class="quantities"><thead><tr><th>${esc(single?names[0]:'Equipamento')}</th><th class="num" title="Confirmados">Conf.</th><th class="num" title="Pendentes">Pend.</th></tr></thead>${body}<tfoot><tr><th>Total do projeto</th>${cells(project)}</tr></tfoot></table>${note}`;
-}
+register({category,changeMarks,renderMarkers,renderRows,visibleMarks});
 function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
 function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>{if(m.page!==state.page||(status!=='all'&&m.status!==status)||(layer&&m.layer!==layer))return false;if(!search)return true;const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);});}
 // Where an occurrence came from and how much it resembles the sample.

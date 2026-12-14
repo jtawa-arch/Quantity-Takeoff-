@@ -27,7 +27,7 @@ with fitz.open() as d:
  p.on('pageerror',e=>errors.push(e.message));p.on('response',async r=>{if(r.status()>=400)errors.push(r.status()+': '+r.url());if(r.url().endsWith('/symbol-text/preview'))preview=await r.json();if(/\/tasks\/[^/]+$/.test(r.url())){const j=await r.json();if(j.status==='completed'&&j.result?.by_code)preview=j.result;}});
  await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
  await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Símbolo + texto real');await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>state.project&&!state.busy&&!$('dialog').open);
- await p.locator('#fileInput').setInputFiles(fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
+ await require('./browser_support').importPlant(p,fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
  // The label is associated with the chosen SDAI equipment in this project.
  await p.locator('#autoBtn').click();await p.locator('.advanced-settings summary').click();await p.locator('#autoSymbolText').click();
  await p.waitForFunction(()=>$('dialogTitle').textContent==='Buscar símbolo + texto'&&$('symbolTextPattern')&&!state.busy);

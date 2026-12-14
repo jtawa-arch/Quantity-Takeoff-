@@ -8,9 +8,9 @@ import secrets
 import sqlite3
 import zipfile
 
-from flask import jsonify, send_file
+from flask import jsonify, request, send_file
 from .db import connect, audit, uid, now
-from . import settings, storage, zones
+from . import floors, settings, storage, zones
 
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
@@ -47,8 +47,8 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
     @app.patch('/api/v1/files/<id>')
     def file_manage(id):
         body=data()
-        if set(body)-{'version','name','removed','confirm_name'} or not ({'name','removed'}&set(body)):
-            raise Problem('Informe nome ou remoção da planta.')
+        if set(body)-{'version','name','removed','confirm_name','pavimento','depois_de'} or not ({'name','removed','pavimento'}&set(body)):
+            raise Problem('Informe nome, pavimento ou remoção da planta.')
         with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE');row=file_row(db,id,allow_removed=True);version(body,row)
             name=text(body['name'],'Nome') if 'name' in body else row['name']
@@ -57,9 +57,21 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
             if removed and not row['removed'] and body.get('confirm_name')!=row['name']:
                 raise Problem('Confirme o nome da planta para remover.')
             db.execute('UPDATE files SET name=?,removed=?,version=version+1 WHERE id=?',(name,int(removed),id))
+            if 'pavimento' in body:
+                if not all(isinstance(body.get(key,''),str) for key in ('pavimento','depois_de')):raise Problem('Pavimento inválido.')
+                try:floor=floors.assign(db,row,body['pavimento'],body.get('depois_de'))
+                except ValueError as exc:raise Problem(str(exc)) from exc
+                audit(db,row['project_id'],'file.floor',id,{'name':name,'pavimento':row['pavimento']},{'name':name,'pavimento':floor})
             result=db.execute('SELECT * FROM files WHERE id=?',(id,)).fetchone()
-            audit(db,row['project_id'],'file.manage',id,parsed_file(row),parsed_file(result))
+            if {'name','removed'}&set(body):audit(db,row['project_id'],'file.manage',id,parsed_file(row),parsed_file(result))
         return jsonify(parsed_file(result))
+
+    @app.get('/api/v1/projects/<id>/floors')
+    def list_floors(id):
+        """Pavimentos para escolher e, com ?file=, o sugerido pelo nome do arquivo."""
+        with connect(dbpath) as db:
+            project_row(db,id)
+            return jsonify(options=floors.options(db,id),in_use=list(floors.in_use(db,id)),suggestion=floors.suggest(request.args.get('file','')))
 
     @app.get('/api/v1/files/<id>/zones')
     def list_zones(id):

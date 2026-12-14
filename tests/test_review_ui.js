@@ -19,7 +19,10 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/v1/files/file/marks')return json(marks);
  if(p==='/api/v1/files/file/zones')return json([]);
  if(/^\/api\/v1\/files\/drawing-\d+\/(marks|zones)$/.test(p))return json([]);
- if(p==='/api/v1/projects/project/quantities')return json({items:catalog.map(c=>({...c,confirmed:marks.filter(m=>m.category_id===c.id&&m.status==='confirmed').length,pending:marks.filter(m=>m.category_id===c.id&&m.status==='pending').length})),out_of_scope:3});
+ if(p==='/api/v1/projects/project/quantities'){
+  const items=catalog.map(c=>({...c,confirmed:marks.filter(m=>m.category_id===c.id&&m.status==='confirmed').length,pending:marks.filter(m=>m.category_id===c.id&&m.status==='pending').length}));
+  return json({items,floors:[{pavimento:'',files:1,items}],out_of_scope:3});
+ }
  if(p==='/api/v1/marks'&&req.method==='PATCH'){
   let raw='';for await(const part of req)raw+=part;const body=JSON.parse(raw);
   if(patchDelay)await new Promise(resolve=>setTimeout(resolve,patchDelay));
@@ -252,7 +255,7 @@ const server=http.createServer(async(req,res)=>{
   await page.waitForFunction(()=>state.file.id==='drawing-0'&&!state.busy);
   assert.equal(await files.locator('[aria-current=true]').getAttribute('data-file'),'drawing-0');
   assert.ok(await files.locator('[aria-current=true]').evaluate(row=>{
-   const card=row.getBoundingClientRect(),list=row.parentElement.getBoundingClientRect();
+   const card=row.getBoundingClientRect(),list=$('files').getBoundingClientRect();
    return card.top>=list.top-1&&card.bottom<=list.bottom+1;
   }));
 

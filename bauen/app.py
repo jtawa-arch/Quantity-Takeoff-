@@ -11,7 +11,7 @@ import zipfile
 from functools import wraps
 from pathlib import Path
 from flask import Flask, request, jsonify, send_file, render_template, g
-from . import __version__, cad_search, settings, storage, zones
+from . import __version__, cad_search, floors, settings, storage, zones
 from .management import register as register_management
 from .cad_review import register as register_cad
 from .symbol_text import register as register_symbol_text
@@ -396,7 +396,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     def files(id):
         with connect(dbpath) as db:
             project_row(db,id)
-            return jsonify([parsed_file(r) for r in db.execute('SELECT * FROM files WHERE project_id=? '+('' if request.args.get('include_removed')=='1' else 'AND removed=0 ')+'ORDER BY created',(id,))])
+            return jsonify([parsed_file(r) for r in db.execute('SELECT * FROM files f WHERE project_id=? '+('' if request.args.get('include_removed')=='1' else 'AND removed=0 ')+'ORDER BY '+floors.ORDER,(id,))])
 
     @app.get('/api/v1/reference-sheets')
     def bundled_reference_sheets():
@@ -439,6 +439,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             with connect(dbpath) as db:
                 db.execute('INSERT INTO files(id,project_id,name,kind,sha256,path,converted_path,status,metadata,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     (id,project,sheet['filename'],'pdf',digest,str(copy),None,'ready',json.dumps(meta,ensure_ascii=False),now()))
+                floors.assign(db,{'id':id,'project_id':project},floors.suggest(sheet['filename']))
                 save_marks(db,id,marks)
                 audit(db,project,'reference_sheet.import',id,after={'sheet_id':sheet['id'],'sha256':digest,'candidates':len(marks)})
             return jsonify(id=id,status='ready',candidates=len(marks),source='biblioteca_pranchas'),201
@@ -455,7 +456,12 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         if not upload or not upload.filename:raise Problem('Selecione PDF, DWG ou DXF.')
         name=upload.filename.replace('\\','/').split('/')[-1][:200];kind=Path(name).suffix.lower().lstrip('.')
         if kind not in ('pdf','dwg','dxf'):raise Problem('Formato permitido: PDF, DWG ou DXF.')
-        with connect(dbpath) as db:project_row(db,project)
+        # Sem o campo, vale o pavimento escrito no código do arquivo.
+        floor=request.form.get('pavimento',floors.suggest(name));after=request.form.get('depois_de')
+        with connect(dbpath) as db:
+            project_row(db,project)
+            try:floors.place(db,project,floor,after)
+            except ValueError as exc:raise Problem(str(exc)) from exc
         id=uid();folder=root/'files'/id;folder.mkdir();source=folder/f'original.{kind}';upload.save(source)
         digest=hashlib.sha256(source.read_bytes()).hexdigest()
         try:
@@ -476,7 +482,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                     meta={'pages':[],'layers':[],'warnings':[str(e)],'conversion':{'validated':False}}
             with connect(dbpath) as db:
                 db.execute('INSERT INTO files(id,project_id,name,kind,sha256,path,converted_path,status,metadata,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(id,project,name,kind,digest,str(source),str(converted) if converted else None,status,json.dumps(meta,ensure_ascii=False),now()))
-                save_marks(db,id,marks);audit(db,project,'file.import',id,after={'name':name,'sha256':digest,'candidates':len(marks),'status':status})
+                floor=floors.assign(db,{'id':id,'project_id':project},floor,after)
+                save_marks(db,id,marks);audit(db,project,'file.import',id,after={'name':name,'sha256':digest,'candidates':len(marks),'status':status,'pavimento':floor})
             return jsonify(id=id,status=status,candidates=len(marks)),201
         except Exception as exc:
             shutil.rmtree(folder,ignore_errors=True)
@@ -799,24 +806,32 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         return send_file(stream,as_attachment=True,download_name='BAUEN-piloto-ia.zip',mimetype='application/zip')
 
     def counted(db,project):
-        return [dict(r) for r in db.execute(f'''SELECT c.id,c.discipline,c.name,c.color,
+        """Contagens de cada equipamento: no projeto e em cada pavimento, na ordem de exibição."""
+        total={};levels={r['pavimento']:dict(r,items=[]) for r in db.execute(
+            f'SELECT f.pavimento,count(*) files FROM files f WHERE f.project_id=? AND f.removed=0 GROUP BY f.pavimento ORDER BY {floors.ORDER}',(project,))}
+        for r in db.execute(f'''SELECT f.pavimento,c.id,c.discipline,c.name,c.color,
           sum(m.status='confirmed') confirmed,sum(m.status='pending') pending,sum(m.status='rejected') rejected
           FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
           WHERE f.project_id=? AND f.removed=0 AND {scope.marks('m.category_id')}
-          GROUP BY c.id ORDER BY c.discipline,c.name''',(project,))]
+          GROUP BY f.pavimento,c.id ORDER BY c.discipline,c.name''',(project,)):
+            item=dict(r);levels[item.pop('pavimento')]['items'].append(item)
+            if item['id'] not in total:total[item['id']]=dict(item)
+            else:
+                for key in ('confirmed','pending','rejected'):total[item['id']][key]+=item[key]
+        return list(total.values()),list(levels.values())
 
     @app.get('/api/v1/projects/<id>/summary')
     def summary(id):
         with connect(dbpath) as db:
             project_row(db,id)
-            return jsonify(counted(db,id))
+            return jsonify(counted(db,id)[0])
 
     @app.get('/api/v1/projects/<id>/quantities')
     def quantities(id):
         """Quantitativo da tela: contagens em uso e quanto há guardado de outras disciplinas."""
         with connect(dbpath) as db:
-            project_row(db,id)
-            return jsonify(items=counted(db,id),out_of_scope=scope.hidden(db,id))
+            project_row(db,id);items,levels=counted(db,id)
+            return jsonify(items=items,floors=levels,out_of_scope=scope.hidden(db,id))
 
     @app.get('/api/v1/projects/<id>/audit')
     def history(id):
@@ -826,14 +841,18 @@ def create_app(data_dir=None,disciplines=ACTIVE):
 
     @app.get('/api/v1/projects/<id>/export.<format>')
     def export(id,format):
+        """Projeto inteiro ou, com ?pavimento=, só as plantas de um pavimento."""
         if format not in ('xlsx','json'):raise Problem('Formato inválido.',404)
+        floor=request.args.get('pavimento');name='BAUEN-quantitativos'
+        if floor is not None:name+='-'+(re.sub('[^a-z0-9]+','-',floors.plain(floor or floors.NONE).lower()).strip('-') or 'pavimento')
         with connect(dbpath) as db:
-            project=project_row(db,id);content=payload(db,project,scope)
+            project=project_row(db,id);content=payload(db,project,scope,floor)
+            if floor is not None and not content['files']:raise Problem('Este pavimento não tem plantas no projeto.',404)
             history=[dict(r) for r in db.execute('SELECT * FROM audit WHERE project_id=? ORDER BY id',(id,))]
-            audit(db,id,'project.export',id,after={'format':format,'confirmed':sum(i['quantity'] for i in content['items'])})
+            audit(db,id,'project.export',id,after={'format':format,'confirmed':sum(i['quantity'] for i in content['items'])}|({} if floor is None else {'pavimento':floor or floors.NONE}))
         if format=='json':
-            response=jsonify(content);response.headers['Content-Disposition']='attachment; filename="BAUEN-quantitativos-v1.json"';return response
-        return send_file(workbook(content,history),as_attachment=True,download_name='BAUEN-quantitativos.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            response=jsonify(content);response.headers['Content-Disposition']=f'attachment; filename="{name}-v1.json"';return response
+        return send_file(workbook(content,history),as_attachment=True,download_name=name+'.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     register_management(app,root,Problem,data,text,file_row,project_row,parsed_file)
     register_cad(app,root,Problem,data,file_row,project_row,nomenclature_rules)
     settings.register(app,Problem,data,project_row)

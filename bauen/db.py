@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
+from . import floors
 
 CATALOG = [
  ('SDAI-001','SDAI','Detector de fumaça','#2563eb'),
@@ -49,7 +50,8 @@ def reference_symbols():
 # Colunas criadas depois da primeira versão: entram sem mexer no que já está salvo.
 ADDED = {'projects':{'archived':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
                      'settings':"TEXT NOT NULL DEFAULT '{}'"},
-         'files':{'removed':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1'}}
+         'files':{'removed':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
+                  'pavimento':"TEXT NOT NULL DEFAULT ''",'pavimento_ordem':'REAL NOT NULL DEFAULT 0'}}
 
 def layout(db):
     """Tabelas e colunas de um banco."""
@@ -118,6 +120,9 @@ def schema(db):
         existing={r['name'] for r in db.execute('PRAGMA table_info('+table+')')}
         for name,definition in columns.items():
             if name not in existing:db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        if table=='files' and 'pavimento' not in existing:
+            for project,id,file,floor in floors.fill(db):
+                audit(db,project,'file.floor',id,{'name':file,'pavimento':''},{'name':file,'pavimento':floor,'origem':'código do arquivo'})
 
 def init(path):
     with connect(path) as db:
