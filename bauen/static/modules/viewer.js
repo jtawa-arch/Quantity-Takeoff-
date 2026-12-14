@@ -10,6 +10,15 @@ function applyView(){rememberView();const v=state.view;$('plan').setAttribute('v
 function svgPoint(event){const point=$('plan').createSVGPoint();point.x=event.clientX;point.y=event.clientY;return point.matrixTransform($('plan').getScreenCTM().inverse());}
 function zoom(factor,point){const v=state.view,next=Math.max(state.baseW/60,Math.min(state.baseW*4,v.w*factor));factor=next/v.w;point=point||{x:v.x+v.w/2,y:v.y+v.h/2};state.view={x:point.x+(v.x-point.x)*factor,y:point.y+(v.y-point.y)*factor,w:next,h:v.h*factor};applyView();}
 $('zoomIn').onclick=()=>zoom(.75);$('zoomOut').onclick=()=>zoom(1.33);$('fitBtn').onclick=fit;
+// Two clicks of the middle button fit the whole sheet. The default of that button is the browser's auto scroll.
+let middleClick=-Infinity;
+$('viewer').addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault();});
+$('viewer').addEventListener('auxclick',e=>{
+ if(e.button!==1||state.busy||!state.file?.metadata.pages.length)return;
+ e.preventDefault();
+ const twice=e.timeStamp-middleClick<=350;
+ middleClick=twice?-Infinity:e.timeStamp;if(twice)fit();
+});
 $('plan').addEventListener('wheel',e=>{if(!state.file?.metadata.pages.length)return;e.preventDefault();zoom(e.deltaY>0?1.12:.89,svgPoint(e));},{passive:false});
 function mode(value){if(['count','erase'].includes(value)&&state.file?.status!=='ready'){toast('Importe ou abra uma planta pronta primeiro.');return;}state.mode=value;document.body.dataset.tool=value;if(value==='count')setRailActive('railManual');else if($('railManual').classList.contains('rail-active'))setRailActive(null);$('plan').setAttribute('class',value);document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===value);b.setAttribute('aria-pressed',String(b.dataset.mode===value));});syncManualUI();}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=b.dataset.mode==='count'?openManualFromRail:()=>mode(b.dataset.mode));

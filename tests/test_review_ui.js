@@ -213,6 +213,19 @@ const server=http.createServer(async(req,res)=>{
   assert.equal(await page.locator('#markers g').count(),0);
   assert.equal(await page.locator('#markerStatus').isVisible(),false);
 
+  // Two middle clicks in a row fit the sheet; one alone, or two far apart, change nothing.
+  await page.evaluate(()=>{
+   fit();window.fitted=JSON.stringify(state.view);window.middle=[];state.view={x:800,y:600,w:100,h:80};applyView();
+   addEventListener('mousedown',e=>{if(e.button===1)middle.push(e.defaultPrevented);});
+  });
+  const sheet=await page.locator('#viewer').boundingBox(),click=()=>page.mouse.click(sheet.x+sheet.width/2,sheet.y+sheet.height/2,{button:'middle'});
+  const view=()=>page.evaluate(()=>state.view.w===100?'zoom':JSON.stringify(state.view)===fitted?'fit':'other');
+  await click();assert.equal(await view(),'zoom');
+  await page.waitForTimeout(450);await click();assert.equal(await view(),'zoom');
+  await page.waitForTimeout(450);await click();await click();assert.equal(await view(),'fit');
+  assert.deepEqual(await page.evaluate(()=>middle),[true,true,true,true],'the browser does not start its auto scroll');
+  assert.match(await page.locator('#fitBtn').getAttribute('title'),/botão do meio/);
+
   // Long filenames in a short, narrow panel must keep the entire row readable.
   await page.setViewportSize({width:1280,height:680});
   await page.evaluate(()=>{
@@ -244,6 +257,6 @@ const server=http.createServer(async(req,res)=>{
   }));
 
   assert.deepEqual(errors,[]);
-  console.log('PASS: review actions, selection, keyboard, write queue, filters, markers, quantities table, resizing, responsive layouts, and wheel navigation in the file list.');
+  console.log('PASS: review actions, selection, keyboard, write queue, filters, markers, middle click, quantities table, resizing, responsive layouts, and wheel navigation in the file list.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

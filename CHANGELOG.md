@@ -14,6 +14,7 @@
 - **Ocorrências com a lista inteira à vista.** As ações ficam em uma barra de 56 px no rodapé do painel, que só aparece quando há seleção e não cobre nenhum item: Confirmar, Excluir, ⋯ (Reabrir, Observação, Aplicar equipamento ativo e Detalhes) e ×. Cada item ocupa duas linhas: nome e estado, e abaixo a origem.
 - Teclado na lista: ↑ e ↓ percorrem, C confirma, Del exclui, Esc limpa a seleção e Shift + clique seleciona um intervalo. O alvo de cada item centraliza o ponto na planta e o destaca com um anel.
 - Confirmar não abre mais uma janela de confirmação; Ctrl+Z desfaz. A mudança aparece na hora e é gravada em ordem. Se o servidor recusar, a marcação volta ao estado anterior, selecionada.
+- Dois cliques seguidos com o botão do meio do mouse encaixam a prancha inteira na tela, como o botão Ajustar.
 
 ## 0.18.0 — Visual Bauen HUB
 

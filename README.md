@@ -213,6 +213,9 @@ item já fica selecionado. Ctrl+Z desfaz.
 | Dados e backup | Ajustes ou Ações | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
 | Regra W | Validar textos → Configurar nomenclaturas | Ativação explícita por projeto após conferir a legenda |
 
+Na planta, a roda do mouse amplia e reduz, e dois cliques com o botão do meio
+encaixam a prancha inteira na tela.
+
 Ctrl+K também encontra essas ações. Tamanho do texto, barra ajustável, contagem
 manual, biblioteca, histórico e Ctrl+Z/Y/S continuam disponíveis.
 
