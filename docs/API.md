@@ -16,8 +16,10 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET | `/files/:id/auto-sources?like=:mark_id` | Agrupa blocos/layers CAD e suas quantidades; com `like`, traz a semelhança (`score`) com o bloco dessa ocorrência |
 | POST | `/files/:id/auto-count-cad` | Aplica uma prévia CAD válida; elegíveis ficam pendentes e confirmados inválidos são reabertos |
 | GET | `/files/:id/pages/:index/detail` | Detalhe PDF por região de zoom |
-| GET / PATCH | `/projects/:id/settings` | `{sensitivity,threshold}`: sensibilidade da busca (0,65 a 0,99) e limiar da confirmação em lote (0,65 a 1) |
-| GET | `/projects/:id/templates` | Amostras guardadas no projeto |
+| GET / PATCH | `/projects/:id/settings` | `{sensitivity,threshold,contador,validador,confirmador,agente_segundos,agente_usd}`: sensibilidade da busca (0,65 a 0,99), limiar de confirmação (0,65 a 1) e quem faz cada etapa do levantamento. O PATCH aceita só os campos que mudam |
+| GET / POST | `/projects/:id/surveys` | Levantamentos do projeto / inicia um. Ver [Levantamento automático](#levantamento-automático-v019) |
+| GET | `/projects/:id/review-queue` | Onde há ocorrências do levantamento para revisar: `[{arquivo,nome,pavimento,pagina,quantidade}]` |
+| GET | `/projects/:id/templates` | Amostras guardadas no projeto; `origin` é `amostra` (do usuário) ou `legenda` (lida pelo sistema) |
 | POST | `/projects/:id/templates/run` | Reaplica amostras à página; todos os candidatos ficam pendentes |
 | DELETE | `/projects/:id/templates/:template_id` | Remove uma amostra sem apagar contagens |
 | POST | `/files/:id/validate-nomenclature` | Prévia de validação textual; apply=true grava |
@@ -28,7 +30,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | PATCH | `/marks` | Altera lote em transação com controle de versão |
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
 | GET | `/projects/:id/quantities` | `{items,floors,out_of_scope}`: as mesmas contagens, as de cada pavimento e quantas marcações de outras disciplinas estão guardadas |
-| GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição |
+| GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição. Cada um traz quem fez (`author`), por quê (`reason`) e a execução (`run_id`). De um levantamento vêm só os eventos `survey.*`; as ocorrências dele estão em `/surveys/:id/events` |
 | GET | `/projects/:id/export.xlsx?pavimento=` | Excel com confirmados, seções por pavimento, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
 | GET | `/projects/:id/export.json?pavimento=` | Contrato versionado para integração futura |
 
@@ -138,7 +140,8 @@ texto e a medição de precisão; os achados da busca de símbolos são concilia
 gravar. Há limite de 100 MB por upload comum;
 a importação de backup usa um caminho local e verifica conteúdo, tamanho total,
 caminhos e hashes. Ela não recebe arquivo multipart e não mescla dados. Os
-backups são cópias locais; o programa não os envia a serviços externos.
+backups são cópias locais; o programa não os envia a serviços externos. A única
+saída de dados é o agente de IA do levantamento automático, desligado por padrão.
 
 
 ## Busca em camadas (v0.19)
@@ -167,6 +170,56 @@ ou `cad-block-v1`), `method`, `angle`, `scale`, `coverage` (parte da amostra pre
 no local) e `precision` (parte do local que pertence à amostra). São medidas do
 desenho, não a precisão estatística de um levantamento. Com etiqueta lida,
 `nomenclature_validation.outcome` é `matched` ou `conflict`.
+
+
+## Levantamento automático (v0.19)
+
+| Método | Rota | Resultado |
+|---|---|---|
+| GET | `/projects/:id/surveys` | `{ativo,anteriores,paginas,pavimentos,etapas,agente}`: o que está rodando, os últimos 12, o que dá para escolher e se o agente está pronto |
+| POST | `/projects/:id/surveys` | `{escopo}`; responde **202**. Um por projeto: com outro em andamento, 409 |
+| GET | `/surveys/:id` | Estado, andamento de cada etapa, resumo e quantas ocorrências já foram revisadas |
+| DELETE | `/surveys/:id` | Cancela. Nada é gravado |
+| POST | `/surveys/:id/resume` | Continua, com as mesmas opções, um levantamento cancelado, com falha ou interrompido |
+| POST | `/surveys/:id/undo` | `{manter_revisadas:true}`; desfaz a execução inteira e responde `{apagadas,restauradas,mantidas,simbolos}` |
+| GET | `/surveys/:id/events?before=` | O que aconteceu com cada ocorrência, em páginas de 200; `before` é o último `id` recebido |
+
+`escopo` é `{"tipo":"planta","arquivo":ID,"pagina":0}`, `{"tipo":"pavimento","pavimento":"Térreo"}`
+ou `{"tipo":"projeto"}`. Limiar, sensibilidade e quem faz cada etapa vêm das configurações
+do projeto no momento do início e ficam guardados em `opcoes`.
+
+`estado`: `queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted` (o programa
+fechou no meio) ou `undone`. Enquanto roda, `andamento` traz `progresso` (0 a 100), `rotulo` e
+`etapas`, com estado, progresso, itens e aviso de cada uma. Só o fim grava, em uma transação.
+
+`resumo` traz `total`, `pavimentos` e `plantas`, cada um com `confirmados`, `revisar`,
+`rejeitados`, `ja_marcados` (o ponto já tinha sido decidido) e `mudou` (o usuário mexeu nele
+durante a execução). `diferenca` compara com o levantamento anterior da mesma planta, por
+equipamento. `sem_catalogo` lista o que a legenda tem e o catálogo não; `etapas`, quem
+executou cada uma, a duração, o aviso e, com agente, o custo e a comparação com as regras.
+
+### Contrato das etapas
+
+`contar(planta, biblioteca, opcoes) → [candidato]`, `validar(candidatos, contexto) → [parecer]`,
+`confirmar(pareceres, politica) → [decisao]`. Tudo é JSON com `versao: 1`; campo ausente,
+sobrando ou de outro tipo é recusado. A definição completa está em `bauen/survey/contracts.py`.
+
+| Registro | Campos próprios |
+|---|---|
+| `candidato` | `id`, `planta`, `pagina`, `pavimento`, `equipamento`, `x`, `y`, `metodo` (`bloco-cad`, `vetor`, `imagem`, `texto`), `simbolo`, `medidas`, `etiqueta`, `marcacao` |
+| `parecer` | `candidato`, `resultado` (`valido`, `suspeito`, `rejeitado`), `regras` |
+| `decisao` | `candidato`, `acao` (`confirmar`, `revisar`, `rejeitar`) |
+
+Os três têm também `motivo`, `confianca` (0 a 1), `origem` (`regra` ou `agente NOME`) e
+`versao_do_agente`. Validador e Confirmador respondem uma vez por candidato.
+
+Códigos em `regras`: `ja-marcado`, `excluido-antes`, `sobreposto`, `repetido`, `mesmo-lugar`,
+`nao-encontrado`, `simbolo-incompativel`, `fora-da-planta`, `sem-simbolo`, `so-referencia`,
+`outro-tamanho`, `etiqueta`, `quantidade`, `sem-avisador`, `agente` e `sem-objecao`.
+
+Na ocorrência, `attrs.survey` guarda `run`, `metodo`, `fonte`, `resultado`, `acao`, `motivo`,
+`regras`, `confianca`, `origem`, `versao_do_agente` e `chave`. A exportação JSON leva esses
+campos em `occurrences`, sem mudar o restante do contrato 1.0.
 
 
 ## Símbolo + texto v0.12.1

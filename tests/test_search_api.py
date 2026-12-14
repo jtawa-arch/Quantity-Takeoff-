@@ -16,6 +16,8 @@ from bauen.app import create_app
 from bauen.signature import Matches
 
 H = {'X-Bauen-Client': '1'}
+# Ajustes de um projeto novo: o levantamento automático começa por regras.
+SETTINGS = dict(sensitivity=.86, threshold=.90, contador='regras', validador='regras', confirmador='regras', agente_segundos=120, agente_usd=1)
 SAMPLE = dict(x=48/400, y=48/300, width=24/400, height=34/300)
 
 
@@ -85,19 +87,19 @@ class PdfTests(Case):
 
     def test_settings_belong_to_the_project_and_drive_the_search(self):
         url = f'/projects/{self.project}/settings'
-        self.assertEqual(self.get(url).json, dict(sensitivity=.86, threshold=.90))
+        self.assertEqual(self.get(url).json, SETTINGS)
         for wrong in ({}, dict(sensitivity=.2), dict(sensitivity='0.9'), dict(threshold=True), dict(threshold=1.2), dict(other=1)):
             self.assertEqual(self.patch(url, wrong).status_code, 400, wrong)
-        self.assertEqual(self.patch(url, dict(sensitivity=.93)).json, dict(sensitivity=.93, threshold=.90))
-        self.assertEqual(self.patch(url, dict(threshold=.95)).json, dict(sensitivity=.93, threshold=.95))
+        self.assertEqual(self.patch(url, dict(sensitivity=.93)).json, dict(SETTINGS, sensitivity=.93))
+        self.assertEqual(self.patch(url, dict(threshold=.95)).json, dict(SETTINGS, sensitivity=.93, threshold=.95))
         other = self.post('/projects', dict(name='Outro')).json
-        self.assertEqual(other['settings'], dict(sensitivity=.86, threshold=.90))
+        self.assertEqual(other['settings'], SETTINGS)
         listed = {p['id']: p['settings'] for p in self.get('/projects').json}
-        self.assertEqual(listed[self.project], dict(sensitivity=.93, threshold=.95))
+        self.assertEqual(listed[self.project], dict(SETTINGS, sensitivity=.93, threshold=.95))
         self.assertEqual(self.search()['min_score'], .93)
         self.assertEqual(self.search(min_score=.7)['min_score'], .7)
         self.assertIn('project.settings', [row['action'] for row in self.get(f'/projects/{self.project}/audit').json])
-        self.assertEqual(self.get(f'/projects/{self.project}/export.json').json['project']['settings'], dict(sensitivity=.93, threshold=.95))
+        self.assertEqual(self.get(f'/projects/{self.project}/export.json').json['project']['settings'], dict(SETTINGS, sensitivity=.93, threshold=.95))
 
     def test_symbol_and_text(self):
         for pattern, category in (('DF#', 'SDAI-001'), ('AM#', 'SDAI-003')):

@@ -1,4 +1,4 @@
-import { $, state, equipmentOptions } from './context.js';
+import { $, state, equipmentOptions, refused } from './context.js';
 import {register,useActions} from './registry.js';
 const {activeCategory,api,category,changeMarks,loadPage,mode,renderMarkers,renderRows,renderSummary,run,toast,visibleMarks,zoom}=useActions(["activeCategory", "api", "category", "changeMarks", "loadPage", "mode", "renderMarkers", "renderRows", "renderSummary", "run", "toast", "visibleMarks", "zoom"]);
 export function initialize(){
@@ -69,7 +69,7 @@ async function replayEdit(direction){
   if(state.page!==page){state.page=page;$('pageSelect').value=page;loadPage();}
   // The list keeps its filter, unless it would hide what has just changed.
   const listed=new Set(visibleMarks().map(m=>m.id));
-  if(entry.items.some(item=>!listed.has(item.id))){$('statusFilter').value='all';$('search').value='';$('layerFilter').value='';}
+  if(entry.items.some(item=>!listed.has(item.id))){$('statusFilter').value=state.marks.some(m=>state.selected.has(m.id)&&refused(m))?'refused':'all';$('search').value='';$('layerFilter').value='';}
   $('showMarks').checked=true;
   renderRows();renderMarkers();await renderSummary();$('saveStatus').textContent='Tudo salvo';
   toast((undo?'Desfeito: ':'Refeito: ')+entry.label+'.');

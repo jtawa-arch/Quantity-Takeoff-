@@ -9,6 +9,11 @@ from . import __version__, floors, settings
 
 STATUS={'pending':'Pendente','confirmed':'Confirmado','rejected':'Excluído'}
 
+def origin(mark):
+    """De onde veio a ocorrência: marcada à mão, achada pelo sistema ou conferida por um agente de IA."""
+    if mark['source']=='manual':return 'Manual'
+    return 'Validado por IA' if mark['attrs'].get('survey',{}).get('origem','').startswith('agente') else 'Automático'
+
 def safe(value):
     # Desarma fórmulas em textos de CAD, nomes e observações não confiáveis.
     if isinstance(value,str) and value.startswith(('=','+','-','@','\t','\r')): return "'"+value
@@ -77,9 +82,13 @@ def workbook(data,history):
         if len(levels)>1:sheet.append(['Total do projeto',None,None,None,*map(sum,zip(*totals))]);bold(sheet)
     for status,title in [('confirmed','Ocorrências confirmadas'),('pending','Pendências'),('rejected','Excluídos')]:
         sheet=wb.create_sheet(title)
-        sheet.append(['ID','Arquivo','SHA-256','Página','Disciplina','Equipamento','Origem','Bloco','Layer','X normalizado','Y normalizado','Atributos','Observação','Atualização UTC','Pavimento'])
+        sheet.append(['ID','Arquivo','SHA-256','Página','Disciplina','Equipamento','Origem','Bloco','Layer','X normalizado','Y normalizado','Atributos','Observação','Atualização UTC','Pavimento','Levantamento','Confiança','Motivo'])
         for r in data['occurrences']:
-            if r['status']==status: sheet.append([safe(v) for v in [r['id'],r['file_name'],r['sha256'],r['page']+1,r['discipline'],r['item'],r['source'],r['block'],r['layer'],r['x'],r['y'],json.dumps(r['attrs'],ensure_ascii=False),r['note'],r['updated'],r.get('pavimento') or None]])
+            if r['status']!=status:continue
+            survey=r['attrs'].get('survey',{});score=survey.get('confianca',r['attrs'].get('score'))
+            sheet.append([safe(v) for v in [r['id'],r['file_name'],r['sha256'],r['page']+1,r['discipline'],r['item'],r['source'],r['block'],r['layer'],r['x'],r['y'],json.dumps(r['attrs'],ensure_ascii=False),r['note'],r['updated'],r.get('pavimento') or None,
+                          origin(r),score,survey.get('motivo')]])
+            if score is not None:sheet.cell(sheet.max_row,17).number_format='0%'
     info=wb.create_sheet('Critérios e arquivos');info.append(['Campo','Valor'])
     info.append(['Projeto',safe(data['project']['name'])]);info.append(['Gerado UTC',data['exported_at']]);info.append(['Critério',data['quantity_rule']])
     info.append(['Versão do aplicativo',data.get('application_version',__version__)])
@@ -113,8 +122,8 @@ def workbook(data,history):
         telecom.append(['Código','Posições confirmadas','RJ45 confirmados','Posições pendentes','RJ45 pendentes'])
         for row in data.get('telecom_by_code',[]):telecom.append([safe(row['code']),row['confirmed_positions'],row['confirmed_points_rj45'],row['pending_positions'],row['pending_points_rj45']])
         telecom.append(['Critério','TM2 = 1 posição e 2 RJ-45; somente evidências revisadas/confirmadas são quantitativo final.'])
-    audit=wb.create_sheet('Histórico');audit.append(['Data UTC','Ação','Entidade','Antes','Depois'])
-    for r in history: audit.append([safe(r[k]) for k in ['created','action','entity_id','before_json','after_json']])
+    audit=wb.create_sheet('Histórico');audit.append(['Data UTC','Ação','Entidade','Antes','Depois','Quem','Motivo'])
+    for r in history: audit.append([safe(r[k]) for k in ['created','action','entity_id','before_json','after_json','author','reason']])
     for sheet in wb:
         sheet.freeze_panes='A2';sheet.auto_filter.ref=sheet.dimensions
         for cell in sheet[1]:cell.font=Font(color='FFFFFF',bold=True);cell.fill=PatternFill('solid',fgColor='1859D1');cell.alignment=Alignment(vertical='center')

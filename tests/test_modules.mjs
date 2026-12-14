@@ -50,7 +50,7 @@ for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r));
 assert.deepEqual(errors,[]);assert.equal(elements.get('toast').textContent,undefined);
 assert.equal(Bauen.state.file.id,'file');assert.equal(Bauen.state.busy,false);
 assert.equal(elements.get('drawing').attrs.href,'/api/v1/files/file/pages/0/drawing');
-assert.equal(typeof Bauen.taskRequest,'function');assert.ok(elements.get('taskPanel'));
+assert.equal(typeof Bauen.taskRequest,'function');assert.ok(elements.get('taskPanel'));assert.ok(elements.get('surveyPanel'));assert.equal(typeof elements.get('surveyBtn').onclick,'function');
 assert.equal(elements.get('symbolTextBtn').textContent,'Símbolo + texto · TM1/TM2');
 assert.ok(calls.includes('/api/v1/files/file/marks'));
 assert.equal(typeof modes[1].onclick,'function');

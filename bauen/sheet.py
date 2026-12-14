@@ -299,7 +299,7 @@ class Sheet:
         for word in page.get_text('words'):
             rect = fitz.Rect(word[:4]) * page.rotation_matrix
             self.words.append(dict(text=word[4], x=(rect.x0+rect.x1)/2, y=(rect.y0+rect.y1)/2,
-                                   w=rect.width, h=rect.height))
+                                   w=rect.width, h=rect.height, line=word[5:7]))
         self.word_grid = Grid(np.array([(w['x'], w['y']) for w in self.words], float).reshape(-1, 2), 12.)
 
     def words_within(self, low, high):

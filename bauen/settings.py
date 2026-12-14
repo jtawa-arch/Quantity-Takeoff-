@@ -1,12 +1,13 @@
-"""Configurações de cada projeto: sensibilidade da busca e limiar de confiança."""
+"""Configurações de cada projeto: sensibilidade, limiar e quem executa o levantamento automático."""
 import json
 import math
 
 from flask import jsonify
 
 from .db import connect, audit
+from .survey import stages
 
-DEFAULTS = {'sensitivity': .86, 'threshold': .90}
+DEFAULTS = {'sensitivity': .86, 'threshold': .90, **{etapa: stages.REGRAS for etapa in stages.ETAPAS}, 'agente_segundos': 120, 'agente_usd': 1.}
 
 
 def _share(low, high, label):
@@ -17,7 +18,25 @@ def _share(low, high, label):
     return check
 
 
-CHECKS = {'sensitivity': _share(.65, .99, 'Sensibilidade'), 'threshold': _share(.65, 1., 'Limiar de confiança')}
+def _between(low, high, label, unit):
+    def check(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+            raise ValueError(f'{label} deve ficar entre {low:g} e {high:g} {unit}.'.replace('0.', '0,'))
+        return round(float(value), 2)
+    return check
+
+
+def _stage(name):
+    def check(value):
+        if not isinstance(value, str) or value not in stages.ADAPTADORES[name]:
+            raise ValueError(f'Escolha uma opção da lista para o {stages.ETAPAS[name]}.')
+        return value
+    return check
+
+
+CHECKS = {'sensitivity': _share(.65, .99, 'Sensibilidade'), 'threshold': _share(.65, 1., 'Limiar de confiança'),
+          **{etapa: _stage(etapa) for etapa in stages.ETAPAS},
+          'agente_segundos': _between(10, 1800, 'O tempo máximo do agente', 'segundos'), 'agente_usd': _between(.05, 50, 'O custo máximo do agente', 'dólares')}
 
 
 def load(row):

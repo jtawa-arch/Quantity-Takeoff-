@@ -150,6 +150,74 @@ precisa de internet para obter as dependências; o levantamento roda localmente.
 No Linux, a pasta padrão é `$XDG_DATA_HOME/bauen-quantitativos`, ou
 `~/.local/share/bauen-quantitativos` quando essa variável não está definida.
 
+## Levantamento automático
+
+O sistema conta os equipamentos de SDAI sozinho e deixa para você só o que tem dúvida.
+
+1. Clique em **Levantamento automático**, na barra da planta.
+2. Escolha **onde levantar**: a planta aberta, um pavimento ou o projeto inteiro.
+3. Confira a confiança mínima para **confirmar sem revisão**. Ela fica guardada no projeto.
+4. Clique em **Iniciar levantamento**. Você pode continuar trabalhando. O painel abaixo
+   da planta mostra as três etapas, e **Cancelar** encerra sem gravar nada.
+5. No fim, abra **Ver resumo** e clique em **Revisar**.
+
+| Etapa | O que faz |
+|---|---|
+| Contador | Lê a legenda da prancha e encontra os símbolos. Usa também Meus símbolos, os blocos já classificados e as etiquetas |
+| Validador | Confere cada achado e responde válido, suspeito ou rejeitado, sempre com o motivo |
+| Confirmador | Confirma só o que é válido e alcança a confiança mínima. Suspeitos vão para revisão; rejeitados nunca são confirmados |
+
+Áreas excluídas, legenda, notas e carimbo não contam. O Validador deixa para revisão:
+etiqueta de outro equipamento, desenho parecido com outro, mais de uma central no
+projeto, acionador sem avisador a até 5 metros e símbolo com tamanho ou cor diferente
+do da legenda. O que repete ou cai em cima de um ponto que você já decidiu é rejeitado.
+
+**Para revisar:** em Ocorrências, o filtro **Para revisar** traz primeiro os de menor
+confiança. C confirma, Del exclui, e o próximo já fica selecionado. **Próxima planta**
+leva à planta seguinte com algo pendente. O filtro **Rejeitados** mostra o que ficou
+de fora e por quê; dá para reabrir.
+
+**Para desfazer:** o resumo tem **Desfazer este levantamento**. Ele volta tudo ao que era
+antes, com a opção de manter o que você já revisou. Os últimos 12 levantamentos ficam
+no mesmo botão, em **Levantamentos anteriores**.
+
+Suas decisões não mudam: pontos manuais e tudo o que você confirmou, excluiu ou alterou
+ficam como estão quando o levantamento roda de novo. Ao confirmar símbolos que ele
+deixou em dúvida só pelo tamanho ou pela cor, os próximos iguais passam sozinhos.
+
+Limites:
+
+- A legenda precisa ter texto e desenho vetorial. Legenda escaneada, ou com o texto
+  convertido em traços, pode não ser lida. Nesse caso, ensine os símbolos com
+  **Buscar iguais** e rode de novo.
+- Sem legenda nem amostras, o sistema sugere com as **Referências**, que vieram de um
+  único projeto. Tudo o que sai daí vai para revisão.
+- No DXF, o equipamento vem do nome do bloco, dos atributos ou da legenda. O resumo
+  lista os blocos que não deu para identificar.
+- "Válido" não garante a contagem da obra. Confira o resumo antes de usar o número.
+
+### Agente de IA (opcional)
+
+O Validador pode ser feito por um agente de IA, o Claude. Ele vem **desligado**: sem ele,
+tudo roda neste computador. Com ele, recortes da planta em volta de cada achado, os
+textos ao lado e os nomes dos equipamentos vão para a Anthropic, um serviço externo e
+pago. A prancha inteira, o nome do projeto e o dos arquivos não vão.
+
+1. Feche o programa e execute `INSTALAR_AGENTE.bat`, uma vez.
+2. Entre na sua conta da Anthropic Console com `ant auth login`, que abre o navegador e
+   não exige criar chave. O programa `ant` para Windows está em
+   <https://github.com/anthropics/anthropic-cli/releases>. Outra opção é criar uma chave em
+   <https://platform.claude.com/keys/api-keys> e guardá-la na variável de ambiente
+   `ANTHROPIC_API_KEY` do Windows. A credencial fica neste computador: nunca passa pela
+   tela, pelo banco nem pelo backup.
+3. Abra o programa e, em **Levantamento automático → Agentes e limites**, escolha
+   **Agente de IA** no Validador. Ajuste o tempo e o custo máximos por execução.
+
+A escolha vale para o projeto aberto. Se o agente falhar, demorar demais ou for passar do
+custo, a etapa é feita por regras e o resumo avisa. Com o agente, o resumo também mostra
+quanto custou e onde ele discordou das regras. Se o serviço recusar um pedido, um modelo
+de reserva da própria Anthropic responde no lugar.
+
 ## Buscar iguais
 
 1. Abra a planta, escolha o equipamento ativo e clique **Buscar iguais**.
@@ -234,6 +302,8 @@ não multiplica pelo número de repetições.
 
 | Recurso | Acesso | Comportamento |
 |---|---|---|
+| Levantamento automático | Barra da planta | Conta os equipamentos, confere e separa o que precisa de revisão |
+| Desfazer um levantamento | Levantamento automático → Levantamentos anteriores → Ver resumo | Volta tudo ao que era antes dele |
 | Áreas excluídas | Ferramentas → Áreas excluídas | Desenhar, redesenhar ou remover áreas por página |
 | Blocos iguais no CAD | Buscar iguais em um DXF/DWG convertido | Escolha de blocos por nome e atributos, prévia e inspeção na planta |
 | Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
@@ -336,6 +406,8 @@ node tests/test_review_ui.js
 node tests/test_management_ui.js
 node tests/test_engine_ui.js
 node tests/test_symbol_text_ui.js
+node tests/test_floors_ui.js
+node tests/test_survey_ui.js
 ```
 
 Os testes de gestão e motor iniciam servidores temporários reais e não alteram seus projetos.
@@ -345,8 +417,8 @@ A comparação vetorial continua determinística. A leitura nova usa um modelo d
 OCR pré-treinado; nenhum treinamento específico para BAUEN foi feito. A bancada com gabaritos
 humanos completos continua disponível em [docs/AVALIACAO.md](docs/AVALIACAO.md).
 Ainda faltam esses gabaritos para medir desempenho em campo. A versão atual não
-faz interpretação semântica da planta, detecção universal de dispositivos,
-integração ativa com o Orçamentos ou medição de cabos.
+faz detecção universal de dispositivos, integração ativa com o Orçamentos ou medição
+de cabos.
 
 Os guias LEIA_PRIMEIRO foram consolidados no CHANGELOG; os relatórios de versões
 anteriores permanecem como registros históricos. Este README é a referência atual.

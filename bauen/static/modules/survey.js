@@ -1,0 +1,198 @@
+import {$,state,esc,icon,count,percent,settings,floorName,toReview} from './context.js';
+import {register,useActions} from './registry.js';
+const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,renderSummary,report,requestRailDrawing,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderMarkers','renderRows','renderSummary','report','requestRailDrawing','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
+// Counter, validator and confirmer run on the server. This module starts a survey, follows it,
+// shows its summary, undoes it and walks through what was left for review.
+const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Validador',confirmador:'Confirmador'};
+const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
+const RULES={
+ 'nao-encontrado':'Estava no levantamento anterior e não foi encontrado','excluido-antes':'Ponto que você já tinha excluído',sobreposto:'Em cima de outro equipamento',repetido:'Repetido no mesmo lugar','mesmo-lugar':'Dois equipamentos para o mesmo símbolo',
+ 'simbolo-incompativel':'Desenho mais parecido com outro equipamento','fora-da-planta':'Fora da área da planta','sem-simbolo':'Etiqueta sem símbolo ao lado','so-referencia':'Achado só pelas Referências',
+ 'outro-tamanho':'Tamanho diferente do da legenda','outro-tom':'Tamanho e cor diferentes dos da legenda',etiqueta:'Etiqueta de outro equipamento',quantidade:'Quantidade fora do esperado','sem-avisador':'Acionador sem avisador por perto'
+};
+let shown=null,watched=null,turn=0;
+const live=survey=>['queued','running'].includes(survey.estado);
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const when=date=>new Date(date).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+const scopeName=scope=>scope.tipo==='projeto'?'Projeto inteiro':scope.tipo==='pavimento'?floorName(scope.pavimento):scope.nome+(scope.pagina?`, página ${scope.pagina+1}`:'');
+const totals=t=>[count(t.confirmados,'confirmado','confirmados'),`${t.revisar.toLocaleString('pt-BR')} para revisar`,count(t.rejeitados,'rejeitado','rejeitados'),t.ja_marcados&&count(t.ja_marcados,'já marcado','já marcados')].filter(Boolean).join(' · ');
+// The browser remembers the survey it follows, to show how it ended after a reload.
+const remember=value=>localStorage.setItem(STORED,value);
+
+export function initialize(){
+ register({openSurvey,openSurveySummary,refreshQueue});
+ const panel=document.createElement('aside');panel.id='surveyPanel';panel.className='task-panel';panel.hidden=true;
+ panel.setAttribute('aria-label','Levantamento automático');
+ panel.innerHTML=`<b id="surveyTitle"></b><span id="surveyStage" role="status" aria-live="polite"></span><button id="surveyResult" type="button" hidden>Ver resumo</button><button id="surveyCancel" type="button">Cancelar</button><button id="surveyAgain" type="button" hidden>Reexecutar</button><button id="surveyClose" class="icon-btn" type="button" hidden title="Fechar" aria-label="Fechar levantamento">${icon('x')}</button><ol id="surveySteps" class="steps"></ol>`;
+ document.querySelector('.canvas-workbench').append(panel);
+ $('surveyBtn').onclick=()=>run(openSurvey,'Preparando o levantamento…');
+ $('surveyCancel').onclick=async()=>{$('surveyCancel').disabled=true;try{await api('/surveys/'+shown.id,{method:'DELETE'});}catch(error){report(error);}};
+ $('surveyAgain').onclick=()=>again(shown).catch(report);
+ $('surveyResult').onclick=()=>openSurveySummary(shown.id).catch(report);
+ $('surveyClose').onclick=()=>{remember('visto:'+shown.id);panel.hidden=true;};
+ $('queueNext').onclick=()=>nextReview().catch(report);
+ $('statusFilter').addEventListener('change',refreshQueue);
+ window.addEventListener('bauen-page-change',refreshQueue);
+ window.addEventListener('bauen-project-change',attach);
+}
+
+// ---- Progress ----
+
+function step(key,stage,number){
+ const {estado,progresso,itens,resultados:r}=stage,done=estado==='feito';
+ const text=estado==='espera'?'Aguardando':!done?(key==='contador'?`${count(itens||0,'achado','achados')} até agora`:'Em andamento')
+  :key==='contador'?count(itens,'candidato','candidatos'):key==='validador'?`${count(r.valido,'válido','válidos')} · ${count(r.suspeito,'suspeito','suspeitos')} · ${count(r.rejeitado,'rejeitado','rejeitados')}`:totals(r);
+ return `<li data-step="${key}" data-state="${estado}"><b>${number}. ${STAGES[key]}</b><small>${stage.implementacao==='regras'?'por regras':'agente de IA'}</small><span>${esc(text)}</span><progress max="100" value="${progresso}" aria-label="Progresso do ${STAGES[key]}"></progress>${stage.aviso?`<small class="warn">${esc(stage.aviso)}</small>`:''}</li>`;
+}
+function paint(survey){
+ const running=live(survey),now=survey.andamento||{};shown=survey;
+ $('surveyPanel').hidden=false;
+ $('surveyTitle').textContent=(running?'Levantamento automático':`Levantamento ${STATES[survey.estado].toLowerCase()}`)+' · '+scopeName(survey.escopo);
+ $('surveyStage').textContent=running?now.rotulo||'Na fila…':survey.resumo?(survey.resumo.total.revisar?`${count(survey.resumo.total.revisar,'ocorrência espera','ocorrências esperam')} a sua revisão.`:'Nada ficou para revisar.'):survey.estado==='interrupted'?'O programa fechou antes do fim. Nada mudou no levantamento.':now.rotulo||'';
+ $('surveySteps').innerHTML=now.etapas?Object.keys(STAGES).map((key,i)=>step(key,now.etapas[key],i+1)).join(''):'';
+ $('surveySteps').hidden=!now.etapas;
+ $('surveyCancel').hidden=!running;$('surveyCancel').disabled=now.rotulo==='Cancelando…';
+ $('surveyResult').hidden=!survey.resumo;$('surveyClose').hidden=running;
+ $('surveyAgain').hidden=running;$('surveyAgain').textContent=survey.resumo?'Reexecutar':'Continuar';
+}
+// Follows one survey until it ends. Another project or another survey takes its place.
+async function watch(survey){
+ if(watched===survey.id)return;
+ const mine=++turn;let misses=0;
+ watched=survey.id;remember(survey.id);paint(survey);
+ while(live(survey)){
+  await delay(650);if(mine!==turn)return;
+  try{const next=await api('/surveys/'+survey.id);if(mine!==turn)return;survey=next;misses=0;paint(survey);}
+  catch{if(mine!==turn)return;if(++misses>1)$('surveyStage').textContent='Sem resposta do programa. Tentando de novo…';}
+ }
+ watched=null;
+ if(survey.estado==='completed')await reload().catch(report);
+}
+// New marks on the open plant, after any write still in the queue.
+async function reload(){
+ const file=state.file?.id;
+ if(file)await enqueue(async()=>{const marks=await api(`/files/${file}/marks`);if(state.file?.id===file)state.marks=marks;});
+ const kept=new Set(state.marks.map(m=>m.id));state.selected=new Set([...state.selected].filter(id=>kept.has(id)));
+ renderRows();renderMarkers();refreshQueue();await renderSummary();
+}
+// On opening a project: the survey still running, or how the one followed here ended.
+async function attach(){
+ const project=state.project;watched=null;turn++;$('surveyPanel').hidden=true;
+ if(!project)return;
+ try{
+  const {ativo,anteriores}=await api(`/projects/${project}/surveys`),last=ativo||anteriores?.[0],stored=localStorage.getItem(STORED);
+  if(project!==state.project||!last)return;
+  if(ativo)watch(ativo);
+  else if(last.id===stored||last.estado==='interrupted'&&stored!=='visto:'+last.id){const survey=await api('/surveys/'+last.id);if(project===state.project&&!watched)paint(survey);}
+ }catch{/* The button of the toolbar reports the problem. */}
+}
+async function again(survey){
+ watch(survey.resumo?await api(`/projects/${survey.projeto}/surveys`,{method:'POST',body:JSON.stringify({escopo:survey.escopo})}):await api(`/surveys/${survey.id}/resume`,{method:'POST'}));
+}
+
+// ---- Start ----
+
+async function openSurvey(){
+ if(!state.project){requestRailDrawing('Levantamento automático');return;}
+ const project=state.project,info=await api(`/projects/${project}/surveys`),now=settings();
+ if(info.ativo){watch(info.ativo);toast('Já há um levantamento em andamento neste projeto. Acompanhe abaixo da planta.');return;}
+ if(!info.paginas){requestRailDrawing('Levantamento automático');return;}
+ const scopes=[],pages=n=>count(n,'página','páginas');
+ if(state.file?.status==='ready')scopes.push([{tipo:'planta',arquivo:state.file.id,pagina:state.page},`Planta aberta: ${state.file.name}${state.file.metadata.pages.length>1?`, página ${state.page+1}`:''}`]);
+ for(const floor of info.pavimentos)scopes.push([{tipo:'pavimento',pavimento:floor.pavimento},`Pavimento: ${floor.nome} (${pages(floor.paginas)})`]);
+ scopes.push([{tipo:'projeto'},`Projeto inteiro (${pages(info.paginas)})`]);
+ const agents=Object.entries(STAGES).map(([key,name])=>{
+  const options=info.etapas[key];
+  return `<label>${name}<select data-stage="${key}"${options.length<2?' disabled title="Esta etapa ainda não tem agente de IA"':''}>${options.map(o=>`<option value="${esc(o.chave)}"${o.chave===now[key]?' selected':''}>${esc(o.rotulo)}</option>`).join('')}</select></label>`;
+ }).join('');
+ modal('Levantamento automático',`<p>O sistema lê a legenda, conta os equipamentos e confere cada achado. O que for válido e tiver confiança suficiente entra confirmado; o resto espera a sua revisão. Nada do que você marcou ou decidiu muda.</p>
+  <label>Onde levantar<select id="surveyScope">${scopes.map(([,name],i)=>`<option value="${i}">${esc(name)}</option>`).join('')}</select></label>
+  <label>Confirmar sem revisão a partir de (% de confiança)<input id="surveyThreshold" type="number" min="65" max="100" step="1" required value="${percent(now.threshold)}"></label>
+  <details class="advanced-settings"><summary>Agentes e limites</summary>${agents}<div id="surveyAgent" hidden><div class="pair"><label>Tempo máximo (segundos)<input id="surveySeconds" type="number" min="10" max="1800" step="1" required value="${now.agente_segundos}"></label><label>Custo máximo (US$)<input id="surveyCost" type="number" min="0.05" max="50" step="0.01" required value="${now.agente_usd}"></label></div><p class="muted">O agente usa um serviço externo e pago. Ele recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Se falhar ou passar de um limite, a etapa é feita por regras.</p>${info.agente.pronto?'':`<p><span class="badge warning">Agente não está pronto</span> ${esc(info.agente.falta)} O passo a passo está no README. Até lá, a etapa é feita por regras.</p>`}</div></details>
+  ${info.anteriores.length?`<details><summary>Levantamentos anteriores (${info.anteriores.length})</summary><div class="management-list">${info.anteriores.map((s,i)=>`<div class="management-item"><div><b>${esc(scopeName(s.escopo))}</b><small>${when(s.criado)} · ${STATES[s.estado]}${s.total?' · '+totals(s.total):''}</small></div><button type="button" data-survey="${i}">${s.total?'Ver resumo':'Continuar'}</button></div>`).join('')}</div></details>`:''}`,async()=>{
+  const values={threshold:Number($('surveyThreshold').value)/100};
+  if(!$('surveySeconds').disabled)Object.assign(values,{agente_segundos:Number($('surveySeconds').value),agente_usd:Number($('surveyCost').value)});
+  for(const select of $('dialogContent').querySelectorAll('[data-stage]'))values[select.dataset.stage]=select.value;
+  const escopo=scopes[Number($('surveyScope').value)][0];
+  await saveSettings(values);
+  watch(await api(`/projects/${project}/surveys`,{method:'POST',body:JSON.stringify({escopo})}));
+ },'Iniciar levantamento');
+ // Limits that do not apply are disabled, so they never block the form.
+ const limits=()=>{
+  const agent=[...$('dialogContent').querySelectorAll('[data-stage]')].some(s=>info.etapas[s.dataset.stage].find(o=>o.chave===s.value)?.agente);
+  $('surveyAgent').hidden=!agent;$('surveySeconds').disabled=$('surveyCost').disabled=!agent;
+ };
+ for(const select of $('dialogContent').querySelectorAll('[data-stage]'))select.onchange=limits;
+ limits();
+ for(const button of $('dialogContent').querySelectorAll('[data-survey]'))button.onclick=()=>{
+  const survey=info.anteriores[Number(button.dataset.survey)];$('dialog').close();
+  (survey.total?openSurveySummary(survey.id):again(survey)).catch(report);
+ };
+}
+
+// ---- Summary and undo ----
+
+const equipment=id=>state.catalog.find(c=>c.id===id)?.name||id;
+function difference(change){
+ if(!change)return 'Primeiro levantamento';
+ const parts=Object.entries(change).map(([id,n])=>`${n>0?'+':'−'}${Math.abs(n)} ${equipment(id)}`);
+ return parts.join(', ')||'Igual';
+}
+function table(rows,total){
+ const numbers=r=>['confirmados','revisar','rejeitados','ja_marcados'].map(key=>`<td class="num">${r[key].toLocaleString('pt-BR')}</td>`).join('');
+ return `<div class="survey-table"><table><thead><tr><th>${total?'Pavimento':'Planta'}</th><th class="num">Confirmados</th><th class="num">Para revisar</th><th class="num">Rejeitados</th><th class="num">Já marcados</th><th>Desde o anterior</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td>${numbers(r)}<td>${esc(difference(r.diferenca))}</td></tr>`).join('')}</tbody>${total&&rows.length>1?`<tfoot><tr><th>Total</th>${numbers(total)}<td></td></tr></tfoot>`:''}</table></div>`;
+}
+const list=(title,items)=>items.length?`<h3>${title}</h3><ul>${items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:'';
+
+async function openSurveySummary(id){
+ const survey=await api('/surveys/'+id),r=survey.resumo,many=r.plantas.length>1;
+ const plants=r.plantas.map(p=>({...p,name:p.nome+(p.pagina?`, página ${p.pagina+1}`:'')})),from=p=>many?p.name+': ':'';
+ const warnings=[...Object.values(r.etapas).map(stage=>stage.aviso).filter(Boolean),...r.avisos,...plants.flatMap(p=>(p.avisos||[]).map(text=>from(p)+text)),...(r.total.mudou?[`${count(r.total.mudou,'ponto ficou','pontos ficaram')} como você deixou, porque mudou durante o levantamento.`]:[])];
+ const blocks=plants.flatMap(p=>(p.sem_equipamento||[]).map(b=>`${from(p)}${b.bloco} (${b.quantidade.toLocaleString('pt-BR')})`));
+ const ignored=plants.map(p=>[p,Object.entries(p.ignorados||{})]).filter(([,list])=>list.length).map(([p,list])=>from(p)+list.map(([place,n])=>`${place}, ${n.toLocaleString('pt-BR')}`).join('; '));
+ const check=r.etapas.validador,compared=check.comparacao,review=survey.estado==='completed'&&r.total.revisar>0;
+ modal('Resumo do levantamento',`<p><b>${esc(scopeName(survey.escopo))}</b> · ${when(survey.criado)} · limiar de ${percent(r.limiar)}%${survey.estado==='undone'?` · <span class="badge">Desfeito em ${when(survey.terminado)}</span>`:''}</p>
+  ${table(r.pavimentos.map(p=>({...p,name:floorName(p.pavimento)})),r.total)}
+  ${many?`<details><summary>Por planta (${plants.length})</summary>${table(plants)}</details>`:''}
+  ${list('Avisos',warnings)}
+  ${list('Na legenda, mas fora do catálogo',r.sem_catalogo)}${r.sem_catalogo.length?'<p class="muted">Cadastre o equipamento com o nome da legenda e rode de novo.</p>':''}
+  ${list('Blocos sem equipamento',blocks.slice(0,40))}${blocks.length?'<p class="muted">Não deu para saber o que são. Se algum for de SDAI, classifique com Buscar iguais: o próximo levantamento usa a sua escolha.</p>':''}
+  ${compared?`<h3>Agente e regras</h3><p>O agente conferiu ${count(compared.analisados,'achado','achados')} e concordou com as regras em ${compared.iguais.toLocaleString('pt-BR')}. ${count(check.chamadas,'chamada','chamadas')}, US$ ${check.custo_usd.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4})}.</p>${compared.exemplos.length?`<details><summary>Onde discordaram</summary><ul>${compared.exemplos.map(e=>`<li><b>${esc(e.equipamento)}</b>: regras, ${esc(e.regras)} (${esc(e.motivo_regras)}); agente, ${esc(e.agente)} (${esc(e.motivo_agente)})</li>`).join('')}</ul></details>`:''}`:''}
+  <details><summary>Como cada número foi formado</summary>${list('Motivos para revisar ou rejeitar',Object.entries(r.regras).map(([rule,n])=>`${RULES[rule]||rule}: ${n.toLocaleString('pt-BR')}`))}${list('Pontos ignorados',ignored)}<h3>Símbolos usados</h3><p>${count(r.biblioteca.legenda,'símbolo lido da legenda','símbolos lidos da legenda')} e ${count(r.biblioteca.amostras,'amostra sua','amostras suas')}. ${r.biblioteca.novos?`${count(r.biblioteca.novos,'símbolo novo foi','símbolos novos foram')} para Meus símbolos.`:'Nenhum símbolo novo.'}</p></details>
+  ${survey.estado==='completed'?'<p><button type="button" id="surveyUndo">Desfazer este levantamento</button></p>':''}`,review?()=>{$('dialog').close();return nextReview(true);}:null,'Revisar');
+ if($('surveyUndo'))$('surveyUndo').onclick=()=>undo(survey);
+}
+function undo(survey){
+ modal('Desfazer levantamento',`<p>As ocorrências que este levantamento criou saem, e as que ele mudou voltam ao que eram. Os símbolos que ele leu da legenda também saem de Meus símbolos.</p>${survey.revisadas?`<label class="checkline"><input id="surveyKeep" type="checkbox" checked> Manter ${count(survey.revisadas,'ocorrência que você já revisou','ocorrências que você já revisou')}</label>`:''}<p class="muted">Suas marcações manuais não mudam. O Histórico guarda o que foi feito e desfeito.</p>`,async()=>{
+  const done=await api(`/surveys/${survey.id}/undo`,{method:'POST',body:JSON.stringify({manter_revisadas:$('surveyKeep')?.checked??true})});
+  if(shown?.id===survey.id){remember('visto:'+survey.id);$('surveyPanel').hidden=true;}
+  await reload();
+  toast(`Levantamento desfeito: ${[count(done.apagadas,'ocorrência retirada','ocorrências retiradas'),done.restauradas&&count(done.restauradas,'devolvida ao que era','devolvidas ao que eram'),done.mantidas&&count(done.mantidas,'mantida','mantidas')].filter(Boolean).join(', ')}.`);
+ },'Desfazer levantamento');
+}
+
+// ---- Review queue ----
+
+const reviewing=()=>$('statusFilter').value==='review';
+const elsewhere=queue=>queue.filter(q=>q.arquivo!==state.file?.id||q.pagina!==state.page);
+async function refreshQueue(){
+ $('queueBar').hidden=!reviewing();if(!reviewing())return;
+ const project=state.project,others=elsewhere(await api(`/projects/${project}/review-queue`).catch(()=>[])),left=others.reduce((sum,q)=>sum+q.quantidade,0);
+ if(project!==state.project)return;
+ $('queueText').textContent=left?`Menor confiança primeiro. Mais ${left.toLocaleString('pt-BR')} em ${count(others.length,'outra planta','outras plantas')}.`:'Menor confiança primeiro. Não há mais em outras plantas.';
+ $('queueNext').hidden=!left;
+}
+// Opens the queue on the next plant or, with stay, on this one while it has something to review.
+async function nextReview(stay=false){
+ const queue=await api(`/projects/${state.project}/review-queue`),here=queue.find(q=>!elsewhere([q]).length);
+ const at=state.files.findIndex(f=>f.id===state.file?.id),place=q=>state.files.findIndex(f=>f.id===q.arquivo);
+ const after=elsewhere(queue),target=stay&&here?here:after.find(q=>place(q)>at||place(q)===at&&q.pagina>state.page)||after[0]||here;
+ if(!target){toast('Nada mais para revisar neste projeto.');return;}
+ if(target.arquivo!==state.file?.id)await openSheet(target.arquivo);
+ if(target.arquivo!==state.file?.id)return;
+ if(target.pagina!==state.page){state.page=target.pagina;$('pageSelect').value=target.pagina;loadPage();}
+ $('statusFilter').value='review';$('layerFilter').value='';$('search').value='';
+ setFocus(false);setReviewCollapsed(false);showReviewTab(false);refreshQueue();renderRows();renderMarkers();
+ const first=state.marks.filter(m=>m.page===state.page&&toReview(m)).sort((a,b)=>a.attrs.survey.confianca-b.attrs.survey.confianca)[0];
+ if(first){pickMark(first.id);showMark(first);$('occurrences').focus({preventScroll:true});}
+}

@@ -1,0 +1,3 @@
+# Opcional: só para quem escolher o agente de IA em Levantamento automático.
+# Instale com INSTALAR_AGENTE.bat. O programa funciona inteiro sem este pacote.
+anthropic>=2,<3

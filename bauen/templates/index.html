@@ -33,6 +33,7 @@
 <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
 <symbol id="i-square-dashed-mouse-pointer" viewBox="0 0 24 24"><path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z"/><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h2"/><path d="M14 3h1"/><path d="M3 9v1"/><path d="M21 9v2"/><path d="M3 14v1"/></symbol>
 <symbol id="i-scan-search" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></symbol>
+<symbol id="i-wand-sparkles" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></symbol>
 <symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
 <symbol id="i-redo-2" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
 <symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
@@ -154,6 +155,7 @@
             <button data-mode="select" title="Selecionar pontos (S)" aria-label="Selecionar pontos (S)"><svg class="i" aria-hidden="true"><use href="#i-square-dashed-mouse-pointer"/></svg></button>
           </div>
           <button id="autoBtn"><svg class="i" aria-hidden="true"><use href="#i-scan-search"/></svg>Buscar iguais</button>
+          <button id="surveyBtn" title="Contar sozinho os equipamentos e separar o que precisa de revisão"><svg class="i" aria-hidden="true"><use href="#i-wand-sparkles"/></svg><span>Levantamento<span class="more"> automático</span></span></button>
           <button id="toolsMenuBtn" popovertarget="toolsMenu" aria-expanded="false" aria-controls="toolsMenu">Ferramentas<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="toolbar-end">
             <button id="undoManual" class="icon-btn" disabled title="Desfazer alteração de marcações (Ctrl+Z)" aria-label="Desfazer (Ctrl+Z)"><svg class="i" aria-hidden="true"><use href="#i-undo-2"/></svg></button>
@@ -217,9 +219,10 @@
           <div id="occurrencesPane" hidden>
             <div class="filters">
               <input id="search" type="search" placeholder="Buscar ocorrências…" title="Buscar equipamento, bloco ou layer" aria-label="Buscar ocorrências">
-              <select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option></select>
+              <select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="review">Para revisar</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option><option value="refused">Rejeitados</option></select>
               <select id="layerFilter" aria-label="Filtrar ocorrências por layer"><option value="">Todos os layers</option></select>
             </div>
+            <div id="queueBar" class="confidence" hidden><span id="queueText" role="status"></span><button id="queueNext" hidden>Próxima planta</button></div>
             <div id="confidenceBar" class="confidence" hidden>
               <label for="confidence">Confirmar todos acima de</label>
               <input id="confidence" type="number" min="65" max="100" step="1" aria-label="Limiar de confiança, em %"><span>%</span>

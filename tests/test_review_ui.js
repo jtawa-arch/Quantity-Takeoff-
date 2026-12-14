@@ -57,7 +57,7 @@ const server=http.createServer(async(req,res)=>{
   // Each item has two lines: name and state, then where it came from, without repeating the only discipline.
   const item=await row(0).evaluate(tr=>{const box=i=>tr.cells[i].getBoundingClientRect();return {name:box(1).toJSON(),state:box(2).toJSON(),details:box(4).toJSON(),text:tr.cells[4].textContent};});
   assert.ok(Math.abs((item.name.top+item.name.bottom)-(item.state.top+item.state.bottom))<4&&item.details.top>=item.name.bottom-1);
-  assert.equal(item.text,'Equipamento 1 · Marcação manual');
+  assert.equal(item.text,'ManualEquipamento 1');
   // The bar appears with the selection, at the foot of the panel, and covers no item.
   await page.locator('[data-check="m0"]').check();
   assert.equal(await bar.isVisible(),true);assert.equal(await current(),'row-m0');

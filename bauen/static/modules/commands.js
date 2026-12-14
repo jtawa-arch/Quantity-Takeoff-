@@ -11,6 +11,7 @@ quickActions.push(...[
  ['Novo projeto','Criar levantamento','newProject',''],
  ['Marcar equipamentos','Contagem manual adicionar ponto','railManual','C'],
  ['Buscar símbolos iguais','Quantificar automaticamente reconhecimento amostra','autoBtn',''],
+ ['Levantamento automático','Contar sozinho legenda agentes revisar resumo desfazer','surveyBtn',''],
  ['Quantidades e ocorrências','Resultados totais revisão','railReview',''],
  ['Biblioteca de símbolos','Modelos amostras ensinadas','symbolsBtn',''],
  ['Validar textos','Nomenclaturas TM AP conferência','textBtn',''],

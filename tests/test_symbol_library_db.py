@@ -16,7 +16,7 @@ class SymbolLibraryDatabaseTest(unittest.TestCase):
     for n in range(12):
      id=f'cat-{n}'
      db.execute('INSERT INTO catalog VALUES(?,?,?,?)',(id,'ELÉTRICA',f'Equipamento {n}','#336699'))
-     db.execute('INSERT INTO symbol_templates VALUES(?,?,?,?,?,?,?,?,?,?)',
+     db.execute('INSERT INTO symbol_templates(id,project_id,file_id,page,category_id,x,y,width,height,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
        (f't-{n}','p','f',0,id,.02+.06*n,.05,.02,.02,now()))
    init(path)
    with connect(path) as db:

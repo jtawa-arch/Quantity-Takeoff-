@@ -2,7 +2,7 @@
 
 A leitura do arquivo fica em cache por conteúdo (SHA-256): visibilidade e tamanho de
 cada inserção, nome verdadeiro e resumo do desenho de cada bloco, e os textos da
-planta, usados na opção Símbolo + texto.
+planta: palavras que servem de etiqueta (opção Símbolo + texto) e linhas inteiras (legenda).
 """
 from collections import Counter, OrderedDict
 import hashlib
@@ -20,7 +20,7 @@ from ezdxf.math import Vec3
 from . import labels
 
 ENGINE = 'cad-block-v1'
-FORMAT = 1                     # Muda quando a leitura guardada muda de conteúdo.
+FORMAT = 2                     # Muda quando a leitura guardada muda de conteúdo.
 RENAMED = .93                  # Bloco com outro nome e o mesmo desenho.
 DIFFERENT = .12                # Desconto quando nenhum atributo coincide.
 KEEP = 60
@@ -30,7 +30,7 @@ LOOK = {'handle', 'owner', 'layer', 'color', 'true_color', 'color_name', 'linety
         'shadow_mode'}
 # Campos que o aplicativo grava junto dos atributos do bloco.
 OWN = {'score', 'symbol_score', 'engine', 'method', 'min_score', 'sample_block', 'nomenclature_validation',
-       'cad_review_reason', 'exclusion_zone_id'}
+       'cad_review_reason', 'exclusion_zone_id', 'survey'}
 
 
 def true_name(doc, name):
@@ -84,9 +84,29 @@ def _block(doc, block):
             'shape': hashlib.sha1('|'.join(sorted(parts)).encode()).hexdigest()[:16] if len(parts) > 1 else None}
 
 
+def _lines(item):
+    """Linhas de um texto do CAD: [texto, esquerda, base, largura, altura], medidas aproximadas."""
+    if item.dxftype() == 'MTEXT':
+        height, content = float(item.dxf.get('char_height', 1) or 1), [t.strip() for t in item.plain_text(split=True)]
+        place, anchor = item.dxf.insert, int(item.dxf.get('attachment_point', 1) or 1)
+        across, down = (anchor-1) % 3/2, (anchor-1)//3/2
+        step = 1.667*height*float(item.dxf.get('line_spacing_factor', 1) or 1)
+        top = place[1]+down*(height+step*(len(content)-1))
+        return [[t, round(place[0]-across*.7*height*len(t), 4), round(top-height-k*step, 4), round(.7*height*len(t), 4), round(height, 4)]
+                for k, t in enumerate(content) if t]
+    content, height = (item.dxf.text or '').strip(), float(item.dxf.get('height', 1) or 1)
+    if not content:
+        return []
+    align, place, _ = item.get_placement()
+    width = .7*height*len(content)
+    left = place[0]-width*(.5 if 'CENTER' in align.name or align.name == 'MIDDLE' else 1 if 'RIGHT' in align.name else 0)
+    base = place[1]-height*(1 if align.name.startswith('TOP') else .5 if align.name.startswith('MIDDLE') else 0)
+    return [[content, round(left, 4), round(base, 4), round(width, 4), round(height, 4)]]
+
+
 def index(doc):
-    """Resumo do desenho aberto: blocos, inserções e textos que servem de etiqueta."""
-    blocks, inserts, texts = {}, {}, []
+    """Resumo do desenho aberto: blocos, inserções, textos que servem de etiqueta e linhas de texto."""
+    blocks, inserts, texts, lines = {}, {}, [], []
 
     def walk(insert, chain, inherited, seen, parent_visible=True, scale=1.):
         name = insert.dxf.name
@@ -103,8 +123,9 @@ def index(doc):
             layer = unit.dxf.layer if unit.dxf.layer != '0' else inherited
             record = doc.layers.get(layer) if layer in doc.layers else None
             # Uma inserção só aparece quando ela, o layer e todos os conjuntos acima dela estão visíveis.
-            visible = bool(parent_visible and record is not None and not record.is_off() and
-                           not record.is_frozen() and not unit.dxf.get('invisible', 0))
+            # Layer usado e ausente da tabela vale como ligado: é assim que o CAD abre o arquivo.
+            visible = bool(parent_visible and not unit.dxf.get('invisible', 0) and
+                           (record is None or not record.is_off() and not record.is_frozen()))
             size = scale*max(abs(unit.dxf.get('xscale', 1)), abs(unit.dxf.get('yscale', 1)))
             if children:
                 for child in children:
@@ -123,7 +144,8 @@ def index(doc):
                 width = .7*height*len(word)
                 x, y, *_ = item.dxf.insert
                 texts.append([word, round(x+width/2, 4), round(y+height/2, 4), round(width, 4), round(height, 4)])
-    return {'format': FORMAT, 'blocks': blocks, 'inserts': inserts, 'texts': texts}
+        lines += _lines(item)
+    return {'format': FORMAT, 'blocks': blocks, 'inserts': inserts, 'texts': texts, 'lines': lines}
 
 
 def read(path):

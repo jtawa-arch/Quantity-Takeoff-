@@ -119,7 +119,8 @@ def register(app,root,Problem,data,file_row,project_row,nomenclature_rules):
         stored=dict(row,attrs=json.dumps(row['attrs'],ensure_ascii=False))
         db.execute('UPDATE marks SET '+','.join(f'{k}=?' for k in values)+',version=version+1,updated=? WHERE id=?',
                    (*values.values(),now(),row['id']))
-        audit(db,file['project_id'],'mark.update',row['id'],stored,dict(db.execute('SELECT * FROM marks WHERE id=?',(row['id'],)).fetchone()))
+        # Assinado pela busca: o ponto só passa a ser decisão do usuário quando ele confirma, exclui ou altera.
+        audit(db,file['project_id'],'mark.update',row['id'],stored,dict(db.execute('SELECT * FROM marks WHERE id=?',(row['id'],)).fetchone()),author='Buscar iguais')
 
     @app.post('/api/v1/files/<id>/auto-count-cad')
     def cad_apply(id):

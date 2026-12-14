@@ -44,9 +44,9 @@ VERSION = _version()
 class _Saved:
     """Resultado guardado em um arquivo por busca, com descarte dos mais antigos."""
 
-    def __init__(self, folder, source, box, target, min_score, region):
+    def __init__(self, folder, source, box, target, min_score, region, scales=None, any_tone=False):
         rounded = [None if b is None else [round(float(b[k]), 6) for k in ('x', 'y', 'width', 'height')] for b in (box, region)]
-        key = json.dumps([VERSION, source[1:], target[1:], min_score, rounded])
+        key = json.dumps([VERSION, source[1:], target[1:], min_score, rounded, *([scales, any_tone] if scales or any_tone else [])])
         self.path = Path(folder)/(hashlib.sha256(key.encode()).hexdigest()[:40]+'.json') if folder else None
 
     def load(self):
@@ -74,22 +74,23 @@ class _Saved:
             part.unlink(missing_ok=True)
 
 
-def search(source, box, target, min_score=.86, region=None, cache=None, publish=None):
+def search(source, box, target, min_score=.86, region=None, cache=None, publish=None, scales=None, any_tone=False):
     """Ocorrências da amostra ``box`` de ``source`` em ``target``; cada um é (arquivo, sha256, página).
 
     ``cache`` é a pasta dos resultados guardados; ``publish`` recebe a lista de achados
-    sempre que ela cresce. O relatório da busca vem em ``.report``.
+    sempre que ela cresce. ``scales`` é a faixa de tamanhos, quando já se sabe qual é, e
+    ``any_tone`` aceita o símbolo em um tom parecido. O relatório da busca vem em ``.report``.
     """
     start = time.perf_counter()
     min_score = valid_score(min_score)
     for area in (box, region):
         if area is not None:
             page_box(area, 1, 1)
-    saved = _Saved(cache, source, box, target, min_score, region)
+    saved = _Saved(cache, source, box, target, min_score, region, scales, any_tone)
     found = saved.load()
     cached = found is not None
     if not cached:
-        found = _layers(source, box, target, min_score, region, publish)
+        found = _layers(source, box, target, min_score, region, publish, scales, any_tone)
         saved.store(found)
     elif publish and found:
         publish(list(found))
@@ -122,12 +123,14 @@ def search_labelled(source, box, target, rules, category, min_score=.86, region=
     return Matches(sorted(out, key=lambda m: -m['score']), report)
 
 
-def _layers(source, box, target, min_score, region, publish):
+def _layers(source, box, target, min_score, region, publish, scales=None, any_tone=False):
     progress(10, 'Lendo os traços da planta…')
     goal = open_sheet(target[0], target[2], target[1])
     sheet = goal if source[1:] == target[1:] else open_sheet(source[0], source[2], source[1])
     model = Model(sheet, box)
-    vector = signature.find(model, goal, min_score, region) if len(goal) else None
+    if any_tone:
+        model.slack = signature.NEAR_TONE
+    vector = signature.find(model, goal, min_score, region, scales) if len(goal) else None
     report = {'engine': ENGINE, 'layer': 'raster' if vector is None else 'vector', 'vector': len(vector or ()), 'raster': 0,
               'truncated': bool(vector is not None and vector.report['truncated']), 'warnings': [],
               'signature': model.signature if model.usable else None}

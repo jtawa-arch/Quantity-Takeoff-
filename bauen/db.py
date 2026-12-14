@@ -48,10 +48,14 @@ def reference_symbols():
     return json.loads(manifest.read_text(encoding='utf-8')).get('symbols',[]) if manifest.is_file() else []
 
 # Colunas criadas depois da primeira versão: entram sem mexer no que já está salvo.
-ADDED = {'projects':{'archived':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
+ADDED = {'audit':{'author':"TEXT NOT NULL DEFAULT 'Usuário'",'reason':'TEXT','run_id':'TEXT'},
+         'projects':{'archived':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
                      'settings':"TEXT NOT NULL DEFAULT '{}'"},
          'files':{'removed':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
-                  'pavimento':"TEXT NOT NULL DEFAULT ''",'pavimento_ordem':'REAL NOT NULL DEFAULT 0'}}
+                  'pavimento':"TEXT NOT NULL DEFAULT ''",'pavimento_ordem':'REAL NOT NULL DEFAULT 0'},
+         'symbol_templates':{'origin':"TEXT NOT NULL DEFAULT 'amostra'"}}
+
+USER = 'Usuário'               # Autor das ações da pessoa; etapas e agentes assinam com o próprio nome.
 
 def layout(db):
     """Tabelas e colunas de um banco."""
@@ -114,6 +118,14 @@ def schema(db):
       name TEXT NOT NULL,created TEXT NOT NULL,prediction_sha256 TEXT NOT NULL,
       prediction_json TEXT NOT NULL,result_json TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS quality_runs_project ON quality_runs(project_id,created);
+    CREATE TABLE IF NOT EXISTS survey_runs(
+      id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),status TEXT NOT NULL,
+      scope_json TEXT NOT NULL,options_json TEXT NOT NULL,state_json TEXT NOT NULL DEFAULT '{}',
+      summary_json TEXT,created TEXT NOT NULL,finished TEXT);
+    CREATE INDEX IF NOT EXISTS survey_runs_project ON survey_runs(project_id,created);
+    CREATE TABLE IF NOT EXISTS survey_changes(
+      run_id TEXT NOT NULL REFERENCES survey_runs(id),entity TEXT NOT NULL,entity_id TEXT NOT NULL,
+      before_json TEXT,version INTEGER NOT NULL,PRIMARY KEY(run_id,entity,entity_id));
     ''')
     # Additive upgrade: existing decisions, primary keys and audit stay intact.
     for table,columns in ADDED.items():
@@ -122,7 +134,8 @@ def schema(db):
             if name not in existing:db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
         if table=='files' and 'pavimento' not in existing:
             for project,id,file,floor in floors.fill(db):
-                audit(db,project,'file.floor',id,{'name':file,'pavimento':''},{'name':file,'pavimento':floor,'origem':'código do arquivo'})
+                audit(db,project,'file.floor',id,{'name':file,'pavimento':''},{'name':file,'pavimento':floor,'origem':'código do arquivo'},author='Sistema')
+    db.execute('CREATE INDEX IF NOT EXISTS audit_project ON audit(project_id,run_id,id)')
 
 def init(path):
     with connect(path) as db:
@@ -137,6 +150,7 @@ def init(path):
             db.execute('INSERT OR IGNORE INTO catalog(id,discipline,name,color) VALUES(?,?,?,?)',
                        (entry['id'],entry['discipline'],entry['name'],palette.get(entry['discipline'],'#64748b')))
 
-def audit(db, project, action, entity, before=None, after=None):
-    db.execute('INSERT INTO audit(project_id,action,entity_id,before_json,after_json,created) VALUES(?,?,?,?,?,?)',
-      (project,action,entity,json.dumps(before,ensure_ascii=False),json.dumps(after,ensure_ascii=False),now()))
+def audit(db, project, action, entity, before=None, after=None, author=USER, reason=None, run=None):
+    """Evento do Histórico: quem fez, quando e por quê. ``run`` agrupa os de um levantamento automático."""
+    db.execute('INSERT INTO audit(project_id,action,entity_id,before_json,after_json,created,author,reason,run_id) VALUES(?,?,?,?,?,?,?,?,?)',
+      (project,action,entity,json.dumps(before,ensure_ascii=False),json.dumps(after,ensure_ascii=False),now(),author,reason,run))

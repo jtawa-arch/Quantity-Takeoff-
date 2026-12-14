@@ -24,7 +24,8 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/raster_match.py` | Busca por imagem, só onde não há traço vetorial |
 | `bauen/cad_search.py`, `bauen/cad_review.py` | Índice dos blocos do DXF; prévia e aplicação da contagem CAD |
 | `bauen/labels.py` | Etiqueta ao lado do símbolo: confirma, desempata ou aponta divergência |
-| `bauen/settings.py` | Sensibilidade e limiar de cada projeto |
+| `bauen/settings.py` | Sensibilidade, limiar e quem faz cada etapa do levantamento, por projeto |
+| `bauen/survey/` | Levantamento automático em três etapas; ver [a seção dele](#levantamento-automático-v019) |
 | `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes e ordem |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/templates/index.html` | Estrutura da aplicação |
@@ -32,6 +33,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/static/app.js` | Entrada ES e inicialização dos módulos da interface |
 | `tests/test_app.py` | Testes de integração e gerador de fixture CAD |
 | `exemplos/` | PDF original e CAD de teste sintético |
+| `requirements-agente.txt`, `INSTALAR_AGENTE.bat` | Pacote do agente de IA, opcional e fora da instalação comum |
 | `data/` | Gerada em execução; banco, originais e páginas |
 | `logs/` | Diagnósticos da instalação Windows |
 
@@ -41,9 +43,11 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 - **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão, pavimento (`pavimento`) e posição dele (`pavimento_ordem`).
 - **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
 - **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
-- **audit**: ação, entidade, antes/depois e data UTC. Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
+- **audit**: ação, entidade, antes/depois, data UTC, quem fez (`author`: Usuário, Sistema ou a etapa do levantamento), motivo (`reason`) e execução (`run_id`). Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
+- **survey_runs**: cada levantamento automático, com escopo, opções, andamento e resumo em JSON.
+- **survey_changes**: o estado anterior de cada ocorrência e amostra que uma execução tocou, para desfazê-la.
 
-Estados das ocorrências: `pending`, `confirmed`, `rejected`. Toda nova ocorrência fica pendente. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada. As demais continuam exportadas em abas separadas.
+Estados das ocorrências: `pending`, `confirmed`, `rejected`. Todo achado de uma busca fica pendente; só o levantamento automático grava ocorrências já confirmadas, pela política do projeto. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada. As demais continuam exportadas em abas separadas.
 
 O banco continua com várias disciplinas em `catalog.discipline`. `scope.py` define as
 que estão em uso (hoje, SDAI) e fornece o filtro aplicado por todas as rotas. As
@@ -70,10 +74,11 @@ extrai textos posicionados. A busca por amostra está em
 amostras são acumulativas e a fusão com o banco preserva decisões anteriores,
 inclusive exclusões.
 
-Todo achado automático, de qualquer camada, entra como `pending` com `attrs.score`.
-Só uma ação do usuário confirma: no item, na seleção ou em "Confirmar todos acima
-de X%", que usa o limiar do projeto e deixa de fora os divergentes. Scores não são
-probabilidades. Legenda e dispositivo podem ter desenho idêntico: marque a legenda
+Todo achado de uma busca, de qualquer camada, entra como `pending` com `attrs.score`.
+O usuário confirma no item, na seleção ou em "Confirmar todos acima de X%", que usa o
+limiar do projeto e deixa de fora os divergentes. A exceção é o Confirmador do
+[levantamento automático](#levantamento-automático-v019), que confirma o que é válido e
+alcança esse mesmo limiar. Scores não são probabilidades. Legenda e dispositivo podem ter desenho idêntico: marque a legenda
 como área excluída.
 
 O frontend principal continua em `static/app.js`. `static/markers.js` concentra a
@@ -191,6 +196,67 @@ refeito na próxima busca. O backup não inclui essa pasta.
 a outro equipamento nas regras do projeto marca o achado como divergente.
 
 
+## Levantamento automático (v0.19)
+
+Três etapas independentes, ligadas só pelo contrato JSON de `contracts.py`:
+
+```
+planta + biblioteca → Contador → candidatos → Validador → pareceres → Confirmador → decisões → banco
+```
+
+| Arquivo em `bauen/survey/` | Responsabilidade |
+|---|---|
+| `contracts.py` | Entradas e registros com tipo e versão; limites de tempo e de custo |
+| `stages.py` | `ADAPTADORES`: as implementações de cada etapa e a volta para as regras |
+| `legend.py`, `names.py` | Legenda, notas, carimbo e escala da prancha; do texto da legenda ao equipamento do catálogo |
+| `library.py` | Biblioteca do projeto: amostras, legendas e blocos já classificados |
+| `counter.py` | Contador por regras, sobre a busca em camadas |
+| `references.py` | Último recurso do Contador: comparação com as Referências; nunca confirma |
+| `validator.py` | Validador por regras |
+| `agent.py` | Validador por agente de IA |
+| `confirmer.py` | Confirmador: limiar do projeto |
+| `runner.py` | Fila em segundo plano, andamento, cancelamento e retomada |
+| `store.py` | Leitura do projeto, conciliação com o que já existe, gravação, resumo e desfazer |
+| `routes.py` | Rotas |
+
+**Execução.** Um trabalhador por processo, separado da fila das buscas. A trava dos dados
+só é usada para ler o projeto, no começo, e para gravar, no fim, em uma transação única.
+A trava do motor é solta entre uma planta e outra, e durante toda a espera de um agente
+pela rede. Cancelar, falhar ou fechar o programa não deixa nada gravado. Ao abrir, o que
+estava rodando vira `interrupted`; ao continuar, o já calculado volta do cache.
+
+**Decisões do usuário.** Ponto manual, ou com qualquer ação do usuário no histórico, não é
+alterado. O candidato que cai nele é rejeitado como já marcado e só entra na conta do
+resumo. Ocorrências automáticas sem decisão são reavaliadas. Na gravação, a versão de cada
+marcação é conferida: a que mudou durante a execução fica como o usuário deixou.
+
+**Desfazer.** `survey_changes` guarda o registro anterior, ou nada quando a execução o
+criou. Desfazer restaura ou apaga, com evento próprio no histórico; o que mudou depois fica,
+se o usuário preferir.
+
+### Trocar uma etapa por um agente
+
+1. Escreva uma função com a mesma assinatura da etapa, mais `limites` no fim. Chame
+   `limites.confere(custo_maximo)` antes de cada chamada paga e `limites.registra(custo)`
+   depois.
+2. Devolva registros criados com `contracts.registro`, com `origem='agente NOME'`.
+3. Inclua uma linha em `stages.ADAPTADORES`, com `agente=True`.
+
+A opção aparece sozinha em "Agentes e limites" e o projeto passa a aceitá-la. `stages.executar`
+confere o contrato. Se o agente falhar, passar do limite ou responder fora do formato, a
+etapa é refeita por regras e o resumo avisa. Com agente no Contador, o limite vale para cada
+planta; nas outras etapas, para a execução.
+
+**Agente do Validador.** `agent.py` usa o pacote oficial `anthropic`, importado só quando o
+agente é escolhido. As regras rodam antes e decidem os fatos (já marcado, repetido); o
+agente responde apenas se o desenho é aquele equipamento. Vão para o serviço recortes em
+volta dos candidatos, os símbolos da biblioteca, o texto ao lado e os nomes dos
+equipamentos. Não vão a prancha inteira, o nome do projeto nem o dos arquivos. O pacote lê a
+credencial no servidor; ela não passa pela tela, pelo banco nem pelo backup. Se o serviço
+recusar um pedido, o modelo de reserva dele responde. As respostas ficam em cache, para não
+pagar duas vezes pelo mesmo recorte.
+
+
 ## Leitura integrada de família TM v0.12.1
 
 `code_ocr.py` segmenta códigos curtos em máscaras de cor, incluindo orientações
@@ -215,7 +281,7 @@ utilitários compartilhados. `registry.js` conecta ações nomeadas; cada módul
 registra suas funções e instala seus controles uma vez, sem sobrescrever handlers.
 Os módulos separam projetos, diálogos, busca, revisão, visualizador, espaço de
 trabalho, marcação/histórico, navegação, acervo, nomenclatura, comandos, gestão,
-símbolo + texto e tarefas. Os arquivos são servidos localmente, sem bundler ou CDN.
+símbolo + texto, tarefas e levantamento automático (`survey.js`). Os arquivos são servidos localmente, sem bundler ou CDN.
 
 `static/styles.css` é o único arquivo de estilo, também usado pelo banco de
 referências. Cores e medidas são variáveis no topo do arquivo; os componentes só

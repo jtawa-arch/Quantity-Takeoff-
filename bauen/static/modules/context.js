@@ -12,8 +12,11 @@ export const percent=score=>Math.floor((score||0)*100+1e-6);
 export const count=(n,one,many)=>`${n.toLocaleString('pt-BR')} ${n===1?one:many}`;
 // state.floor: the floor shown in the quantities and exported. null is all of them; '' is the plants without one.
 export const floorName=name=>name||'Sem pavimento';
-// Search sensitivity and confidence threshold belong to each project.
-export const settings=()=>state.projects.find(p=>p.id===state.project)?.settings||{sensitivity:.86,threshold:.9};
+// What the automatic survey decided stays with the occurrence. A rejected one is kept only to be checked.
+export const refused=m=>m.status==='rejected'&&m.attrs?.survey?.acao==='rejeitar';
+export const toReview=m=>m.status==='pending'&&m.attrs?.survey?.acao==='revisar';
+// Search sensitivity, confidence threshold and who runs each stage belong to the project.
+export const settings=()=>state.projects.find(p=>p.id===state.project)?.settings||{sensitivity:.86,threshold:.9,contador:'regras',validador:'regras',confirmador:'regras',agente_segundos:120,agente_usd:1};
 // The server lists only the disciplines in use. The name is enough while there is just one.
 export const disciplines=()=>[...new Set(state.catalog.map(c=>c.discipline))];
 export const equipmentName=c=>disciplines().length>1?`${c.discipline} · ${c.name}`:c.name;

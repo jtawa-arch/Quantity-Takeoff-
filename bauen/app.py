@@ -571,7 +571,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         previous=db.execute("SELECT 1 FROM symbol_templates WHERE project_id=? AND file_id=? AND page=? AND category_id=? AND abs(x-?)<0.0001 AND abs(y-?)<0.0001",
             (current_file['project_id'],file_id,page,category_id,x,y)).fetchone()
         if previous:return False
-        db.execute("INSERT INTO symbol_templates VALUES(?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT INTO symbol_templates(id,project_id,file_id,page,category_id,x,y,width,height,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (uid(),current_file['project_id'],file_id,page,category_id,x,y,w,h,now()))
         return True
 
@@ -841,7 +841,9 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     def history(id):
         with connect(dbpath) as db:
             project_row(db,id)
-            return jsonify([dict(r) for r in db.execute('SELECT * FROM audit WHERE project_id=? ORDER BY id DESC LIMIT 500',(id,))])
+            # De um levantamento automático, só as etapas; as marcações dele abrem em /surveys/<id>/events.
+            return jsonify([dict(r) for r in db.execute("""SELECT * FROM audit WHERE project_id=? AND (run_id IS NULL OR action LIKE 'survey.%')
+                                                           ORDER BY id DESC LIMIT 500""",(id,))])
 
     @app.get('/api/v1/projects/<id>/export.<format>')
     def export(id,format):
@@ -864,4 +866,6 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     register_reading_agents(app,Problem,data,file_row,nomenclature_rules)
     register_symbol_text(app,root,Problem,data,file_row,nomenclature_rules)
     register_quality(app,Problem,data,project_row)
+    from .survey.routes import register as register_survey
+    register_survey(app,data_gate,import_lock,Problem,data,project_row,original,nomenclature_rules)
     return app

@@ -26,6 +26,7 @@ MAX_STROKES = 1000
 CLOSE_SCALES = (.80, 1.25)     # Símbolo simples: só tamanhos próximos.
 WIDE_SCALES = (.40, 2.60)      # Símbolo característico: também a legenda em outra escala.
 ALIGNED = math.cos(math.radians(24))
+SAME_TONE, NEAR_TONE = .12, .36  # Diferença de cor aceita; a maior é só para legenda pintada em outro tom.
 
 
 def derived(sheet, name, build):
@@ -237,6 +238,7 @@ def _whole_drawings(sheet, rows, run, span):
 
 class Model:
     """Símbolo ensinado: os traços da amostra, medidos a partir do centro do desenho."""
+    slack = SAME_TONE
 
     def __init__(self, sheet, box):
         low, high = page_box(box, sheet.width, sheet.height)
@@ -290,7 +292,7 @@ class Model:
                 if len(part) < n and part.tobytes() not in seen:
                     seen.add(part.tobytes())
                     other = object.__new__(Model)
-                    other.sheet, other.span, other.ignored = sheet, self.span, self.ignored
+                    other.sheet, other.span, other.ignored, other.slack = sheet, self.span, self.ignored, self.slack
                     other._measure(part)
                     if other.usable:
                         yield other
@@ -367,7 +369,7 @@ class Matches(list):
 
 def _tone_table(model, sheet):
     """Linha: cor da folha da amostra. Coluna: cor da folha pesquisada. Verdadeiro quando são a mesma."""
-    return np.abs(model.palette[:, None]-sheet.palette[None]).max(axis=2) <= .12
+    return np.abs(model.palette[:, None]-sheet.palette[None]).max(axis=2) <= model.slack
 
 
 def _hypotheses(model, sheet, joints, usable, scales, limit):

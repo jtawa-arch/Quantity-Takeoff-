@@ -50,3 +50,19 @@ def _render(path, modified, size, page_number, region, scale):
         # Raster coordinates include integer pixel rounding. Return exact extent.
         bounds = (pix.x/scale/W, pix.y/scale/H, pix.width/scale/W, pix.height/scale/H)
         return pix.tobytes('png'), bounds, (pix.width, pix.height)
+
+def crops(path, page_number, boxes, pixels):
+    """Recortes quadrados de uma página, em PNG. A página é lida uma vez e cada recorte sai em milissegundos.
+
+    ``boxes``: [(centro x, centro y, lado)], em pontos da página como ela aparece (já com o giro da folha).
+    """
+    with _lock, fitz.open(path) as doc:
+        page = doc[page_number]
+        drawing, out = page.get_displaylist(), []
+        for x, y, side in boxes:
+            scale = pixels/side
+            clip = fitz.Rect(x-side/2, y-side/2, x+side/2, y+side/2) & page.rect
+            if clip.is_empty:
+                out.append(None); continue
+            out.append(drawing.get_pixmap(matrix=fitz.Matrix(scale, scale), clip=clip, colorspace=fitz.csRGB, alpha=0).tobytes('png'))
+        return out

@@ -19,6 +19,16 @@
 - **Quantidades por pavimento**, com subtotal em cada grupo e o total do projeto no fim. Um filtro mostra um pavimento só, e uma matriz cruza equipamentos e pavimentos.
 - Exportar segue o filtro. O Excel ganhou a aba **Por pavimento** e a coluna Pavimento nas ocorrências; o JSON traz os mesmos dados. Projeto sem pavimento definido continua com as abas de antes.
 - As plantas já importadas recebem o pavimento lido do nome do arquivo na primeira abertura, depois do backup automático. A mudança fica no histórico.
+- **Levantamento automático**, um botão novo na barra da planta. O sistema lê a legenda, conta os equipamentos de SDAI da planta aberta, de um pavimento ou do projeto inteiro e separa o que precisa de revisão. Roda em segundo plano, pode ser cancelado sem gravar nada e continua de onde parou se a página recarregar ou o programa fechar.
+- São três etapas: o **Contador** encontra, o **Validador** confere cada achado e diz o motivo, e o **Confirmador** confirma só o que é válido e passa do limiar do projeto (90% de início). O resto vai para o filtro **Para revisar**, do menos ao mais confiável, com o motivo. O que o Validador rejeita fica no filtro **Rejeitados**, fora da contagem.
+- O Contador usa a legenda de cada prancha, as amostras de Meus símbolos, os blocos que você já classificou e as etiquetas. Sem legenda nem amostras, as Referências só sugerem, e tudo vai para revisão. Áreas excluídas, legenda, notas e carimbo não contam. Os símbolos lidos da legenda entram em Meus símbolos.
+- O Validador aponta ponto repetido ou em cima de outro, desenho mais parecido com outro equipamento, etiqueta que diz outra coisa, ponto fora da área da planta, mais de uma central no projeto e acionador sem avisador a até 5 metros.
+- **O que você decidiu não muda.** Marcações manuais e pontos que você confirmou, excluiu ou alterou ficam como estão. Cada levantamento pode ser desfeito inteiro, pelo resumo dele.
+- O resumo mostra, por pavimento, confirmados, para revisar, rejeitados e a diferença para o levantamento anterior, além do que está na legenda e não tem equipamento no catálogo.
+- Cada ocorrência tem um selo de origem: **Manual**, **Automático** ou **Validado por IA**. O Histórico diz quem fez e por quê. O Excel ganhou Levantamento, Confiança e Motivo nas ocorrências, e Quem e Motivo no histórico.
+- **Agente de IA no Validador, opcional e desligado.** Quando escolhido no projeto, o Claude olha o recorte de cada achado. Usa um serviço externo e pago, com limite de tempo e de custo por execução; se falhar ou passar do limite, as regras fazem a etapa. O pacote se instala à parte, com `INSTALAR_AGENTE.bat`. Foi testado com um serviço simulado, ainda não com o real.
+- O banco ganhou as tabelas dos levantamentos e as colunas de autor e motivo no histórico, depois do backup automático. Nada do que já existia muda.
+- Correção no DXF: blocos em um layer que falta na tabela de layers do arquivo eram ignorados como ocultos. Agora contam.
 - Inventário de todas as ações da interface, testadas uma a uma, em `docs/INVENTARIO_ACOES_v0.19.md`. O menu Ferramentas continua como estava.
 - O catálogo não aceita mais dois equipamentos com o mesmo nome. O contador de Pranchas já abre com o valor certo. Detalhes do arquivo descreve a busca atual nas novas importações.
 

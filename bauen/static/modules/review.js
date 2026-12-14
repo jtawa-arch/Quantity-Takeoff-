@@ -1,29 +1,43 @@
-import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName } from './context.js';
+import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName, refused, toReview } from './context.js';
 import {register,useActions} from './registry.js';
 const {api,applyView,enqueue,hasManualWrites,modal,recordEdit,renderSummary,renderZones,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "enqueue", "hasManualWrites", "modal", "recordEdit", "renderSummary", "renderZones", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
 export function initialize(){
 const markerPrefs={style:localStorage.getItem('bauen-marker-style')||'ring',size:Number(localStorage.getItem('bauen-marker-size'))||5,labels:localStorage.getItem('bauen-marker-labels')||'selected'};
 if(!['ring','solid','dot'].includes(markerPrefs.style))markerPrefs.style='ring';if(![5,8,12].includes(markerPrefs.size))markerPrefs.size=8;if(!['selected','none','zoom'].includes(markerPrefs.labels))markerPrefs.labels='selected';
 for(const [id,key] of [['markerStyle','style'],['markerSize','size'],['markerLabels','labels']]){$(id).value=String(markerPrefs[key]);$(id).onchange=()=>{markerPrefs[key]=key==='size'?Number($(id).value):$(id).value;localStorage.setItem('bauen-marker-'+key,String(markerPrefs[key]));renderMarkers();};}
-register({category,changeMarks,renderMarkers,renderRows,visibleMarks});
+register({category,changeMarks,pickMark:pick,renderMarkers,renderRows,showMark:show,visibleMarks});
 function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
-function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>{if(m.page!==state.page||(status!=='all'&&m.status!==status)||(layer&&m.layer!==layer))return false;if(!search)return true;const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);});}
-// Where an occurrence came from and how much it resembles the sample.
-const origins={cad:'Bloco CAD','pdf-text':'Identificação por texto','pdf-auto':'Busca automática'};
-function origin(m){return (origins[m.source]||'Marcação manual')+(m.attrs?.score?` · ${percent(m.attrs.score)}% de ${m.source==='pdf-text'?'confiança':'semelhança'}`:'');}
+// What the survey rejected has its own filter and stays out of the others.
+const filters={all:m=>!refused(m),review:toReview,pending:m=>m.status==='pending',confirmed:m=>m.status==='confirmed',rejected:m=>m.status==='rejected'&&!refused(m),refused};
+const score=m=>m.attrs?.survey?.confianca??m.attrs?.score;
+function visibleMarks(){
+ const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value,wanted=filters[status]||filters.all;
+ const rows=state.marks.filter(m=>{
+  if(m.page!==state.page||!wanted(m)||(layer&&m.layer!==layer))return false;
+  if(!search)return true;
+  const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);
+ });
+ return status==='review'?rows.sort((a,b)=>score(a)-score(b)):rows;
+}
+// Who found an occurrence, how sure it is and why the survey did not confirm it.
+const origin=m=>m.source==='manual'?'Manual':m.attrs?.survey?.origem?.startsWith('agente')?'Validado por IA':'Automático';
+const sure=m=>score(m)&&!refused(m)?`${percent(score(m))}% de ${m.attrs.survey||m.source==='pdf-text'?'confiança':'semelhança'}`:'';
+const reason=m=>refused(m)||toReview(m)?m.attrs.survey.motivo:'';
 function evidence(m){
  const a=m.attrs||{};
  if(!a.score||a.coverage===undefined)return '';
  return `Giro de ${Math.round(a.angle||0)}° · escala ${(a.scale||1).toLocaleString('pt-BR',{maximumFractionDigits:2})} · ${percent(a.coverage)}% dos traços da amostra estão no local · ${percent(a.precision)}% dos traços do local são da amostra`;
 }
+const doubtful=m=>m.attrs?.survey?.resultado==='suspeito';
 const divergent=m=>m.attrs?.nomenclature_validation?.outcome==='conflict';
 
 // Pending findings on this list at or above the project's threshold.
-let thresholdProject=null;
-function aboveThreshold(){const limit=Number($('confidence').value);return visibleMarks().filter(m=>m.status==='pending'&&m.category_id&&m.attrs?.score&&percent(m.attrs.score)>=limit&&!divergent(m));}
+let shownThreshold=null;
+function aboveThreshold(){const limit=Number($('confidence').value);return visibleMarks().filter(m=>m.status==='pending'&&m.category_id&&score(m)&&percent(score(m))>=limit&&!divergent(m)&&!doubtful(m));}
 function renderConfidence(rows){
- if(thresholdProject!==state.project){thresholdProject=state.project;$('confidence').value=percent(settings().threshold);}
- const scored=rows.some(m=>m.status==='pending'&&m.attrs?.score);
+ const saved=state.project+':'+settings().threshold;
+ if(shownThreshold!==saved){shownThreshold=saved;$('confidence').value=percent(settings().threshold);}
+ const scored=rows.some(m=>m.status==='pending'&&score(m)&&!doubtful(m));
  $('confidenceBar').hidden=!scored;if(!scored)return;
  const total=aboveThreshold().length;$('confirmAbove').textContent=`Confirmar ${total.toLocaleString('pt-BR')}`;$('confirmAbove').disabled=!total;
 }
@@ -34,8 +48,8 @@ $('confidence').onchange=()=>{
  renderConfidence(visibleMarks());saveSettings({threshold:Number(field.value)/100}).catch(e=>toast(e.message));
 };
 $('confirmAbove').onclick=()=>{
- const ids=aboveThreshold().map(m=>m.id),limit=$('confidence').value,apart=visibleMarks().filter(m=>m.status==='pending'&&divergent(m)).length;
- modal(`Confirmar todos acima de ${limit}%`,`<p><b>${count(ids.length,'ocorrência pendente','ocorrências pendentes')}</b> desta página, com ${limit}% ou mais de semelhança, ${ids.length===1?'passa':'passam'} a contar no quantitativo.</p>${apart?`<p>${count(apart,'divergente continua pendente','divergentes continuam pendentes')}.</p>`:''}<p class="muted">Confira antes se não há símbolos de legenda ou de detalhe entre elas. Ctrl+Z desfaz.</p>`,async()=>{await changeMarks(ids,{status:'confirmed'});},`Confirmar ${ids.length.toLocaleString('pt-BR')}`);
+ const ids=aboveThreshold().map(m=>m.id),limit=$('confidence').value,apart=visibleMarks().filter(m=>m.status==='pending'&&(divergent(m)||doubtful(m))).length;
+ modal(`Confirmar todos acima de ${limit}%`,`<p><b>${count(ids.length,'ocorrência pendente','ocorrências pendentes')}</b> desta página, com ${limit}% ou mais, ${ids.length===1?'passa':'passam'} a contar no quantitativo.</p>${apart?`<p>${count(apart,'suspeita ou divergente continua pendente','suspeitas ou divergentes continuam pendentes')}.</p>`:''}<p class="muted">Confira antes se não há símbolos de legenda ou de detalhe entre elas. Ctrl+Z desfaz.</p>`,async()=>{await changeMarks(ids,{status:'confirmed'});},`Confirmar ${ids.length.toLocaleString('pt-BR')}`);
 };
 
 // The list works like a file list: a click or an arrow picks one item, Ctrl adds or removes it
@@ -67,12 +81,12 @@ function step(delta,shift){
 }
 function locate(id){const mark=state.marks.find(m=>m.id===id);current=spot=id;renderRows();show(mark,true);renderMarkers();}
 
-// Second line of an item: what it has besides the equipment and the state.
+// Second line of an item: what it has besides the equipment and the state. What waits for a decision starts with the reason.
 function details(m){
  const text={matched:'símbolo + texto',text_only:'somente texto'}[m.attrs?.nomenclature_validation?.outcome];
  // With a single discipline, neither its name nor a layer called like it adds anything.
  const [only,more]=disciplines(),discipline=more&&category(m)?.discipline,layer=more||m.layer!==only?m.layer:'';
- return [discipline,m.block,layer,origin(m),text,m.note].filter(Boolean).join(' · ');
+ return [discipline,reason(m),sure(m),m.block,layer,text,m.note].filter(Boolean).join(' · ');
 }
 function renderRows(){
  syncManualUI();
@@ -92,13 +106,17 @@ function renderRows(){
  $('visibleCount').textContent=rows.length;
  $('rows').innerHTML=rendered.map(m=>{
   const on=selected.has(m.id),name=[m.attrs?.nomenclature_validation?.code,category(m)?.name||'Classificar equipamento'].filter(Boolean).join(' · ');
-  const badges=`${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>`;
-  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td><input type="checkbox" data-check="${m.id}" tabindex="-1" ${on?'checked':''} aria-label="Selecionar ${esc(name)}"></td><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}">${esc(details(m))}</td></tr>`;
+  const badges=`${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}<span class="badge ${statusTone[m.status]}">${refused(m)?'Rejeitado':statusNames[m.status]}</span>`;
+  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td><input type="checkbox" data-check="${m.id}" tabindex="-1" ${on?'checked':''} aria-label="Selecionar ${esc(name)}"></td><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}"><span class="badge${origin(m)==='Validado por IA'?' ai':''}">${origin(m)}</span>${esc(details(m))}</td></tr>`;
  }).join('');
+ const filter=$('statusFilter').value,hidden=filter==='refused'?0:state.marks.filter(m=>m.page===state.page&&refused(m)).length;
+ // In the queue and among the rejected, the whole reason is readable.
+ $('occurrences').classList.toggle('reasons',['review','refused'].includes(filter));
+ $('tableEmpty').textContent={review:'Nada para revisar nesta planta.',refused:'O levantamento não rejeitou nada nesta planta.'}[filter]||'Nenhuma ocorrência nesta visualização. Marque pontos manualmente ou use a busca automática.';
  $('tableEmpty').hidden=!!rows.length;renderConfidence(rows);
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));
  $('selectAll').indeterminate=rows.some(m=>selected.has(m.id))&&!$('selectAll').checked;
- $('tableFoot').textContent=`${Math.min(state.limit,rows.length)} de ${rows.length} ocorrências nesta página`;
+ $('tableFoot').textContent=`${Math.min(state.limit,rows.length)} de ${rows.length} ocorrências nesta página${hidden?` · ${count(hidden,'rejeitada','rejeitadas')} à parte, no filtro Rejeitados`:''}`;
  $('moreRows').hidden=rows.length<=state.limit;
  $('batchActions').hidden=!selected.size;
  $('selectionCount').innerHTML=`${selected.size.toLocaleString('pt-BR')}<span> ${selected.size===1?'selecionado':'selecionados'}</span>`;
@@ -227,7 +245,10 @@ async function decide(updates,advance=false){
 $('confirmBtn').onclick=()=>decide({status:'confirmed'});$('rejectBtn').onclick=()=>decide({status:'rejected'});
 $('pendingBtn').onclick=()=>decide({status:'pending'});$('classifyBtn').onclick=()=>decide({category_id:$('category').value});
 $('noteBtn').onclick=()=>{const selected=state.marks.filter(m=>state.selected.has(m.id));modal('Observação da seleção',`<label>Observação<textarea id="noteText" rows="4" maxlength="2000">${esc(selected.length===1?selected[0].note:'')}</textarea></label><p class="muted">Será aplicada a ${count(selected.length,'ocorrência selecionada','ocorrências selecionadas')}.</p>`,async()=>{await changeMarks([...state.selected],{note:$('noteText').value});});};
-$('detailsBtn').onclick=()=>{const mark=state.marks.find(m=>state.selected.has(m.id));modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${esc(origin(mark))}${evidence(mark)?'<br>'+esc(evidence(mark)):''}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);};
+const methods={vetor:'desenho do PDF',imagem:'imagem do PDF',texto:'etiqueta ao lado','bloco-cad':'bloco do CAD'};
+const decisions={confirmar:'confirmar',revisar:'mandar para revisão',rejeitar:'rejeitar'};
+const surveyDetails=s=>s?`<h3>Levantamento automático</h3><p>Decisão: ${decisions[s.acao]||esc(s.acao)}<br>Motivo: ${esc(s.motivo)}<br>Encontrado por: ${s.fonte==='referencia'?'Referências':methods[s.metodo]||esc(s.metodo)}<br>Conferido por: ${s.origem?.startsWith('agente')?esc(s.versao_do_agente):'regras do sistema'}</p>`:'';
+$('detailsBtn').onclick=()=>{const mark=state.marks.find(m=>state.selected.has(m.id));modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${origin(mark)}${sure(mark)?' · '+sure(mark):''}${evidence(mark)?'<br>'+esc(evidence(mark)):''}</p>${surveyDetails(mark.attrs?.survey)}<h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);};
 $('batchMenu').addEventListener('beforetoggle',()=>{
  $('detailsBtn').disabled=state.selected.size!==1;
  $('classifyBtn').title='Trocar para '+(state.catalog.find(c=>c.id===$('category').value)?.name||'o equipamento ativo');
