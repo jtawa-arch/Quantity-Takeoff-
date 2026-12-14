@@ -47,8 +47,8 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual({c['discipline'] for c in sdai.get('/api/v1/catalog').json}, {'SDAI'})
         page = sdai.get('/').data.decode()
         self.assertIn('<span class="badge">SDAI</span>', page)
-        # Os contadores do menu já chegam certos na página, sem valor provisório.
-        self.assertIn(f'Pranchas <span class="badge">{len(sdai.get("/api/v1/reference-sheets").json)}</span>', page)
+        # O acervo opcional só tem botão quando está instalado.
+        self.assertEqual('id="sheetsBtn"' in page, bool(sdai.get('/api/v1/reference-sheets').json))
         created = sdai.post('/api/v1/catalog', headers=H, json={'name': 'Sirene externa'})
         self.assertEqual(created.status_code, 201, created.json)
         item = next(c for c in sdai.get('/api/v1/catalog').json if c['id'] == created.json['id'])

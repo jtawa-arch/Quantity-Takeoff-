@@ -1,6 +1,6 @@
 import {$,state,esc,icon,count,percent,settings,floorName,toReview} from './context.js';
-import {register,useActions} from './registry.js';
-const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,renderSummary,report,requestRailDrawing,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderMarkers','renderRows','renderSummary','report','requestRailDrawing','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
+import {useActions} from './registry.js';
+const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
 // Counter, validator and confirmer run on the server. This module starts a survey, follows it,
 // shows its summary, undoes it and walks through what was left for review.
 const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Validador',confirmador:'Confirmador'};
@@ -20,7 +20,6 @@ const totals=t=>[count(t.confirmados,'confirmado','confirmados'),`${t.revisar.to
 const remember=value=>localStorage.setItem(STORED,value);
 
 export function initialize(){
- register({openSurvey,openSurveySummary,refreshQueue});
  const panel=document.createElement('aside');panel.id='surveyPanel';panel.className='task-panel';panel.hidden=true;
  panel.setAttribute('aria-label','Levantamento automático');
  panel.innerHTML=`<b id="surveyTitle"></b><span id="surveyStage" role="status" aria-live="polite"></span><button id="surveyResult" type="button" hidden>Ver resumo</button><button id="surveyCancel" type="button">Cancelar</button><button id="surveyAgain" type="button" hidden>Reexecutar</button><button id="surveyClose" class="icon-btn" type="button" hidden title="Fechar" aria-label="Fechar levantamento">${icon('x')}</button><ol id="surveySteps" class="steps"></ol>`;
@@ -93,10 +92,10 @@ async function again(survey){
 // ---- Start ----
 
 async function openSurvey(){
- if(!state.project){requestRailDrawing('Levantamento automático');return;}
- const project=state.project,info=await api(`/projects/${project}/surveys`),now=settings();
+ if(!state.project){requestPlant();return;}
+ const project=state.project,now=settings(),[info,examples]=await Promise.all([api(`/projects/${project}/surveys`),api(`/projects/${project}/pilot`)]);
  if(info.ativo){watch(info.ativo);toast('Já há um levantamento em andamento neste projeto. Acompanhe abaixo da planta.');return;}
- if(!info.paginas){requestRailDrawing('Levantamento automático');return;}
+ if(!info.paginas){requestPlant();return;}
  const scopes=[],pages=n=>count(n,'página','páginas');
  if(state.file?.status==='ready')scopes.push([{tipo:'planta',arquivo:state.file.id,pagina:state.page},`Planta aberta: ${state.file.name}${state.file.metadata.pages.length>1?`, página ${state.page+1}`:''}`]);
  for(const floor of info.pavimentos)scopes.push([{tipo:'pavimento',pavimento:floor.pavimento},`Pavimento: ${floor.nome} (${pages(floor.paginas)})`]);
@@ -107,10 +106,10 @@ async function openSurvey(){
  }).join('');
  modal('Levantamento automático',`<p>O sistema lê a legenda, conta os equipamentos e confere cada achado. O que for válido e tiver confiança suficiente entra confirmado; o resto espera a sua revisão. Nada do que você marcou ou decidiu muda.</p>
   <label>Onde levantar<select id="surveyScope">${scopes.map(([,name],i)=>`<option value="${i}">${esc(name)}</option>`).join('')}</select></label>
-  <label>Confirmar sem revisão a partir de (% de confiança)<input id="surveyThreshold" type="number" min="65" max="100" step="1" required value="${percent(now.threshold)}"></label>
-  <details class="advanced-settings"><summary>Agentes e limites</summary>${agents}<div id="surveyAgent" hidden><div class="pair"><label>Tempo máximo (segundos)<input id="surveySeconds" type="number" min="10" max="1800" step="1" required value="${now.agente_segundos}"></label><label>Custo máximo (US$)<input id="surveyCost" type="number" min="0.05" max="50" step="0.01" required value="${now.agente_usd}"></label></div><p class="muted">O agente usa um serviço externo e pago. Ele recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Se falhar ou passar de um limite, a etapa é feita por regras.</p>${info.agente.pronto?'':`<p><span class="badge warning">Agente não está pronto</span> ${esc(info.agente.falta)} O passo a passo está no README. Até lá, a etapa é feita por regras.</p>`}</div></details>
+  <p class="muted">Confirma sem revisão a partir de <b id="surveyThreshold">${percent(now.threshold)}%</b> de confiança. Para mudar, use Ferramentas → Precisão.</p>
+  <details class="advanced-settings"><summary>Agentes e limites</summary>${agents}<div id="surveyAgent" hidden><div class="pair"><label>Tempo máximo (segundos)<input id="surveySeconds" type="number" min="10" max="1800" step="1" required value="${now.agente_segundos}"></label><label>Custo máximo (US$)<input id="surveyCost" type="number" min="0.05" max="50" step="0.01" required value="${now.agente_usd}"></label></div><p class="muted">O agente usa um serviço externo e pago. Ele recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Se falhar ou passar de um limite, a etapa é feita por regras.</p>${info.agente.pronto?'':`<p><span class="badge warning">Agente não está pronto</span> ${esc(info.agente.falta)} O passo a passo está no README. Até lá, a etapa é feita por regras.</p>`}</div>${examples.total?`<p class="muted">Este projeto guarda ${count(examples.total,'exemplo conferido','exemplos conferidos')} para ensinar ou medir um agente. <a href="/api/v1/projects/${project}/pilot/export.zip" download>Baixar exemplos</a></p>`:''}</details>
   ${info.anteriores.length?`<details><summary>Levantamentos anteriores (${info.anteriores.length})</summary><div class="management-list">${info.anteriores.map((s,i)=>`<div class="management-item"><div><b>${esc(scopeName(s.escopo))}</b><small>${when(s.criado)} · ${STATES[s.estado]}${s.total?' · '+totals(s.total):''}</small></div><button type="button" data-survey="${i}">${s.total?'Ver resumo':'Continuar'}</button></div>`).join('')}</div></details>`:''}`,async()=>{
-  const values={threshold:Number($('surveyThreshold').value)/100};
+  const values={};
   if(!$('surveySeconds').disabled)Object.assign(values,{agente_segundos:Number($('surveySeconds').value),agente_usd:Number($('surveyCost').value)});
   for(const select of $('dialogContent').querySelectorAll('[data-stage]'))values[select.dataset.stage]=select.value;
   const escopo=scopes[Number($('surveyScope').value)][0];

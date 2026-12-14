@@ -19,7 +19,6 @@ import {initialize as tasks} from './modules/tasks.js';
 import {initialize as survey} from './modules/survey.js';
 import {initialize as quality} from './modules/quality.js';
 import {initialize as presentation} from './modules/presentation.js';
-import {initialize as readingAgents} from "./modules/reading-agents.js";
 dialogs();
 projects();
 search();
@@ -37,7 +36,6 @@ management();
 symbol_text();
 tasks();
 survey();
-readingAgents();
 quality();
 presentation();
 // Named application API used by local diagnostics and browser integration checks.

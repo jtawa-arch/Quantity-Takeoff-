@@ -1,38 +1,76 @@
-import {actions} from './registry.js';
-const taskRequest=(...args)=>actions.taskRequest(...args);
-import { $, state, esc, equipmentOptions, quickActions } from './context.js';
+import { $, state, esc, disciplines, equipmentOptions } from './context.js';
 import {register,useActions} from './registry.js';
-const {activeCategory,api,applyView,currentSearchRegion,later,loadFile,modal,openAutomatic,renderMarkers,renderRows,run,toast}=useActions(["activeCategory", "api", "applyView", "currentSearchRegion", "later", "loadFile", "modal", "openAutomatic", "renderMarkers", "renderRows", "run", "toast"]);
+const {activeCategory,api,applyView,checkLabels,currentSearchRegion,later,loadFile,modal,renderMarkers,renderRows,requestPlant,run,taskRequest,textRuleList,toast}=useActions(["activeCategory", "api", "applyView", "checkLabels", "currentSearchRegion", "later", "loadFile", "modal", "renderMarkers", "renderRows", "requestPlant", "run", "taskRequest", "textRuleList", "toast"]);
 export function initialize(){
 register({clearSymbolTextPreview,drawSymbolTextPreview,openSymbolText,showSymbolTextPreview});
 'use strict';
 let symbolTextJob=null,symbolCodeFilter='all',showUnlabeled=false;
-const symbolTextButton=document.createElement('button');
-symbolTextButton.type='button';symbolTextButton.id='symbolTextBtn';symbolTextButton.textContent='Símbolo + texto · TM1/TM2';
-$('textBtn').before(symbolTextButton);symbolTextButton.onclick=()=>run(openSymbolText,'Preparando leitura de símbolos e códigos…');
-quickActions.push(['Símbolo + texto TM1 TM2','Etiqueta nomenclatura OCR família','symbolTextBtn','']);
+$('symbolTextBtn').onclick=()=>run(openSymbolText,'Preparando leitura de símbolos e etiquetas…');
 const symbolTextBar=document.createElement('div');symbolTextBar.id='symbolTextBar';symbolTextBar.className='symbol-text-bar';symbolTextBar.hidden=true;
 symbolTextBar.innerHTML='<span id="symbolTextLabel"></span><button type="button" id="returnSymbolText">Voltar à prévia</button><button type="button" id="discardSymbolText">Descartar prévia</button>';
 $('viewer').append(symbolTextBar);
 $('returnSymbolText').onclick=showSymbolTextPreview;
 $('discardSymbolText').onclick=clearSymbolTextPreview;
 function clearSymbolTextPreview(){symbolTextJob=null;symbolCodeFilter='all';showUnlabeled=false;symbolTextBar.hidden=true;$('symbolTextPreview')?.remove();}
+const TASKS={
+ buscar:['Lê a etiqueta escrita junto de cada símbolo e cruza com o contorno mais próximo. Você confere uma prévia antes de gravar, e tudo entra como pendente. Áreas excluídas são ignoradas. Plantas grandes podem levar alguns minutos.','Buscar'],
+ conferir:['Compara os pontos já marcados com as etiquetas ativas deste projeto, escritas ao lado deles. Você vê uma prévia antes de gravar. Etiqueta sem símbolo entra só como pendente. Sem escolher a área visível, a faixa da direita e a de baixo ficam de fora, porque costumam ter a legenda e o carimbo.','Conferir']
+};
+// Two uses of the same labels: finding symbols by one of them, and checking what is already marked.
 async function openSymbolText(){
- if(state.file?.kind!=='pdf'||state.file.status!=='ready'){toast('Abra uma planta PDF para cruzar símbolos e códigos.');return;}
- const file=state.file,page=state.page,project=state.project;
- const rules=await api(`/projects/${project}/nomenclature-rules`);
+ if(state.file?.kind!=='pdf'||state.file.status!=='ready'){requestPlant(true);return;}
+ const file=state.file,page=state.page,project=state.project,path=`/projects/${project}/nomenclature-rules`;
+ let rules=await api(path);
  const known=rules.find(r=>r.category_id===activeCategory()?.id)||rules[0];
- modal('Buscar símbolo + texto',`<p>Lê a etiqueta escrita junto de cada símbolo e cruza com o contorno mais próximo. Você confere uma prévia antes de gravar, e tudo entra como pendente.</p><label>Etiqueta<input id="symbolTextPattern" required maxlength="11" value="${esc(known?.pattern||'TM#')}" list="symbolTextRules"></label><datalist id="symbolTextRules">${rules.map(r=>`<option value="${esc(r.pattern)}">`).join('')}</datalist><p class="muted"># representa o número: TM# lê TM1, TM2, TM3…</p><label>Equipamento<select id="symbolTextCategory">${equipmentOptions(known?.category_id||activeCategory()?.id)}</select></label><label>Cor das etiquetas<select id="symbolTextColor"><option value="magenta">Magenta / rosa</option><option value="gray">Preto / cinza</option></select></label><label class="checkline"><input id="symbolTextVisible" type="checkbox"> Analisar apenas a área visível</label><p class="muted">A etiqueta fica associada ao equipamento neste projeto. Áreas excluídas são ignoradas. Plantas grandes podem levar alguns minutos.</p><button type="button" id="symbolTextSampleOnly">Buscar por amostra do símbolo</button>`,async()=>{
-  const pattern=$('symbolTextPattern').value.trim().toUpperCase(),category=state.catalog.find(c=>c.id===$('symbolTextCategory').value);
-  const body={page,pattern,color:$('symbolTextColor').value,region:$('symbolTextVisible').checked?currentSearchRegion():null};
-  const rule=rules.find(r=>r.pattern===pattern);
-  if(!rule?.active||rule.category_id!==category.id)await api(`/projects/${project}/nomenclature-rules`,{method:'POST',body:JSON.stringify({pattern,category_id:category.id,family:category.discipline})});
-  const preview=await taskRequest(`/files/${file.id}/symbol-text/preview`,body,'Lendo símbolos e etiquetas');
+ // RJ-45 counting belongs to telecom labels; other disciplines only need label and equipment.
+ const telecom=disciplines().includes('TELECOM');
+ const ports=telecom?'<label>Família técnica<input id="textRuleFamily" maxlength="40" placeholder="Ex.: WIFI, RJ45"></label><label>RJ-45<select id="textRuleMode"><option value="fixed">Quantidade fixa</option><option value="suffix">Usar número final (TM#)</option></select></label><label>Quantidade fixa<input id="textRulePorts" type="number" min="0" max="96" value="0"></label>':'';
+ modal('Símbolo + texto',`<label>O que fazer<select id="symbolTextTask"><option value="buscar">Achar os símbolos de uma etiqueta</option><option value="conferir">Conferir os pontos já marcados</option></select></label><p id="symbolTextHint" class="muted"></p><label>Etiqueta<input id="symbolTextPattern" maxlength="11" value="${esc(known?.pattern||'TM#')}" list="symbolTextRules"></label><datalist id="symbolTextRules"></datalist><p class="muted"># representa o número: TM# lê TM1, TM2, TM3… A etiqueta fica associada ao equipamento neste projeto.</p><label>Equipamento<select id="symbolTextCategory">${equipmentOptions(known?.category_id||activeCategory()?.id)}</select></label><div id="symbolTextRule">${ports}<button type="button" id="textRuleSave">Guardar etiqueta</button></div><details id="symbolTextLabels"><summary>Etiquetas deste projeto</summary><ul id="textRuleList"></ul></details><label>Cor das etiquetas<select id="symbolTextColor"><option value="magenta">Magenta / rosa</option><option value="gray">Preto / cinza</option></select></label><label class="checkline"><input id="symbolTextVisible" type="checkbox"> Analisar apenas a área visível</label><label id="symbolTextOcrLine" class="checkline"><input id="symbolTextOcr" type="checkbox" checked> Ler também textos desenhados ou escaneados (requer Tesseract instalado)</label>`,async()=>{
+  const options={page,color:$('symbolTextColor').value,region:$('symbolTextVisible').checked?currentSearchRegion():null};
+  if($('symbolTextTask').value==='conferir'){
+   if(!rules.some(r=>r.active))throw Error('Guarde pelo menos uma etiqueta para conferir.');
+   return checkLabels({...options,ocr:$('symbolTextOcr').checked?'auto':'off'});
+  }
+  const pattern=label(),rule=rules.find(r=>r.pattern===pattern);
+  if(!pattern)throw Error('Escreva a etiqueta que deseja buscar.');
+  if(!rule?.active||rule.category_id!==$('symbolTextCategory').value)await saveLabel();
+  const preview=await taskRequest(`/files/${file.id}/symbol-text/preview`,{...options,pattern},'Lendo símbolos e etiquetas');
   clearSymbolTextPreview();symbolTextJob={file,page,preview};
   drawSymbolTextPreview();if(state.file?.id===file.id&&state.page===page&&!$('dialog').open)later(showSymbolTextPreview);else toast('Leitura concluída. Use Ver resultado para conferir.');
- },'Analisar página');
- $('symbolTextPattern').oninput=()=>{const rule=rules.find(r=>r.pattern===$('symbolTextPattern').value.trim().toUpperCase());if(rule)$('symbolTextCategory').value=rule.category_id;};
- $('symbolTextSampleOnly').onclick=()=>{$('dialog').close();openAutomatic({symbolsOnly:true});};
+ },'Buscar');
+ const label=()=>$('symbolTextPattern').value.trim().toUpperCase();
+ async function saveLabel(extra={}){
+  const category=state.catalog.find(c=>c.id===$('symbolTextCategory').value);
+  await api(path,{method:'POST',body:JSON.stringify({pattern:label(),category_id:category?.id,family:category?.discipline,...extra})});
+ }
+ function paintLabels(){
+  $('symbolTextRules').innerHTML=rules.map(r=>`<option value="${esc(r.pattern)}">`).join('');
+  $('textRuleList').innerHTML=textRuleList(rules);
+  for(const button of $('textRuleList').querySelectorAll('[data-toggle-rule]'))button.onclick=()=>change(button,async()=>{
+   const {pattern,category_id,family,port_mode,port_value,compatible_categories,active}=rules.find(r=>r.pattern===button.dataset.toggleRule);
+   await api(path,{method:'POST',body:JSON.stringify({pattern,category_id,family,port_mode,port_value,compatible_categories,active:!active})});
+   return `Etiqueta ${pattern} ${active?'desativada':'ativada'} neste projeto.`;
+  });
+ }
+ // One change of the labels at a time: the search waits for it.
+ async function change(button,write){
+  button.disabled=$('dialogSubmit').disabled=true;
+  try{const message=await write();rules=await api(path);paintLabels();toast(message);}catch(error){toast(error.message);}
+  finally{button.disabled=$('dialogSubmit').disabled=false;}
+ }
+ function task(){
+  const checking=$('symbolTextTask').value==='conferir',[hint,submit]=TASKS[$('symbolTextTask').value];
+  $('symbolTextHint').textContent=hint;$('dialogSubmit').textContent=submit;
+  $('symbolTextRule').hidden=$('symbolTextOcrLine').hidden=!checking;$('symbolTextLabels').open=checking;
+ }
+ $('textRuleSave').onclick=()=>change($('textRuleSave'),async()=>{
+  const pattern=label(),category=$('symbolTextCategory').value,old=rules.find(r=>r.pattern===pattern);
+  await saveLabel({compatible_categories:old?.compatible_categories?.includes(category)?old.compatible_categories:[category],
+   ...(telecom?{family:$('textRuleFamily').value,port_mode:$('textRuleMode').value,port_value:Number($('textRulePorts').value)}:{})});
+  return `Etiqueta ${pattern} guardada neste projeto.`;
+ });
+ $('symbolTextPattern').oninput=()=>{const rule=rules.find(r=>r.pattern===label());if(rule)$('symbolTextCategory').value=rule.category_id;};
+ $('symbolTextTask').onchange=task;paintLabels();task();
 }
 function drawSymbolTextPreview(){
  const job=symbolTextJob;if(!job||state.file?.id!==job.file.id||state.page!==job.page)return;

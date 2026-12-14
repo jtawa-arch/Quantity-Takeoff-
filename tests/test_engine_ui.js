@@ -34,7 +34,7 @@ async function main(){
   await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(b.x,b.y,{steps:8});await p.mouse.up();
  }
  async function search(category,area='page'){
-  await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption(category);await p.locator('#autoArea').selectOption(area);await p.locator('#dialogSubmit').click();
+  await p.locator('#toolsMenuBtn').click();await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption(category);await p.locator('#autoArea').selectOption(area);await p.locator('#dialogSubmit').click();
   await p.waitForFunction(()=>state.mode==='template'&&!state.busy);await drag(35,40,55,60);
  }
  const ended=()=>p.waitForFunction(()=>$('taskTitle').textContent==='Busca concluída'&&!$('taskPanel').hidden&&!state.busy);

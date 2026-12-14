@@ -22,4 +22,3 @@ export const disciplines=()=>[...new Set(state.catalog.map(c=>c.discipline))];
 export const equipmentName=c=>disciplines().length>1?`${c.discipline} · ${c.name}`:c.name;
 export const equipmentOptions=selected=>state.catalog.map(c=>`<option value="${esc(c.id)}"${c.id===selected?' selected':''}>${esc(equipmentName(c))}</option>`).join('');
 
-export const quickActions=[];

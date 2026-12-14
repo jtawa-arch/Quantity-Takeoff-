@@ -1,6 +1,6 @@
 import { $, state, esc, icon, disciplines, equipmentOptions, floorName } from './context.js';
 import {register,useActions} from './registry.js';
-const {askFloor,awaitManualWrites,mode,api,applyView,category,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,setFocus,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "mode", "api", "applyView", "category", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "setFocus", "syncManualUI", "toast"]);
+const {askFloor,awaitManualWrites,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "syncManualUI", "toast"]);
 export function initialize(){
 let loadedViewKey=null;
 let tabProject=null, openTabs=[], tabViews=new Map(), tabPages=new Map();
@@ -27,9 +27,8 @@ function renderTabs(){
  list.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>openSheet(b.dataset.tab));
  list.querySelectorAll('[data-close-tab]').forEach(b=>b.onclick=()=>closeSheet(b.dataset.closeTab));
 }
-function openSheet(id){if(id===state.file?.id||!state.files.some(f=>f.id===id))return;return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;state.pilotJob=null;state.file=state.files.find(f=>f.id===id);state.page=tabPages.get(id)||0;state.selected.clear();renderFiles();await loadFile();},'Abrindo prancha…');}
-function closeSheet(id){if(state.busy)return;if(id!==state.file?.id){openTabs=openTabs.filter(v=>v!==id);renderTabs();return;}return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;state.pilotJob=null;const index=openTabs.indexOf(id);openTabs=openTabs.filter(v=>v!==id);const next=openTabs[Math.min(index,openTabs.length-1)];state.file=state.files.find(f=>f.id===next)||null;state.page=tabPages.get(next)||0;state.selected.clear();renderFiles();await loadFile();},'Fechando aba…');}
-$('addSheetTab').onclick=()=>{setFocus(false);setSidebarCollapsed(false);};
+function openSheet(id){if(id===state.file?.id||!state.files.some(f=>f.id===id))return;return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;state.file=state.files.find(f=>f.id===id);state.page=tabPages.get(id)||0;state.selected.clear();renderFiles();await loadFile();},'Abrindo planta…');}
+function closeSheet(id){if(state.busy)return;if(id!==state.file?.id){openTabs=openTabs.filter(v=>v!==id);renderTabs();return;}return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;const index=openTabs.indexOf(id);openTabs=openTabs.filter(v=>v!==id);const next=openTabs[Math.min(index,openTabs.length-1)];state.file=state.files.find(f=>f.id===next)||null;state.page=tabPages.get(next)||0;state.selected.clear();renderFiles();await loadFile();},'Fechando aba…');}
 
 register({openSheet,closeSheet,rememberView,activeCategory,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles,renderTitle});
 async function init(){const [projects,catalog]=await Promise.all([api('/projects'),api('/catalog')]);state.projects=projects;state.catalog=catalog;renderCatalog();const saved=localStorage.getItem('bauen-q-project');state.project=projects.some(p=>p.id===saved)?saved:projects[0]?.id;projectOptions();if(state.project)await loadProject();else renderFile();}
@@ -45,7 +44,7 @@ function fileDetail(file){
  const pages=file.metadata.pages.length;
  return `${file.kind.toUpperCase()} · ${file.status==='awaiting_conversion'?'aguardando DXF':pages===1?'1 página':pages+' páginas'}`;
 }
-function renderTitle(){const f=state.file;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f)+(f.pavimento?' · '+f.pavimento:''):'Importe uma planta para começar';}
+function renderTitle(){const f=state.file;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f)+(f.pavimento?' · '+f.pavimento:''):state.files.length?'Escolha uma planta para continuar':'Importe uma planta para começar';}
 // Plants come from the server in the order of their floors. Each one can be dragged to another group.
 function renderFiles(){
  const activeId=state.file?.id;
@@ -60,7 +59,7 @@ function renderFiles(){
   const active=file.id===activeId;
   return `<div class="plant" data-plant="${esc(file.id)}" draggable="true"><button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button><button type="button" class="icon-btn" popovertarget="floorMenu" aria-expanded="false" title="Mudar pavimento" aria-label="Mudar o pavimento de ${esc(file.name)}">${icon('ellipsis')}</button></div>`;
  };
- fileList.innerHTML=[...floors].map(([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(floor)?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span><small>${files.length}</small></summary>${files.map(plant).join('')}</details>`).join('');
+ fileList.innerHTML=[...floors].map(([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(floor)?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span><small>${files.length}</small></summary>${files.map(plant).join('')}</details>`).join('')||'<p class="muted">Nenhuma planta neste projeto.</p>';
  fileList.scrollTop=previousScroll;
  fileList.querySelectorAll('[data-file]').forEach(button=>{
   const id=button.dataset.file;
@@ -78,7 +77,20 @@ function renderFiles(){
  renderTabs();
 }
 async function loadFile(){[state.marks,state.zones]=state.file?await Promise.all([api(`/files/${state.file.id}/marks`),api(`/files/${state.file.id}/zones`)]):[[],[]];state.limit=200;renderFile();await renderSummary();}
-function renderFile(){renderTabs();const f=state.file,ready=f&&f.status==='ready';document.body.classList.toggle('has-plant',!!ready);$('empty').hidden=!!f;if(!f)loadedViewKey=null;$('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;renderTitle();if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');$('pageSelect').innerHTML=(f?.metadata.pages||[]).map(p=>`<option value="${p.index}">${esc(p.name)}</option>`).join('');$('pageSelect').value=state.page;const layers=f?.metadata.layers||[];$('layerFilter').innerHTML='<option value="">Todos os layers</option>'+layers.map(l=>`<option value="${esc(l.name)}">${esc(l.name)}${l.off||l.frozen?' (oculto)':''}</option>`).join('');$('layerFilter').hidden=!layers.length;loadPage();}
+function renderFile(){
+ renderTabs();
+ const f=state.file,ready=f&&f.status==='ready',none=!state.files.length;
+ document.body.classList.toggle('has-plant',!!ready);
+ // An empty project imports from the middle of the screen; after the first plant, from the panel.
+ $('empty').hidden=!none;$('uploadBtn').hidden=none;$('noPlant').hidden=none||!!f;
+ if(!f)loadedViewKey=null;
+ $('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;renderTitle();
+ if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');
+ $('pageSelect').innerHTML=(f?.metadata.pages||[]).map(p=>`<option value="${p.index}">${esc(p.name)}</option>`).join('');$('pageSelect').value=state.page;
+ const layers=f?.metadata.layers||[];
+ $('layerFilter').innerHTML='<option value="">Todos os layers</option>'+layers.map(l=>`<option value="${esc(l.name)}">${esc(l.name)}${l.off||l.frozen?' (oculto)':''}</option>`).join('');$('layerFilter').hidden=!layers.length;
+ loadPage();
+}
 function loadPage(){clearDetail();const page=state.file?.metadata.pages[state.page];state.selected.clear();if(page){state.baseW=1000;state.baseH=1000*page.height/page.width;$('drawing').setAttribute('href',`/api/v1/files/${state.file.id}/pages/${state.page}/drawing`);$('drawing').setAttribute('width',state.baseW);$('drawing').setAttribute('height',state.baseH);$('drawing').setAttribute('preserveAspectRatio','none');const key=state.file.id+':'+state.page;if(loadedViewKey!==key){loadedViewKey=key;const saved=tabViews.get(key);if(saved){state.view={...saved};applyView();}else fit();}else applyView();}renderRows();renderMarkers();window.dispatchEvent(new Event('bauen-page-change'));}
 $('pageSelect').onchange=()=>{rememberView();state.page=Number($('pageSelect').value);if(state.file)tabPages.set(state.file.id,state.page);state.limit=200;loadPage();};
 $('drawing').addEventListener('error',()=>toast('Falha ao carregar a planta. Confira o terminal.'));

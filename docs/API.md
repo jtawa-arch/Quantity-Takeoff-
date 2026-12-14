@@ -41,7 +41,7 @@ Contagem automática no PDF: `{ "page":0, "category_id":"SDAI-001", "template":{
 
 Contagem automática no DXF: `{ "category_id":"SDAI-001", "sources":[{"block":"DETECTOR","layer":"SDAI"}] }`. São opcionais `sample` (ocorrência usada como amostra), `with_text` e `min_score`. Primeiro envie esse corpo a `POST /files/:id/auto-count-cad/preview`. A resposta contém `counts`, `scores`, `eligible_ids` e `preview_token`; nada é gravado. Para aplicar, envie o mesmo corpo acrescido de `preview_token` a `/auto-count-cad`. A aplicação revalida versões, áreas, original e visibilidade, e recusa prévia ausente/alterada com 409. Os elegíveis ficam pendentes. A resposta informa `pending`, `reopened`, `excluded_preserved` e `counts`.
 
-Piloto IA no PDF: `POST /files/{id}/pilot-labels` com `{ "page":0, "category_id":"SDAI-001", "label":"positive", "box":{"x":0.10,"y":0.20,"width":0.02,"height":0.03} }`. `label` pode ser `positive` ou `negative`; a resposta cria um recorte local auditável. `GET /projects/{id}/pilot` informa cobertura e `GET /projects/{id}/pilot/export.zip` exporta os recortes e o manifesto. O piloto não altera as ocorrências ou quantitativos.
+Piloto IA no PDF: `POST /files/{id}/pilot-labels` com `{ "page":0, "category_id":"SDAI-001", "label":"positive", "box":{"x":0.10,"y":0.20,"width":0.02,"height":0.03} }`. `label` pode ser `positive` ou `negative`; a resposta cria um recorte local auditável. `GET /projects/{id}/pilot` informa cobertura e `GET /projects/{id}/pilot/export.zip` exporta os recortes e o manifesto. O piloto não altera as ocorrências ou quantitativos. Desde a 0.19 não há tela para criar exemplos; os já salvos são exportados em Levantamento automático → Agentes e limites.
 
 Alteração em lote:
 
@@ -215,7 +215,8 @@ Os três têm também `motivo`, `confianca` (0 a 1), `origem` (`regra` ou `agent
 
 Códigos em `regras`: `ja-marcado`, `excluido-antes`, `sobreposto`, `repetido`, `mesmo-lugar`,
 `nao-encontrado`, `simbolo-incompativel`, `fora-da-planta`, `sem-simbolo`, `so-referencia`,
-`outro-tamanho`, `etiqueta`, `quantidade`, `sem-avisador`, `agente` e `sem-objecao`.
+`outro-tamanho`, `outro-tom`, `etiqueta`, `quantidade`, `sem-avisador`, `agente` e
+`sem-objecao`.
 
 Na ocorrência, `attrs.survey` guarda `run`, `metodo`, `fonte`, `resultado`, `acao`, `motivo`,
 `regras`, `confianca`, `origem`, `versao_do_agente` e `chave`. A exportação JSON leva esses

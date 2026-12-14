@@ -14,7 +14,7 @@
 - **Ocorrências com a lista inteira à vista.** As ações ficam em uma barra de 56 px no rodapé do painel, que só aparece quando há seleção e não cobre nenhum item: Confirmar, Excluir, ⋯ (Reabrir, Observação, Aplicar equipamento ativo e Detalhes) e ×. Cada item ocupa duas linhas: nome e estado, e abaixo a origem.
 - Teclado na lista: ↑ e ↓ percorrem, C confirma, Del exclui, Esc limpa a seleção e Shift + clique seleciona um intervalo. O alvo de cada item centraliza o ponto na planta e o destaca com um anel.
 - Confirmar não abre mais uma janela de confirmação; Ctrl+Z desfaz. A mudança aparece na hora e é gravada em ordem. Se o servidor recusar, a marcação volta ao estado anterior, selecionada.
-- Dois cliques seguidos com o botão do meio do mouse encaixam a prancha inteira na tela, como o botão Ajustar.
+- Dois cliques seguidos com o botão do meio do mouse encaixam a planta inteira na tela, como o botão Ajustar.
 - **Plantas por pavimento.** Ao importar, o sistema lê o pavimento no código do arquivo (TER, PV1, SS1, COB…) e pede a confirmação. Em Projetos e arquivos, as plantas ficam em grupos recolhíveis, com a quantidade de cada um. Para trocar, arraste a planta ou use o menu ⋯ dela.
 - **Quantidades por pavimento**, com subtotal em cada grupo e o total do projeto no fim. Um filtro mostra um pavimento só, e uma matriz cruza equipamentos e pavimentos.
 - Exportar segue o filtro. O Excel ganhou a aba **Por pavimento** e a coluna Pavimento nas ocorrências; o JSON traz os mesmos dados. Projeto sem pavimento definido continua com as abas de antes.
@@ -29,8 +29,16 @@
 - **Agente de IA no Validador, opcional e desligado.** Quando escolhido no projeto, o Claude olha o recorte de cada achado. Usa um serviço externo e pago, com limite de tempo e de custo por execução; se falhar ou passar do limite, as regras fazem a etapa. O pacote se instala à parte, com `INSTALAR_AGENTE.bat`. Foi testado com um serviço simulado, ainda não com o real.
 - O banco ganhou as tabelas dos levantamentos e as colunas de autor e motivo no histórico, depois do backup automático. Nada do que já existia muda.
 - Correção no DXF: blocos em um layer que falta na tabela de layers do arquivo eram ignorados como ocultos. Agora contam.
-- Inventário de todas as ações da interface, testadas uma a uma, em `docs/INVENTARIO_ACOES_v0.19.md`. O menu Ferramentas continua como estava.
-- O catálogo não aceita mais dois equipamentos com o mesmo nome. O contador de Pranchas já abre com o valor certo. Detalhes do arquivo descreve a busca atual nas novas importações.
+- **Menus reorganizados: cada ação em um único lugar**, conforme o inventário em `docs/INVENTARIO_ACOES_v0.19.md`.
+  - A barra da planta fica com Navegar, Marcar, Selecionar, Levantamento automático e Ferramentas. Ferramentas tem três grupos: **Busca** (Buscar iguais, Símbolo + texto, Precisão, Áreas excluídas), **Biblioteca** (Meus símbolos, Referências, Cadastrar equipamento) e **Arquivo** (Gerenciar plantas e projetos, Detalhes do arquivo).
+  - O menu da esquerda fica com Projetos e arquivos, que agora abre e fecha o painel, e Ajuda.
+  - **Precisão** reúne a sensibilidade, o limiar e a medição com gabarito. As outras janelas só mostram os valores.
+  - **Símbolo + texto** também confere os pontos já marcados, no lugar de Validar textos.
+  - **Gerenciar plantas e projetos** é uma janela só, com duas abas.
+  - Saíram da tela Agentes da prancha e Piloto IA, cujo papel é do Levantamento automático; os exemplos já salvos continuam no projeto e podem ser baixados em Agentes e limites. Saíram também os botões repetidos: Trocar equipamento ativo, Excluir ponto (ficam E e Del), Salvar (fica Ctrl+S) e o segundo botão de Ajuda.
+  - "Planta" é o único nome usado na tela. O acervo opcional aparece como Importar do acervo, só quando instalado.
+  - Ctrl+K usa os mesmos nomes do menu e encontra a ação por qualquer palavra.
+- O catálogo não aceita mais dois equipamentos com o mesmo nome. Detalhes do arquivo descreve a busca atual nas novas importações.
 
 ## 0.18.0 — Visual Bauen HUB
 

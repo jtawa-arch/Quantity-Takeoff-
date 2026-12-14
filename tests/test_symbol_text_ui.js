@@ -29,8 +29,8 @@ with fitz.open() as d:
  await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Símbolo + texto real');await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>state.project&&!state.busy&&!$('dialog').open);
  await require('./browser_support').importPlant(p,fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
  // The label is associated with the chosen SDAI equipment in this project.
- await p.locator('#autoBtn').click();await p.locator('.advanced-settings summary').click();await p.locator('#autoSymbolText').click();
- await p.waitForFunction(()=>$('dialogTitle').textContent==='Buscar símbolo + texto'&&$('symbolTextPattern')&&!state.busy);
+ await p.locator('#toolsMenuBtn').click();await p.locator('#symbolTextBtn').click();
+ await p.waitForFunction(()=>$('dialogTitle').textContent==='Símbolo + texto'&&$('symbolTextPattern')&&!state.busy);
  assert.equal(await p.locator('#symbolTextPattern').inputValue(),'TM#');
  await p.locator('#symbolTextCategory').selectOption('SDAI-003');
  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>$('dialogTitle').textContent==='Conferir símbolos + texto'&&$('dialog').open,{},{timeout:180000});

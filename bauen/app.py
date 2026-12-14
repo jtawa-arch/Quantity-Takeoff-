@@ -109,7 +109,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         row=db.execute('SELECT * FROM files WHERE id=?',(id,)).fetchone()
         if not row:raise Problem('Arquivo não encontrado.',404)
         project_row(db,row['project_id'])
-        if row['removed'] and not allow_removed:raise Problem('Planta removida do levantamento. Restaure em Gerenciar plantas.',410)
+        if row['removed'] and not allow_removed:raise Problem('Planta removida do levantamento. Restaure em Ferramentas, Gerenciar plantas e projetos.',410)
         return row
 
     def project_row(db,id,allow_archived=False):
@@ -410,7 +410,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     @app.get('/api/v1/reference-sheets/<sheet_id>/preview')
     def bundled_sheet_preview(sheet_id):
         sheet=sheet_by_id(sheet_id)
-        if not sheet:raise Problem('Prancha de referência não encontrada.',404)
+        if not sheet:raise Problem('Planta de referência não encontrada.',404)
         preview=preview_for(sheet)
         if not preview.is_file():raise Problem('Prévia indisponível.',404)
         return send_file(preview,mimetype='image/jpeg')
@@ -420,7 +420,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     def import_reference_sheet(project,sheet_id):
         """Importação voluntária; a cópia não cria nem confirma marcações."""
         sheet=sheet_by_id(sheet_id)
-        if not sheet:raise Problem('Prancha de referência não encontrada.',404)
+        if not sheet:raise Problem('Planta de referência não encontrada.',404)
         source=source_for(sheet)
         if not source.is_file():raise Problem('Arquivo do acervo indisponível.',404)
         digest=hashlib.sha256(source.read_bytes()).hexdigest()
@@ -429,7 +429,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         with connect(dbpath) as db:
             project_row(db,project)
             existing=db.execute('SELECT id FROM files WHERE project_id=? AND sha256=?',(project,digest)).fetchone()
-            if existing:raise Problem('Esta prancha já está neste projeto. Se foi removida, restaure em Gerenciar plantas.',409)
+            if existing:raise Problem('Esta planta já está neste projeto. Se foi removida, restaure em Ferramentas, Gerenciar plantas e projetos.',409)
         id=uid();folder=root/'files'/id;folder.mkdir()
         copy=folder/'original.pdf'
         try:
@@ -439,7 +439,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                 'sheet_id':sheet['id'],'project':sheet['project'],
                 'revision':sheet['revision'],'sha256':digest,
                 'validated_quantities':False,'training_labels':False,
-                'warning':'Prancha de referência: valide legenda, equipamentos e ocorrências antes de quantificar.'}
+                'warning':'Planta de referência: valide legenda, equipamentos e ocorrências antes de quantificar.'}
             with connect(dbpath) as db:
                 db.execute('INSERT INTO files(id,project_id,name,kind,sha256,path,converted_path,status,metadata,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     (id,project,sheet['filename'],'pdf',digest,str(copy),None,'ready',json.dumps(meta,ensure_ascii=False),now()))
@@ -451,7 +451,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             shutil.rmtree(folder,ignore_errors=True)
             if isinstance(exc,Problem):raise
             if isinstance(exc,sqlite3.IntegrityError):raise Problem('Arquivo já importado.',409) from exc
-            raise Problem(f'Não foi possível importar a prancha: {str(exc)[:200]}') from exc
+            raise Problem(f'Não foi possível importar a planta: {str(exc)[:200]}') from exc
 
     @app.post('/api/v1/projects/<project>/files')
     @serialized
@@ -471,7 +471,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         try:
             with connect(dbpath) as db:
                 existing=db.execute('SELECT id FROM files WHERE project_id=? AND sha256=?',(project,digest)).fetchone()
-                if existing:raise Problem('Este arquivo já está no projeto. Reutilize o existente ou restaure a planta em Gerenciar plantas.',409)
+                if existing:raise Problem('Este arquivo já está no projeto. Use a que já existe ou restaure em Ferramentas, Gerenciar plantas e projetos.',409)
             converted=None;status='ready';marks=[]
             if kind=='pdf':meta,marks=pdf_import(source,folder)
             elif kind=='dxf':meta,marks=dxf_import(source,folder,lambda doc:cad_search.keep(doc,digest,blocks))

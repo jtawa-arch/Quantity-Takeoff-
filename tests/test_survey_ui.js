@@ -46,7 +46,7 @@ async function main(){
  // One button starts it: the whole project, with the threshold of the project and the rules.
  await p.locator('#surveyBtn').click();await opened();
  assert.deepEqual(await p.locator('#surveyScope option').allTextContents(),['Planta aberta: SDAI-EX-1005-TER-R00.pdf','Pavimento: Térreo (1 página)','Pavimento: Pavimento 1 (1 página)','Projeto inteiro (2 páginas)']);
- assert.equal(await p.locator('#surveyThreshold').inputValue(),'90');assert.equal(await p.locator('[data-stage=validador]').inputValue(),'regras');
+ assert.equal(await text('surveyThreshold'),'90%');assert.equal(await p.locator('[data-stage=validador]').inputValue(),'regras');
  assert.equal(await p.locator('#surveyAgent').isVisible(),false);
  // The agent shows its limits and what is sent out. A bad value in the closed section opens it.
  await p.locator('.advanced-settings summary').click();await p.locator('[data-stage=validador]').selectOption('claude');

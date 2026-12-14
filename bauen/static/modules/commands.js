@@ -1,35 +1,38 @@
-import { $, state, esc, equipmentOptions, quickActions } from './context.js';
+import { $, state, esc } from './context.js';
 import {register,useActions} from './registry.js';
-const {activeCategory,modal,normalize,renderCatalog,setReviewCollapsed,setSidebarCollapsed,toast}=useActions(["activeCategory", "modal", "normalize", "renderCatalog", "setReviewCollapsed", "setSidebarCollapsed", "toast"]);
+const {mode,normalize,openReview,saveProject,setReviewCollapsed,setSidebarCollapsed}=useActions(["mode", "normalize", "openReview", "saveProject", "setReviewCollapsed", "setSidebarCollapsed"]);
 export function initialize(){
 register({closeQuickMenus,executeQuickAction,openQuickActions,paintQuickActions,positionQuickMenu});
 'use strict';
-// Every quick action delegates to an existing, tested application control.
-quickActions.push(...[
- ['Projetos e arquivos','Abrir projeto planta importar','railProject',''],
- ['Importar planta','Arquivo PDF CAD DWG DXF','uploadBtn',''],
- ['Novo projeto','Criar levantamento','newProject',''],
- ['Marcar equipamentos','Contagem manual adicionar ponto','railManual','C'],
- ['Buscar símbolos iguais','Quantificar automaticamente reconhecimento amostra','autoBtn',''],
- ['Levantamento automático','Contar sozinho legenda agentes revisar resumo desfazer','surveyBtn',''],
- ['Quantidades e ocorrências','Resultados totais revisão','railReview',''],
- ['Biblioteca de símbolos','Modelos amostras ensinadas','symbolsBtn',''],
- ['Validar textos','Nomenclaturas TM AP conferência','textBtn',''],
- ['Trocar equipamento ativo','Catálogo categoria','equipmentBtn',''],
- ['Cadastrar equipamento','Adicionar categoria catálogo','newCategory',''],
- ['Acervo de pranchas','Biblioteca plantas técnicas PDF','sheetsBtn',''],
- ['Referências de símbolos','Legendas simbologia','referencesBtn',''],
- ['Salvar projeto','Gravar','saveBtn','Ctrl S'],
- ['Exportar Excel','Baixar planilha XLSX quantitativo','exportBtn',''],
- ['Exportar JSON','Baixar dados','jsonBtn',''],
- ['Histórico de alterações','Auditoria eventos','historyBtn',''],
+// Ctrl+K: the same actions and names of the screen. Each one presses its button; the ones without a button call a function.
+const quickActions=[
+ ['Projetos e arquivos','Abrir fechar painel projeto planta','railProject'],
+ ['Novo projeto','Criar levantamento obra','newProject'],
+ ['Importar planta','Arquivo PDF CAD DWG DXF','uploadBtn'],
+ ...($('sheetsBtn')?[['Importar do acervo','Plantas técnicas de referência','sheetsBtn']]:[]),
+ ['Levantamento automático','Contar sozinho legenda agentes IA revisar resumo desfazer','surveyBtn'],
+ ['Marcar equipamentos','Contagem manual adicionar ponto',()=>mode('count'),'C'],
+ ['Buscar iguais','Símbolos blocos amostra quantificar reconhecimento','autoBtn'],
+ ['Símbolo + texto','Etiqueta nomenclatura TM1 TM2 OCR validar conferir textos','symbolTextBtn'],
+ ['Precisão','Sensibilidade limiar confiança motor gabarito acertos falsos positivos omissões recall avaliação','qualityBtn'],
+ ['Áreas excluídas','Legenda carimbo detalhe excluir zona','zonesBtn'],
+ ['Meus símbolos','Biblioteca amostras ensinadas modelos','symbolsBtn'],
+ ['Referências','Legendas simbologia','referencesBtn'],
+ ['Cadastrar equipamento','Adicionar categoria catálogo','newCategory'],
+ ['Gerenciar plantas e projetos','Renomear remover arquivar restaurar arquivo','manageFilesBtn'],
+ ['Detalhes do arquivo','Informações critérios layers SHA localizar texto','infoBtn'],
+ ['Quantidades e ocorrências','Resultados totais revisão',openReview],
+ ['Exportar Excel','Baixar planilha XLSX quantitativo','exportBtn'],
+ ['Exportar JSON','Baixar dados','jsonBtn'],
+ ['Histórico','Auditoria alterações eventos','historyBtn'],
+ ['Salvar projeto','Gravar',saveProject,'Ctrl S'],
  ['Desfazer alteração','Voltar','undoManual','Ctrl Z'],
  ['Refazer alteração','Repetir','redoManual','Ctrl Y'],
- ['Modo foco','Ampliar PDF tela painéis','focusBtn',''],
- ['Informações do arquivo','Detalhes critérios SHA','infoBtn',''],
- ['Piloto de aprendizado','IA exemplos positivos negativos','pilotBtn',''],
- ['Ajuda e atalhos','Como usar instruções','helpBtn','']
-]);
+ ['Modo foco','Ampliar planta tela painéis','focusBtn'],
+ ['Tela cheia de apresentação','Reunião projetor','presentationBtn'],
+ ['Dados e backup','ZIP cópia segurança restaurar migrar pasta','dataSettingsBtn'],
+ ['Ajuda e atalhos','Como usar instruções','railHelp']
+];
 const quickMenus=[...document.querySelectorAll('.quick-menu')];
 function closeQuickMenus(){for(const menu of quickMenus)if(menu.matches(':popover-open'))menu.hidePopover();}
 // The menu of a plant has one trigger per plant and keeps the one in use; the others have a single trigger.
@@ -59,22 +62,19 @@ for(const menu of quickMenus){
 }
 window.addEventListener('resize',()=>{quickMenus.filter(m=>m.matches(':popover-open')).forEach(positionQuickMenu);});
 document.addEventListener('focusin',e=>{for(const menu of quickMenus)if(menu.matches(':popover-open')&&!menu.contains(e.target)&&!triggerOf(menu)?.contains(e.target))menu.hidePopover();});
-$('closeProjects').onclick=$('drawerBackdrop').onclick=()=>{setSidebarCollapsed(true);$('sidebarToggle').focus({preventScroll:true});};
-// Select the equipment without having to keep the project drawer open.
-$('equipmentBtn').onclick=()=>{
- if(!state.catalog.length){toast('Aguarde o catálogo carregar.');return;}
- modal('Equipamento ativo',`<label>Equipamento<select id="chooseEquipment">${equipmentOptions(activeCategory()?.id)}</select></label>`,async()=>{renderCatalog($('chooseEquipment').value);toast('Equipamento ativo atualizado.');},'Usar equipamento');
-};
+const closeProjects=()=>{setSidebarCollapsed(true);$('railProject').focus({preventScroll:true});};
+$('drawerBackdrop').onclick=closeProjects;
 
 let filteredQuickActions=[],quickIndex=0;
+const unavailable=([, ,target])=>typeof target==='string'&&$(target).disabled;
 function paintQuickActions(){
- const q=normalize($('commandSearch').value);
- filteredQuickActions=quickActions.filter(a=>normalize(a[0]+' '+a[1]).includes(q));quickIndex=0;
- $('commandResults').innerHTML=filteredQuickActions.map((a,i)=>`<button type="button" data-command-index="${i}" ${$(a[2]).disabled?'disabled':''}><span>${esc(a[0])}</span>${a[3]?`<kbd>${esc(a[3])}</kbd>`:''}</button>`).join('')||'<p class="command-empty">Nenhuma ação encontrada.</p>';
+ const words=normalize($('commandSearch').value).split(/\s+/);
+ filteredQuickActions=quickActions.filter(a=>{const text=normalize(a[0]+' '+a[1]);return words.every(w=>text.includes(w));});quickIndex=0;
+ $('commandResults').innerHTML=filteredQuickActions.map((a,i)=>`<button type="button" data-command-index="${i}" ${unavailable(a)?'disabled':''}><span>${esc(a[0])}</span>${a[3]?`<kbd>${esc(a[3])}</kbd>`:''}</button>`).join('')||'<p class="command-empty">Nenhuma ação encontrada.</p>';
  const enabled=[...$('commandResults').querySelectorAll('button:not(:disabled)')];enabled[0]?.classList.add('command-active');
  $('commandResults').querySelectorAll('button').forEach(b=>b.onclick=()=>executeQuickAction(Number(b.dataset.commandIndex)));
 }
-function executeQuickAction(index){const action=filteredQuickActions[index];if(!action||$(action[2]).disabled)return;$('commandDialog').close();$(action[2]).click();}
+function executeQuickAction(index){const action=filteredQuickActions[index];if(!action||unavailable(action))return;$('commandDialog').close();const target=action[2];typeof target==='string'?$(target).click():target();}
 function openQuickActions(){
  if(state.busy||$('dialog').open)return;closeQuickMenus();$('commandSearch').value='';paintQuickActions();$('commandDialog').showModal();$('commandSearch').focus();
 }
@@ -88,7 +88,7 @@ $('commandDialog').addEventListener('keydown',e=>{
 });
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!e.repeat)openQuickActions();return;}
- if(e.key==='Escape'&&!$('dialog').open&&!$('commandDialog').open&&!quickMenus.some(m=>m.matches(':popover-open'))&&!document.body.classList.contains('sidebar-collapsed')){setSidebarCollapsed(true);$('sidebarToggle').focus({preventScroll:true});}
+ if(e.key==='Escape'&&!$('dialog').open&&!$('commandDialog').open&&!quickMenus.some(m=>m.matches(':popover-open'))&&!document.body.classList.contains('sidebar-collapsed'))closeProjects();
 });
 if(innerWidth<=1000)setReviewCollapsed(true);
 

@@ -1,10 +1,9 @@
-import { $, state, ns, esc, count, percent, settings, quickActions } from './context.js';
+import { $, state, ns, esc, count, percent, settings } from './context.js';
 import {register,useActions} from './registry.js';
-const {api,awaitManualWrites,font,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,renderSummary,reviewPending,run,searchFields,searchValues,setFocus,toast}=useActions(["api", "awaitManualWrites", "font", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "renderSummary", "reviewPending", "run", "searchFields", "searchValues", "setFocus", "toast"]);
+const {api,awaitManualWrites,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,renderSummary,requestPlant,reviewPending,run,searchFields,setFocus,toast}=useActions(["api", "awaitManualWrites", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "renderSummary", "requestPlant", "reviewPending", "run", "searchFields", "setFocus", "toast"]);
 export function initialize(){
 register({backupLink,finishZoneDrawing,later,openCadReview,openDataSettings,openFileManager,openProjectManager,openZones,refreshActiveFile,refreshProjects,renderZones,showCadPreview,startZoneDrawing});
 'use strict';
-// v0.11 controls live behind Tools, project management and data settings.
 let zoneJob=null,cadReviewJob=null;
 function later(fn){return setTimeout(fn,0);}
 
@@ -27,11 +26,17 @@ async function refreshActiveFile(){
  state.selected.clear();renderFiles();await loadFile();
 }
 
+// Plants and projects are managed in one window with two tabs.
+function manage(plants,html){
+ const tab=(id,label,on)=>`<button type="button" id="${id}" class="${on?'active':''}" aria-pressed="${on}"${id==='managePlants'&&!state.project?' disabled':''}>${label}</button>`;
+ modal('Gerenciar plantas e projetos',`<div class="tabs">${tab('managePlants','Plantas',plants)}${tab('manageProjects','Projetos',!plants)}</div>${html}`);
+ $(plants?'manageProjects':'managePlants').onclick=()=>run(plants?openProjectManager:openFileManager);
+}
 async function openProjectManager(){
  await awaitManualWrites();
  const projects=await api('/projects?include_archived=1');
  const current=projects.find(p=>p.id===state.project&&!p.archived);
- modal('Gerenciar projetos',`${current?`<div class="management-current"><b>${esc(current.name)}</b><div class="management-actions"><button type="button" id="renameProject">Renomear</button><button type="button" id="archiveProject">Arquivar</button></div></div>`:'<p>Nenhum projeto ativo selecionado.</p>'}<h3>Arquivados</h3><p class="muted">O arquivamento preserva plantas, marcações e histórico. Restaure para voltar a editar.</p><div class="management-list">${projects.filter(p=>p.archived).map(p=>`<div class="management-item"><span>${esc(p.name)}</span><button type="button" data-restore-project="${esc(p.id)}">Restaurar</button></div>`).join('')||'<p class="muted">Nenhum projeto arquivado.</p>'}</div>`);
+ manage(false,`${current?`<div class="management-current"><b>${esc(current.name)}</b><div class="management-actions"><button type="button" id="renameProject">Renomear</button><button type="button" id="archiveProject">Arquivar</button></div></div>`:'<p>Nenhum projeto ativo selecionado.</p>'}<h3>Arquivados</h3><p class="muted">O arquivamento preserva plantas, marcações e histórico. Restaure para voltar a editar.</p><div class="management-list">${projects.filter(p=>p.archived).map(p=>`<div class="management-item"><span>${esc(p.name)}</span><button type="button" data-restore-project="${esc(p.id)}">Restaurar</button></div>`).join('')||'<p class="muted">Nenhum projeto arquivado.</p>'}</div>`);
  if(current){
   $('renameProject').onclick=()=>modal('Renomear projeto',`<label>Nome<input id="managedName" required maxlength="200" value="${esc(current.name)}"></label>`,async()=>{
    await api(`/projects/${current.id}`,{method:'PATCH',body:JSON.stringify({version:current.version,name:$('managedName').value})});
@@ -50,10 +55,10 @@ async function openProjectManager(){
 }
 
 async function openFileManager(){
- if(!state.project){toast('Crie ou abra um projeto primeiro.');return;}
+ if(!state.project)return openProjectManager();
  await awaitManualWrites();
  const files=await api(`/projects/${state.project}/files?include_removed=1`);
- modal('Gerenciar plantas',`<p class="muted">Remover tira a planta e suas quantidades do levantamento. O original e as marcações ficam guardados para restauração.</p><div class="management-list">${files.map((f,i)=>`<div class="management-item"><span><b>${esc(f.name)}</b><small>${f.removed?'Removida · fora dos totais':`${f.metadata.pages.length} página(s) · ativa`}</small></span><div class="management-actions">${f.removed?`<button type="button" data-restore-file="${i}">Restaurar</button>`:`<button type="button" data-rename-file="${i}">Renomear</button><button type="button" data-remove-file="${i}">Remover</button>`}</div></div>`).join('')||'<p>Nenhuma planta importada.</p>'}</div>`);
+ manage(true,`<p class="muted">Remover tira a planta e suas quantidades do levantamento. O original e as marcações ficam guardados para restauração.</p><div class="management-list">${files.map((f,i)=>`<div class="management-item"><span><b>${esc(f.name)}</b><small>${f.removed?'Removida · fora dos totais':`${f.metadata.pages.length} página(s) · ativa`}</small></span><div class="management-actions">${f.removed?`<button type="button" data-restore-file="${i}">Restaurar</button>`:`<button type="button" data-rename-file="${i}">Renomear</button><button type="button" data-remove-file="${i}">Remover</button>`}</div></div>`).join('')||'<p>Nenhuma planta importada.</p>'}</div>`);
  document.querySelectorAll('[data-rename-file]').forEach(button=>button.onclick=()=>{
   const file=files[Number(button.dataset.renameFile)];
   modal('Renomear planta',`<label>Nome<input id="managedName" required maxlength="200" value="${esc(file.name)}"></label>`,async()=>{
@@ -90,7 +95,7 @@ function renderZones(){
 }
 
 async function openZones(){
- if(!state.file||state.file.status!=='ready'){toast('Abra uma planta pronta primeiro.');return;}
+ if(state.file?.status!=='ready'){requestPlant();return;}
  state.zones=await api(`/files/${state.file.id}/zones`);renderZones();
  const list=state.zones.filter(z=>z.page===state.page);
  modal('Áreas excluídas',`<p>Delimite legendas, carimbos e detalhes que não devem entrar no levantamento. As áreas valem para esta página nas buscas gráfica e textual, na contagem CAD e nas marcações manuais.</p><button type="button" id="addZone" class="primary">Desenhar área excluída</button><div class="management-list">${list.map((z,i)=>`<div class="management-item"><span>${esc(z.name)}</span><div class="management-actions"><button type="button" data-redraw-zone="${i}">Redesenhar</button><button type="button" data-delete-zone="${i}">Remover área</button></div></div>`).join('')||'<p class="muted">Nenhuma área excluída nesta página.</p>'}</div><p class="muted">O centro da ocorrência determina se ela está dentro da área. Antes de aplicar, você verá quantos pontos existentes sairão da contagem. Redesenhar ou remover uma área não reabre pontos excluídos automaticamente.</p>`);
@@ -132,16 +137,16 @@ async function openCadReview(file,cat){
  const picked=state.marks.filter(m=>state.selected.has(m.id)&&m.source==='cad'),sample=picked.length===1?picked[0]:null;
  const sources=await api(`/files/${file.id}/auto-sources${sample?'?like='+encodeURIComponent(sample.id):''}`);
  if(!sources.length){toast('Não encontrei blocos CAD neste arquivo.');return;}
- const fields=searchFields(),words=normalize(cat.name).split(/\s+/).filter(w=>w.length>3);
+ const words=normalize(cat.name).split(/\s+/).filter(w=>w.length>3);
  const ticked=s=>sample?s.score>=settings().sensitivity:words.some(w=>normalize(s.name+' '+s.layer).includes(w));
  const row=(s,i)=>`<label><input type="checkbox" data-cad-source="${i}" ${ticked(s)?'checked':''}><b>${esc(s.name||'(sem nome)')}${s.name!==s.block?` <small>${esc(s.block)}</small>`:''}</b><small>Layer ${esc(s.layer||'0')} · ${count(s.candidates,'ocorrência','ocorrências')}${s.score?` · ${percent(s.score)}% de semelhança`:''}</small></label>`;
  const named=sample&&sources.find(s=>s.block===sample.block)?.name;
- modal('Buscar blocos iguais',`<p>Equipamento: <b>${esc(cat.name)}</b>. ${sample?`Amostra: bloco <b>${esc(named||sample.block)}</b>. Os blocos iguais já vêm marcados.`:'Marque os blocos que representam este equipamento. Para ver a semelhança de cada um, selecione um bloco na planta antes de abrir esta busca.'}</p><div class="source-list">${sources.map(row).join('')}</div>${fields.label}<details class="advanced-settings"><summary>Ajustar a busca</summary>${fields.sensitivity}</details><p class="muted">A prévia mostra o que entra e o que fica de fora: layers ocultos, áreas excluídas e blocos já excluídos. Tudo entra como pendente.</p>`,async()=>{
+ modal('Buscar iguais',`<p>Equipamento: <b>${esc(cat.name)}</b>. ${sample?`Amostra: bloco <b>${esc(named||sample.block)}</b>. Os blocos iguais já vêm marcados.`:'Marque os blocos que representam este equipamento. Para ver a semelhança de cada um, selecione um bloco na planta antes de abrir esta busca.'}</p><div class="source-list">${sources.map(row).join('')}</div>${searchFields()}<p class="muted">A prévia mostra o que entra e o que fica de fora: layers ocultos, áreas excluídas e blocos já excluídos. Tudo entra como pendente.</p>`,async()=>{
   const chosen=[...document.querySelectorAll('[data-cad-source]:checked')].map(b=>sources[Number(b.dataset.cadSource)]).map(({block,layer})=>({block,layer}));
   if(!chosen.length)throw Error('Selecione pelo menos um bloco.');
-  const body={category_id:cat.id,sources:chosen,sample:sample?.id??null,...await searchValues()};
+  const body={category_id:cat.id,sources:chosen,sample:sample?.id??null,with_text:$('autoWithText').checked};
   const preview=await api(`/files/${file.id}/auto-count-cad/preview`,{method:'POST',body:JSON.stringify(body)});
-  cadReviewJob={file,cat,body,preview};
+  cadReviewJob={file,cat,body,preview,limit:percent(settings().sensitivity)};
   state.page=0;$('pageSelect').value='0';loadPage();
   $('statusFilter').value='all';$('layerFilter').value='';$('search').value='';
   state.selected=new Set(preview.eligible_ids);renderRows();renderMarkers();
@@ -155,7 +160,7 @@ function showCadPreview(){
  const c=job.preview.counts,line=(n,one,many)=>n?count(n,one,many):'';
  const inside=[line(c.already_confirmed,'já está confirmada neste equipamento','já estão confirmadas neste equipamento'),line(c.already_pending,'já está pendente, sem mudança','já estão pendentes, sem mudança'),
   line(c.reclassified,'muda de equipamento','mudam de equipamento'),line(c.will_reopen,'confirmada está oculta ou em área excluída: volta para pendente','confirmadas estão ocultas ou em área excluída: voltam para pendente')].filter(Boolean);
- const outside=[line(c.below,'abaixo da sensibilidade de '+percent(job.body.min_score)+'%','abaixo da sensibilidade de '+percent(job.body.min_score)+'%'),line(c.hidden,'em layer oculto','em layers ocultos'),line(c.outside_page,'fora dos limites da planta','fora dos limites da planta'),
+ const outside=[line(c.below,`abaixo da sensibilidade de ${job.limit}%`,`abaixo da sensibilidade de ${job.limit}%`),line(c.hidden,'em layer oculto','em layers ocultos'),line(c.outside_page,'fora dos limites da planta','fora dos limites da planta'),
   line(c.excluded_zones,'dentro de área excluída','dentro de áreas excluídas'),line(c.rejected,'excluída antes','excluídas antes')].filter(Boolean);
  modal('Conferir contagem CAD',`<p><b>${esc(job.cat.name)}</b> · ${esc(job.file.name)}</p>${job.preview.warning?`<p>${esc(job.preview.warning)}</p>`:''}<div class="preview-counts"><b>${c.will_update?count(c.will_update,'ocorrência entra como pendente','ocorrências entram como pendentes'):'Nenhuma ocorrência nova'}</b>${inside.map(t=>`<span>${t}</span>`).join('')}</div>${outside.length?`<h3>Fora da contagem</h3><ul>${outside.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}<button type="button" id="inspectCad">Ver seleção na planta</button><p class="muted">Se marcações ou áreas mudarem antes de aplicar, será preciso gerar outra prévia.</p>`,(c.will_update||c.will_reopen)?async()=>{
   const result=await api(`/files/${job.file.id}/auto-count-cad`,{method:'POST',body:JSON.stringify({...job.body,preview_token:job.preview.preview_token})});
@@ -185,17 +190,10 @@ async function openDataSettings(){
  },'Verificando base e arquivos…');
 }
 
-$('manageProjectsBtn').onclick=()=>run(openProjectManager,'Carregando projetos…');
-$('manageFilesBtn').onclick=()=>run(openFileManager,'Carregando plantas…');
+$('manageFilesBtn').onclick=()=>run(openFileManager,'Carregando plantas e projetos…');
 $('zonesBtn').onclick=()=>run(openZones,'Carregando áreas excluídas…');
 $('dataSettingsBtn').onclick=()=>run(openDataSettings,'Carregando dados e backups…');
 $('cadReturnPreview').onclick=showCadPreview;
 $('cadCancelPreview').onclick=()=>{cadReviewJob=null;$('cadReviewBar').hidden=true;state.selected.clear();renderRows();renderMarkers();};
-quickActions.push(
- ['Áreas excluídas','Legenda carimbo detalhe excluir zona','zonesBtn',''],
- ['Gerenciar projetos','Renomear arquivar restaurar','manageProjectsBtn',''],
- ['Gerenciar plantas','Renomear remover restaurar arquivo','manageFilesBtn',''],
- ['Dados e backup','ZIP cópia segurança restaurar migrar pasta','dataSettingsBtn','']
-);
 
 }

@@ -51,7 +51,7 @@ function draw(){
  const shown=all?items:floors.find(f=>f.pavimento===state.floor).items;
  const note=hidden?`<p class="scope">${number(hidden)} ${hidden===1?'marcação de outra disciplina continua guardada':'marcações de outras disciplinas continuam guardadas'}, fora desta tela.</p>`:'';
  $('summary').innerHTML=(!state.project?'<p class="table-empty">Crie um projeto e importe uma planta para começar a contagem.</p>':
-  !counted(shown).length?`<p class="table-empty">Nenhum item contado ${all?'neste projeto':'neste pavimento'}. Use Marcar, acima da planta, ou faça uma busca automática.</p>`:
+  !counted(shown).length?`<p class="table-empty">Nenhum item contado ${all?'neste projeto':'neste pavimento'}. Use Marcar ou Levantamento automático, acima da planta.</p>`:
   !all?list(`<tbody>${rows(shown)}</tbody>`,'Total · '+scope,shown):
   !named?list(`<tbody>${rows(shown)}</tbody>`,'Total do projeto',shown):
   matrix?grid():list(floors.map(level).join(''),'Total do projeto',shown))+note;

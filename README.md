@@ -6,23 +6,18 @@ disciplinas continuam guardadas no projeto, e a tela informa quantas são.
 **Buscar iguais** ficou bem mais rápido e mostra os achados na planta enquanto
 trabalha. Tudo o que ele encontra entra como **pendente**, com a semelhança em %.
 Plantas, quantidades e exportação ficam separadas por **pavimento**.
+Cada ação tem um lugar só na tela: veja [Onde estão os recursos](#onde-estão-os-recursos).
 
 **Novidade 0.18.0:** visual claro, com as quantidades em tabela por disciplina e o
 total do projeto sempre visível. O projeto é escolhido no cabeçalho. O menu
-**Ajustes** (tamanho do texto, backup e ajuda) abre pelo botão **BQ**, no canto
-superior direito. O tema escuro foi retirado.
+**Ajustes** (tamanho do texto e backup) abre pelo botão **BQ**, no canto superior
+direito. O tema escuro foi retirado.
 
 **Novidade 0.17.6:** na barra lateral **Plantas**, role para percorrer os
 arquivos ou use **Shift + roda do mouse** para abrir a planta anterior ou
 seguinte. Nomes longos quebram dentro do cartão.
 
-**Novidade 0.17.5:** em **Agentes da prancha**, o motor recupera contornos
-vetoriais compostos junto de códigos sem símbolo, consolida contornos
-concêntricos e mantém separados candidatos com contornos distintos. Confira
-as ocorrências em **Revisão**. Veja a comparação com a 0.17.4 e o comando de
-diagnóstico em [Validação 0.17.5](docs/VALIDACAO_v0.17.5.md).
-
-**Novidade 0.17.0:** abas de pranchas abertas, posição e zoom por página durante a sessão, painéis recolhíveis e redimensionáveis no desktop, personalização de marcadores e apresentação em tela cheia. Motor 0.16 e instalador corrigido para Python da Store preservados. Leia `ATUALIZACAO_0.17.0.txt`.
+**Novidade 0.17.0:** abas de plantas abertas, posição e zoom por página durante a sessão, painéis recolhíveis e redimensionáveis no desktop, personalização de marcadores e apresentação em tela cheia. Motor 0.16 e instalador corrigido para Python da Store preservados. Leia `ATUALIZACAO_0.17.0.txt`.
 
 **Novidade 0.15.0:** recuperação de códigos por moldes locais da própria planta, leitura OCR distribuída por região e orientação, e busca de detalhes em áreas maiores. Resultados de recuperação são pendentes. Veja `docs/VALIDACAO_v0.15.0.md`.
 
@@ -30,11 +25,13 @@ Reúne a bancada de medição prevista na 0.12 com as buscas em segundo plano,
 progresso, cancelamento e organização da 0.13. A rotação vetorial e a leitura de
 símbolo + texto das versões anteriores permanecem disponíveis.
 
-## Precisão do motor: como usar
+## Precisão: ajustar e medir a busca
 
-Abra **Ferramentas → Precisão do motor** ou procure “precisão” em **Ctrl+K**.
+Abra **Ferramentas → Precisão** ou procure “precisão” em **Ctrl+K**. No topo ficam os
+dois ajustes do projeto: a **sensibilidade** da busca e o **limiar** para confirmar sem
+revisão. Abaixo, **Medir com um gabarito** compara a busca com plantas conferidas:
 
-1. **Projeto de referência:** importe duas ou três pranchas e confira manualmente
+1. **Projeto de referência:** importe duas ou três plantas e confira manualmente
    as posições de cada equipamento em cada página. Inclua os itens que o motor
    deixou passar e exclua as legendas. Termine todas as pendências do escopo.
 2. Clique **Guardar gabarito conferido**, informe revisor e páginas/equipamentos
@@ -43,7 +40,7 @@ Abra **Ferramentas → Precisão do motor** ou procure “precisão” em **Ctrl
 3. **Projeto de teste separado:** importe os mesmos PDFs, selecione o mesmo código
    de equipamento e execute a busca. Para telecom, mantenha a categoria do gabarito
    compatível com a saída da busca TM. Avalie antes de corrigir ou descartar pontos.
-4. Em **Precisão do motor → Avaliar projeto atual**, escolha o gabarito, origem dos
+4. Em **Medir com um gabarito → Avaliar projeto atual**, escolha o gabarito, origem dos
    candidatos e tolerância em pontos PDF. Marque se é resultado bruto ou revisado.
    A medição roda em segundo plano, respeitando o cancelamento da 0.13.
 5. Confira acertos, falsos positivos, omissões, precisão, recall e F1. **Inspecionar
@@ -89,14 +86,14 @@ O aplicativo principal não inclui os 32 PDFs de referência. Para usar esse ace
 extraia **BAUEN_Acervo_32_Pranchas.zip dentro da pasta do aplicativo**, de modo que
 `biblioteca_pranchas/manifesto.json` fique ao lado de `run.py`. Reinicie o aplicativo.
 Você também pode copiar a pasta `biblioteca_pranchas` completa da versão antiga.
-Sem o complemento, a tela explica como instalá-lo e você pode importar seus próprios
-PDFs/DXF/DWG normalmente. As referências visuais de símbolos SDAI continuam incluídas.
+Com ele instalado, o botão **Importar do acervo** aparece no painel Projetos e arquivos.
+Sem ele, o botão não aparece e você importa seus próprios PDFs/DXF/DWG normalmente.
+As referências visuais de símbolos SDAI continuam incluídas.
 
 ## Como usar símbolo + texto
 
-1. Abra o PDF e clique **Buscar iguais → Ajustar a busca → Buscar pela etiqueta ao
-   lado do símbolo**.
-   Também está em **Ferramentas → Símbolo + texto · TM1/TM2** e Ctrl+K.
+1. Abra o PDF e clique **Ferramentas → Símbolo + texto**. Deixe **O que fazer** em
+   **Achar os símbolos de uma etiqueta**.
 2. Informe a etiqueta (`TM#` lê TM1, TM2, TM3…) e o equipamento que ela representa.
    Essa associação fica salva no projeto. Escolha também a cor das etiquetas.
 3. Analise a página inteira ou apenas a área visível. Áreas excluídas são respeitadas.
@@ -121,6 +118,11 @@ O leitor novo é instalado pelo **INSTALAR.bat** junto às dependências. Não e
 instalação separada do Tesseract. Na primeira instalação é preciso internet;
 os modelos vêm no pacote Python e os recortes são processados localmente.
 Veja [a conferência deste arquivo](docs/CORRECAO_TM_v0.12.1.md).
+
+Para comparar os pontos que já existem com as etiquetas escritas na planta, troque
+**O que fazer** para **Conferir os pontos já marcados**. Essa opção usa todas as etiquetas
+ativas do projeto; guarde, ative ou desative cada uma na mesma janela. Ela também mostra
+uma prévia antes de gravar.
 
 ## Instalar e atualizar
 
@@ -156,14 +158,15 @@ O sistema conta os equipamentos de SDAI sozinho e deixa para você só o que tem
 
 1. Clique em **Levantamento automático**, na barra da planta.
 2. Escolha **onde levantar**: a planta aberta, um pavimento ou o projeto inteiro.
-3. Confira a confiança mínima para **confirmar sem revisão**. Ela fica guardada no projeto.
+3. Confira a confiança mínima para **confirmar sem revisão**. Para mudar, use
+   **Ferramentas → Precisão**; ela fica guardada no projeto.
 4. Clique em **Iniciar levantamento**. Você pode continuar trabalhando. O painel abaixo
    da planta mostra as três etapas, e **Cancelar** encerra sem gravar nada.
 5. No fim, abra **Ver resumo** e clique em **Revisar**.
 
 | Etapa | O que faz |
 |---|---|
-| Contador | Lê a legenda da prancha e encontra os símbolos. Usa também Meus símbolos, os blocos já classificados e as etiquetas |
+| Contador | Lê a legenda da planta e encontra os símbolos. Usa também Meus símbolos, os blocos já classificados e as etiquetas |
 | Validador | Confere cada achado e responde válido, suspeito ou rejeitado, sempre com o motivo |
 | Confirmador | Confirma só o que é válido e alcança a confiança mínima. Suspeitos vão para revisão; rejeitados nunca são confirmados |
 
@@ -201,7 +204,7 @@ Limites:
 O Validador pode ser feito por um agente de IA, o Claude. Ele vem **desligado**: sem ele,
 tudo roda neste computador. Com ele, recortes da planta em volta de cada achado, os
 textos ao lado e os nomes dos equipamentos vão para a Anthropic, um serviço externo e
-pago. A prancha inteira, o nome do projeto e o dos arquivos não vão.
+pago. A planta inteira, o nome do projeto e o dos arquivos não vão.
 
 1. Feche o programa e execute `INSTALAR_AGENTE.bat`, uma vez.
 2. Entre na sua conta da Anthropic Console com `ant auth login`, que abre o navegador e
@@ -304,20 +307,27 @@ não multiplica pelo número de repetições.
 |---|---|---|
 | Levantamento automático | Barra da planta | Conta os equipamentos, confere e separa o que precisa de revisão |
 | Desfazer um levantamento | Levantamento automático → Levantamentos anteriores → Ver resumo | Volta tudo ao que era antes dele |
-| Áreas excluídas | Ferramentas → Áreas excluídas | Desenhar, redesenhar ou remover áreas por página |
-| Blocos iguais no CAD | Buscar iguais em um DXF/DWG convertido | Escolha de blocos por nome e atributos, prévia e inspeção na planta |
+| Buscar iguais | Ferramentas → Busca | Acha os símbolos iguais a uma amostra; no DXF, escolhe blocos por nome e atributos, com prévia |
+| Símbolo + texto | Ferramentas → Busca | Acha símbolos pela etiqueta ao lado ou confere os pontos já marcados |
+| Precisão | Ferramentas → Busca | Sensibilidade, limiar e medição com gabarito |
+| Áreas excluídas | Ferramentas → Busca | Desenhar, redesenhar ou remover áreas por página |
+| Meus símbolos | Ferramentas → Biblioteca | Aplicar ou excluir as amostras guardadas no projeto |
+| Referências | Ferramentas → Biblioteca | Consultar símbolos de legendas já identificadas |
+| Cadastrar equipamento | Ferramentas → Biblioteca | Incluir um item no catálogo |
+| Gerenciar plantas e projetos | Ferramentas → Arquivo | Renomear, remover, arquivar e restaurar |
+| Detalhes do arquivo | Ferramentas → Arquivo | Critérios da leitura, layers e texto do PDF |
 | Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
-| Gerenciar projetos | Painel Projetos ou Ações | Renomear, arquivar e restaurar |
-| Gerenciar plantas | Ferramentas ou Ações | Renomear, remover dos totais e restaurar |
+| Importar planta, equipamento ativo, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
 | Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
-| Dados e backup | Ajustes ou Ações | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
-| Regra W | Validar textos → Configurar nomenclaturas | Ativação explícita por projeto após conferir a legenda |
+| Exibir marcações, estilo e tamanho | Barra da planta → Personalizar marcadores | Muda só a aparência |
+| Tamanho do texto, dados e backup | BQ, no cabeçalho | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
 
 Na planta, a roda do mouse amplia e reduz, e dois cliques com o botão do meio
-encaixam a prancha inteira na tela.
+encaixam a planta inteira na tela.
 
-Ctrl+K também encontra essas ações. Tamanho do texto, barra ajustável, contagem
-manual, biblioteca, histórico e Ctrl+Z/Y/S continuam disponíveis.
+Ctrl+K encontra essas ações pelos mesmos nomes. Algumas têm só atalho: **Ctrl+S** registra
+o projeto como salvo (tudo já é gravado na hora), **E** exclui pontos clicando na planta e
+**Del** exclui os selecionados na lista.
 
 ## Áreas de exclusão
 
@@ -408,6 +418,7 @@ node tests/test_engine_ui.js
 node tests/test_symbol_text_ui.js
 node tests/test_floors_ui.js
 node tests/test_survey_ui.js
+node tests/test_menus_ui.js
 ```
 
 Os testes de gestão e motor iniciam servidores temporários reais e não alteram seus projetos.

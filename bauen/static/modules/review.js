@@ -112,7 +112,7 @@ function renderRows(){
  const filter=$('statusFilter').value,hidden=filter==='refused'?0:state.marks.filter(m=>m.page===state.page&&refused(m)).length;
  // In the queue and among the rejected, the whole reason is readable.
  $('occurrences').classList.toggle('reasons',['review','refused'].includes(filter));
- $('tableEmpty').textContent={review:'Nada para revisar nesta planta.',refused:'O levantamento não rejeitou nada nesta planta.'}[filter]||'Nenhuma ocorrência nesta visualização. Marque pontos manualmente ou use a busca automática.';
+ $('tableEmpty').textContent={review:'Nada para revisar nesta planta.',refused:'O levantamento não rejeitou nada nesta planta.'}[filter]||'Nenhuma ocorrência nesta visualização. Use Marcar ou Levantamento automático, acima da planta.';
  $('tableEmpty').hidden=!!rows.length;renderConfidence(rows);
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));
  $('selectAll').indeterminate=rows.some(m=>selected.has(m.id))&&!$('selectAll').checked;

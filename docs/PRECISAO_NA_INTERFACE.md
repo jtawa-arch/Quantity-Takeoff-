@@ -1,6 +1,6 @@
 # Bancada de precisão na interface
 
-O acesso fica em Ferramentas → Precisão do motor e na busca Ctrl+K.
+O acesso fica em Ferramentas → Precisão → Medir com um gabarito e na busca Ctrl+K.
 O fluxo completo está no README; a CLI de `docs/AVALIACAO.md` continua compatível.
 
 ## Persistência e independência

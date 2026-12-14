@@ -18,7 +18,7 @@ MAX_SNAPSHOT = 20 * 1024 * 1024
 def canonical(value):
     text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
     if len(text.encode('utf8')) > MAX_SNAPSHOT:
-        raise ValueError('Snapshot de avaliação limitado a 20 MB. Use um projeto de teste com menos pranchas.')
+        raise ValueError('Snapshot de avaliação limitado a 20 MB. Use um projeto de teste com menos plantas.')
     return text
 
 
@@ -99,7 +99,7 @@ def register(app, Problem, data, project_row):
                 WHERE f.project_id=? AND f.removed=0 GROUP BY m.file_id,m.page,m.category_id''', (id,))]
         return jsonify(files=files, counts=counts, ground_truths=refs, runs=runs,
             target_pages=3, registered_reference_pages=len(reviewed_pages),
-            note='Gabaritos dependem da declaração do revisor. Conferir uma categoria não certifica todos os equipamentos da prancha.')
+            note='Gabaritos dependem da declaração do revisor. Conferir uma categoria não certifica todos os equipamentos da planta.')
 
     @app.post('/api/v1/projects/<id>/quality/ground-truth')
     def freeze(id):

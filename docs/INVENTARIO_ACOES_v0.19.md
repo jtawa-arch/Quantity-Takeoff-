@@ -3,16 +3,16 @@
 Situação em 14/12/2026. Cada ação foi usada no navegador, em um projeto de teste com
 um PDF vetorial e um DXF, e a busca também na planta Ourânia Térreo.
 
-**Nada foi removido nem mudou de lugar.** As colunas "Lugar único proposto" e
-"Recomendação" são uma proposta, à espera de aprovação. Os defeitos marcados como
-corrigidos não mudaram o menu. O único botão novo é o Levantamento automático (40).
+**A proposta foi aprovada e aplicada no mesmo dia.** As tabelas guardam o retrato de
+antes: onde a ação aparecia, o problema e a recomendação. O resultado está em
+[Como ficou](#como-ficou), com as diferenças em relação à proposta.
 
 "Ctrl+K" é a busca de ações do cabeçalho. Ela só aciona os botões que já existem, por
 isso aparece aqui como atalho, e não como segundo lugar.
 
 ## 1. Menu Ferramentas
 
-| Nº | Ação | Onde aparece hoje | Funciona? | Problema | Lugar único proposto | Recomendação |
+| Nº | Ação | Onde aparecia | Funciona? | Problema | Lugar único | Recomendação |
 |---|---|---|---|---|---|---|
 | 1 | Meus símbolos | Ferramentas; menu lateral; Ctrl+K | Sim | Dois botões para a mesma janela | Ferramentas → Biblioteca | **Manter**; sai o ícone do menu lateral |
 | 2 | Agentes da prancha | Ferramentas; Ctrl+K | Parcial | Só acha símbolo com código escrito ao lado e etiqueta já cadastrada. Na Ourânia, que não tem códigos, achou 0. Não lê DXF | Levantamento automático | **Juntar** |
@@ -31,7 +31,7 @@ isso aparece aqui como atalho, e não como segundo lugar.
 
 ## 2. Painel esquerdo, cabeçalho e menu lateral
 
-| Nº | Ação | Onde aparece hoje | Funciona? | Problema | Lugar único proposto | Recomendação |
+| Nº | Ação | Onde aparecia | Funciona? | Problema | Lugar único | Recomendação |
 |---|---|---|---|---|---|---|
 | 15 | Abrir Projetos e arquivos | Menu lateral; botão do cabeçalho; + das abas; Ctrl+K | Sim | Três botões para o mesmo painel | Menu lateral, que passa a abrir e fechar | **Juntar** |
 | 16 | Escolher o projeto | Cabeçalho | Sim | Nenhum | Cabeçalho | **Manter** |
@@ -49,7 +49,7 @@ isso aparece aqui como atalho, e não como segundo lugar.
 
 ## 3. Barra da planta
 
-| Nº | Ação | Onde aparece hoje | Funciona? | Problema | Lugar único proposto | Recomendação |
+| Nº | Ação | Onde aparecia | Funciona? | Problema | Lugar único | Recomendação |
 |---|---|---|---|---|---|---|
 | 28 | Buscar iguais | Barra; janela Meus símbolos vazia; Ctrl+K | Sim | Duas entradas | Ferramentas → Busca | **Manter**, no novo lugar; a barra fica com o Levantamento automático |
 | 29 | Marcar (C) | Barra; menu lateral; atalho C; Ctrl+K | Sim | Dois botões | Barra da planta | **Manter**; sai o ícone do menu lateral |
@@ -62,7 +62,7 @@ isso aparece aqui como atalho, e não como segundo lugar.
 
 ## 4. Painel de Quantidades e Ocorrências
 
-| Nº | Ação | Onde aparece hoje | Funciona? | Problema | Lugar único proposto | Recomendação |
+| Nº | Ação | Onde aparecia | Funciona? | Problema | Lugar único | Recomendação |
 |---|---|---|---|---|---|---|
 | 35 | Abrir e fechar o painel | Seta do painel; menu lateral; Ctrl+K | Sim | Dois botões | Seta do painel | **Remover** o ícone do menu lateral |
 | 36 | Filtro de pavimento e matriz | Painel | Sim | Nenhum | Painel | **Manter** |
@@ -80,14 +80,27 @@ isso aparece aqui como atalho, e não como segundo lugar.
 | Áreas excluídas | Com a legenda excluída, Buscar iguais passou de 7 para 6 achados e informou 1 fora. A biblioteca deu o mesmo resultado. A marcação manual dentro da área foi recusada |
 | Precisão do motor | Não altera a busca. Sensibilidade e limiar já ficam salvos por projeto desde esta versão |
 
-## Como ficaria
+## Como ficou
 
 - **Barra da planta:** Navegar, Marcar e Selecionar; **Levantamento automático**; Ferramentas.
 - **Ferramentas**
   - **Busca:** Buscar iguais, Símbolo + texto, Precisão, Áreas excluídas
   - **Biblioteca:** Meus símbolos, Referências, Cadastrar equipamento
-  - **Arquivo:** Gerenciar plantas, Detalhes do arquivo
+  - **Arquivo:** Gerenciar plantas e projetos, Detalhes do arquivo
 - **Menu lateral:** Projetos e arquivos, Ajuda.
-- **Ctrl+K:** as mesmas ações, com os mesmos nomes do menu. Hoje quatro têm nome
-  diferente: Biblioteca de símbolos, Acervo de pranchas, Piloto de aprendizado e
-  Informações do arquivo.
+- **Ctrl+K:** as mesmas ações, com os mesmos nomes do menu.
+
+Diferenças em relação à proposta:
+
+| Nº | Diferença | Por quê |
+|---|---|---|
+| 2 e 11 | Agentes da prancha e Piloto IA saíram da tela. As rotas do servidor e os exemplos salvos continuam; o ZIP dos exemplos fica em Levantamento automático → Agentes e limites | Nada do que foi guardado se perde |
+| 4 | Sensibilidade e limiar mudam só em Precisão. As outras janelas mostram o valor e dizem onde mudar. Em Ocorrências, o X% de "Confirmar todos acima de X%" continua editável | Ali o valor faz parte da própria ação |
+| 5 | Conferir os pontos já marcados virou uma opção de Símbolo + texto, junto com as etiquetas do projeto | São as mesmas etiquetas |
+| 8 | Importar do acervo fica em Projetos e arquivos, e só aparece com o acervo instalado | Sem ele, o botão não fazia nada |
+| 13 e 20 | O nome é Gerenciar plantas e projetos | A janela tem as duas abas |
+| 15 | O X do painel também saiu. O ícone do menu lateral abre e fecha | Dois botões faziam o mesmo |
+| 17 | Sem planta aberta, a ferramenta avisa o que falta e abre Projetos e arquivos | Antes abria uma janela com outro botão de importar |
+
+O teste `tests/test_menus_ui.js` confere os menus e falha se uma ação ganhar um segundo
+lugar.

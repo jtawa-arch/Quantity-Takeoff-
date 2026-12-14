@@ -58,7 +58,7 @@ async function main(){
   await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
   await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Projeto UI');await p.locator('#dialogSubmit').click();await idle();
   await require('./browser_support').importPlant(p,path.join(tmp,'drawing.pdf'));await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
-  await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption('SDAI-001');await p.locator('#dialogSubmit').click();await idle();
+  await p.locator('#toolsMenuBtn').click();await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption('SDAI-001');await p.locator('#dialogSubmit').click();await idle();
   await dragBox(38/420,48/300,24/420,32/300);await p.waitForFunction(()=>$('pendingCount').textContent==='3'&&!$('taskResult').hidden&&!state.busy);
   // Nothing enters the count by itself: the three findings are confirmed in the list.
   assert.equal(await p.locator('#confirmedCount').textContent(),'0');
@@ -83,17 +83,17 @@ async function main(){
   await quick('Gerenciar plantas');await p.locator('[data-restore-file]').click();await p.waitForFunction(()=>!state.busy&&state.file);
   await p.locator('#cancelDialog').click();assert.equal(await p.locator('#confirmedCount').textContent(),'2');
 
-  await quick('Gerenciar projetos');await p.locator('#renameProject').click();
+  await quick('Gerenciar projetos');await p.locator('#manageProjects').click();await p.locator('#renameProject').click();
   await p.locator('#managedName').fill('Projeto renomeado');await p.locator('#dialogSubmit').click();await idle();
   assert.equal(await p.locator('#projectTitle').textContent(),'Projeto renomeado');
-  await quick('Gerenciar projetos');await p.locator('#archiveProject').click();await p.locator('#dialogSubmit').click();await idle();
+  await quick('Gerenciar projetos');await p.locator('#manageProjects').click();await p.locator('#archiveProject').click();await p.locator('#dialogSubmit').click();await idle();
   assert.equal(await p.locator('#confirmedCount').textContent(),'0');
   await quick('Gerenciar projetos');await p.locator('[data-restore-project]').click();await p.waitForFunction(()=>!state.busy&&state.project);
   await p.locator('#cancelDialog').click();assert.equal(await p.locator('#confirmedCount').textContent(),'2');
 
-  await quick('Validar textos');
+  await quick('Validar textos');await p.locator('#symbolTextTask').selectOption('conferir');
   assert.equal(await p.locator('#textRuleList').textContent(),'Nenhuma etiqueta cadastrada.');
-  await p.locator('#textRulePattern').fill('am');await p.locator('#textRuleCategory').selectOption('SDAI-003');await p.locator('#textRuleSave').click();
+  await p.locator('#symbolTextPattern').fill('am');await p.locator('#symbolTextCategory').selectOption('SDAI-003');await p.locator('#textRuleSave').click();
   await p.waitForFunction(()=>$('textRuleList').querySelector('[data-toggle-rule="AM"]')?.textContent==='Desativar'&&!$('dialogSubmit').disabled);
   await p.locator('[data-toggle-rule="AM"]').click();
   await p.waitForFunction(()=>$('textRuleList').querySelector('[data-toggle-rule="AM"]').textContent==='Ativar'&&!$('dialogSubmit').disabled);
@@ -104,10 +104,9 @@ async function main(){
   const backup=path.join(tmp,'saved-backup.zip');await download.saveAs(backup);assert.ok(fs.statSync(backup).size>1000);
   await p.locator('#cancelDialog').click();
 
-  await quick('Trocar equipamento ativo');await p.locator('#chooseEquipment').selectOption('SDAI-001');
-  await p.locator('#dialogSubmit').click();await idle();
+  await p.locator('#railProject').click();await p.locator('#category').selectOption('SDAI-001');await p.locator('#railProject').click();
   await require('./browser_support').importPlant(p,path.join(tmp,'drawing.dxf'));await p.waitForFunction(()=>state.file?.kind==='dxf'&&!state.busy);
-  await p.locator('#autoBtn').click();
+  await p.locator('#toolsMenuBtn').click();await p.locator('#autoBtn').click();
   for(const checkbox of await p.locator('[data-cad-source]').all())await checkbox.check();
   await p.locator('#dialogSubmit').click();
   await p.waitForFunction(()=>$('dialogTitle').textContent==='Conferir contagem CAD');

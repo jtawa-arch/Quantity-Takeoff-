@@ -97,7 +97,7 @@ Resultados e limites estão em [MOTOR_v0.12.0.md](MOTOR_v0.12.0.md).
 
 ## Acesso pela interface na 0.13.1
 
-O fluxo completo agora está em **Ferramentas → Precisão do motor**. A interface
+O fluxo completo está em **Ferramentas → Precisão → Medir com um gabarito**. A interface
 chama o mesmo avaliador, guarda gabaritos e snapshots no banco e permite exportar
 Excel/JSON, reaproveitar referências entre projetos e localizar erros na planta.
 Veja [PRECISAO_NA_INTERFACE.md](PRECISAO_NA_INTERFACE.md).

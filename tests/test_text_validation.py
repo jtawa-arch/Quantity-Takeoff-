@@ -80,7 +80,7 @@ class IntegrationTest(unittest.TestCase):
     def test_opt_in_text_pendency_audit_and_idempotency(self):
         home=self.client.get('/')
         self.assertEqual(home.status_code,200)
-        self.assertIn(b'id="textBtn"',home.data)
+        self.assertIn(b'id="symbolTextBtn"',home.data)
         self.assertIn(('v'+__version__).encode(),home.data)
         home.close()
         rules=self.client.get(f'/api/v1/projects/{self.project}/nomenclature-rules').json

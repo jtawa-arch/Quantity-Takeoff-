@@ -51,7 +51,7 @@ assert.deepEqual(errors,[]);assert.equal(elements.get('toast').textContent,undef
 assert.equal(Bauen.state.file.id,'file');assert.equal(Bauen.state.busy,false);
 assert.equal(elements.get('drawing').attrs.href,'/api/v1/files/file/pages/0/drawing');
 assert.equal(typeof Bauen.taskRequest,'function');assert.ok(elements.get('taskPanel'));assert.ok(elements.get('surveyPanel'));assert.equal(typeof elements.get('surveyBtn').onclick,'function');
-assert.equal(elements.get('symbolTextBtn').textContent,'Símbolo + texto · TM1/TM2');
+for(const id of ['autoBtn','symbolTextBtn','qualityBtn','zonesBtn','symbolsBtn','referencesBtn','newCategory','manageFilesBtn','infoBtn','railProject','railHelp'])assert.equal(typeof elements.get(id)?.onclick,'function',id);
 assert.ok(calls.includes('/api/v1/files/file/marks'));
 assert.equal(typeof modes[1].onclick,'function');
 await modes[1].click();assert.equal(Bauen.state.mode,'count');
@@ -72,10 +72,9 @@ elements.get('markerSize').value='12';elements.get('markerSize').onchange();
 Bauen.setReviewCollapsed(true);assert.ok(body.classList.contains('review-collapsed'));Bauen.setReviewCollapsed(false);assert.ok(!body.classList.contains('review-collapsed'));
 console.log('PASS workspace: tabs, page and zoom restoration, closing without deleting, presentation fallback and panel collapse.');
 // Quality tools render the real module against an isolated API fixture.
-assert.ok(elements.get('qualityBtn'));
 const qualityInfo={registered_reference_pages:0,ground_truths:[],runs:[],files:[{id:'file',name:'Test.pdf',sha256:'a'.repeat(64),pages:[{index:0,name:'Page 1'}]}],counts:[],note:'Fixture only'};
 globalThis.fetch=async url=>({ok:true,json:async()=>{assert.ok(url.endsWith('/quality'));return qualityInfo;}});
-await Bauen.openQuality();assert.equal(elements.get('dialogTitle').textContent,'Precisão do motor');
+await Bauen.openQuality();assert.equal(elements.get('dialogTitle').textContent,'Precisão');
 assert.ok(elements.get('dialogContent').innerHTML.includes('Nenhum gabarito foi registrado'));
 await elements.get('qualityFreeze').click();
 assert.equal(elements.get('dialogTitle').textContent,'Guardar gabarito conferido');

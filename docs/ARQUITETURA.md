@@ -102,6 +102,8 @@ e dos confirmados. Não altera o motor nem o banco. Ver `docs/AVALIACAO.md`.
 
 O piloto registra retângulos positivos e negativos em PDFs já conferidos. Cada registro preserva projeto, arquivo, página, equipamento, área normalizada e um recorte PNG com margem; a base pode ser exportada em ZIP com manifesto JSON. Ela não participa da contagem atual, não envia dados à internet e não ativa treinamento automático. A função do piloto é reunir evidência suficiente para medir cobertura por equipamento e decidir se um modelo de detecção treinado deve ser incorporado.
 
+Desde a 0.19 o piloto não tem tela própria: o Levantamento automático tomou o lugar dele. As rotas e os exemplos continuam, e **Agentes e limites** oferece o ZIP quando o projeto tem exemplos. O mesmo vale para a leitura por código de `reading_agents.py`, hoje usada só pela API, pelos testes e por `scripts/benchmark_agentes.py`.
+
 ## Pipeline CAD
 
 `ezdxf.readfile` e auditoria estrutural; renderização do Model Space pelo backend SVG do ezdxf; extração de INSERT com MINSERT expandido e transformações aninhadas. A matriz de saída do próprio renderizador é usada para associar coordenadas WCS às posições na planta. Atributos dos ancestrais são herdados, com sobrescrita por atributos do filho. Layer 0 herda o layer da inserção.
@@ -127,7 +129,7 @@ Evolução recomendada: validar CAD reais e converter no Windows; ampliar casos 
 `cad_review.py` implementa prévia/confirmação CAD. `zones.py` fornece o critério
 espacial comum: centro da ocorrência dentro de retângulo normalizado por página.
 `storage.py` cuida da pasta fixa, snapshots, manifesto de backup e importação.
-`static/management.js` mantém os novos controles atrás dos menus existentes.
+`modules/management.js` traz as telas: Gerenciar plantas e projetos, Áreas excluídas e Dados e backup.
 
 A migração adiciona `archived` e `version` a projects, `removed` e `version` a
 files e a tabela `exclusion_zones`. IDs e estados existentes não são recriados.
@@ -283,6 +285,13 @@ Os módulos separam projetos, diálogos, busca, revisão, visualizador, espaço 
 trabalho, marcação/histórico, navegação, acervo, nomenclatura, comandos, gestão,
 símbolo + texto, tarefas e levantamento automático (`survey.js`). Os arquivos são servidos localmente, sem bundler ou CDN.
 
+**Cada ação tem um lugar só na tela.** Os botões de menu são declarados em
+`templates/index.html`; o módulo da ação só liga o botão. Ctrl+K não é um segundo lugar:
+a lista em `commands.js` aciona o mesmo botão, com o mesmo nome, ou chama a função de uma
+ação que só tem atalho. Uma janela não repete o botão de outra: ela diz onde a ação fica.
+Ferramenta que precisa de planta chama `requestPlant`, que avisa e abre Projetos e arquivos.
+`tests/test_menus_ui.js` confere os menus; ao incluir uma ação, atualize a lista nele.
+
 `static/styles.css` é o único arquivo de estilo, também usado pelo banco de
 referências. Cores e medidas são variáveis no topo do arquivo; os componentes só
 usam essas variáveis. Os ícones Lucide ficam declarados uma vez no início de
@@ -314,7 +323,7 @@ em lista vazia, sem impedir a importação de arquivos do usuário.
 ## Consolidação de precisão 0.12 + 0.13 (v0.13.1)
 
 `quality.py` conecta o avaliador existente às rotas de gabaritos e relatórios.
-`modules/quality.js` instala o acesso em Ferramentas/Ctrl+K, a seleção de escopos,
+`modules/quality.js` traz a janela Precisão (sensibilidade, limiar e gabarito), a seleção de escopos,
 a avaliação por tarefas e a inspeção de erros no visualizador. A navegação para
 uma posição muda apenas a vista e desenha um guia; nenhuma marcação é criada.
 

@@ -190,12 +190,12 @@ def register(app,Problem,data,file_row,rules_for):
         with connect(app.config['DB_PATH']) as db:
             file = file_row(db, id)
             if file['kind']!='pdf' or file['status']!='ready':
-                raise Problem('Abra uma prancha PDF pronta.')
+                raise Problem('Abra uma planta em PDF pronta.')
             if type(page_number)!=int or not 0<=page_number<len(json.loads(file['metadata'])['pages']):
                 raise Problem('Página inválida.')
             masks, rules, marks = snapshot(db, file, page_number)
             catalog = {r['id']:(r['name'],r['discipline']) for r in db.execute('SELECT id,name,discipline FROM catalog')}
-        with app.extensions['analysis_compute'](10,'Lendo a prancha…',sources=[(file['path'],file['sha256'])]):
+        with app.extensions['analysis_compute'](10,'Lendo a planta…',sources=[(file['path'],file['sha256'])]):
             result = analyze(file['path'], page_number, masks, rules, marks, catalog,
                              diagnostics=body.get('diagnostics') is True)
         validated = result['validated']

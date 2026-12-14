@@ -140,7 +140,7 @@ td .fold,th .fold{height:auto;padding:0}
 .nav-rail a{display:grid;place-items:center;height:var(--bar);margin:0 -12px 4px;border-bottom:1px solid var(--nav-border)}
 .nav-rail img{width:auto;height:32px;mix-blend-mode:lighten} /* apaga o fundo azul do PNG sobre o menu */
 .nav-rail button{width:40px;padding:0;color:#fff;--b-bg:transparent;--b-line:transparent;--b-line-hover:transparent;--b-bg-hover:rgba(255,255,255,.1)}
-.nav-rail [aria-current]{--b-bg:var(--nav-active);--b-bg-hover:var(--nav-active)}
+.nav-rail [aria-expanded=true]{--b-bg:var(--nav-active);--b-bg-hover:var(--nav-active)}
 .nav-rail :focus-visible{box-shadow:0 0 0 2px #fff}
 .nav-rail .i{width:20px;height:20px}
 #railHelp{margin-top:auto}
@@ -164,8 +164,7 @@ kbd{margin-left:auto;padding:0 6px;border:1px solid var(--border);border-radius:
 #pageSelect{max-width:180px}
 body:not(.has-plant) #pageSelect{display:none}
 
-.sheet-strip{display:flex;align-items:center;gap:8px}
-.sheet-tabs{flex:0 1 auto;height:auto;min-height:40px;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.sheet-tabs{flex:none;align-self:flex-start;max-width:100%;height:auto;min-height:40px;overflow-x:auto;scrollbar-width:thin}
 .sheet-tabs:empty{display:none}
 .sheet-tab{display:flex;flex:0 1 auto;min-width:140px;max-width:280px;border-radius:4px;color:var(--muted)}
 .sheet-tab.active{background:var(--primary);color:#fff}
@@ -182,9 +181,7 @@ body:not(.has-plant) #pageSelect{display:none}
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px;border-bottom:1px solid var(--border)}
 .toolbar>button{padding:0 16px}
 .toolbar-end{display:flex;gap:4px;margin-left:auto}
-@container (max-width:899px){
-  .toolbar .more{display:none}
-}
+/* A barra da planta fica em uma linha: primeiro perde folga, depois ícones e textos repetidos no título. */
 @container (max-width:849px){
   .toolbar>button{padding:0 10px}
   .toolbar .tabs button{padding:0 8px}
@@ -193,7 +190,14 @@ body:not(.has-plant) #pageSelect{display:none}
 }
 @container (max-width:749px){
   .toolbar{gap:6px}
-  :is(#autoBtn,#surveyBtn) .i{display:none}
+  #surveyBtn .i{display:none}
+}
+@container (max-width:714px){
+  .toolbar .more{display:none}
+}
+@container (max-width:634px){
+  .toolbar [data-mode=count] span,#toolsMenuBtn .i{display:none}
+  .toolbar-end .icon-btn{width:28px}
 }
 .context-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--primary-soft);font-size:var(--t13)}
 .context-bar>span{flex:1;min-width:120px}
@@ -364,8 +368,8 @@ dialog .panel-head{padding:8px 8px 8px 20px;border-bottom:1px solid var(--border
 .management-item,.management-current,.sheet-reference-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 :is(.management-item,.management-current)>:first-child,.sheet-reference-copy{flex:1;min-width:0}
 .management-item small,.sheet-reference-copy>*{display:block}
-.management-actions,.rail-dialog-actions,.pilot-actions,.quality-actions,.library-empty,#qualityErrors{display:flex;flex-wrap:wrap;gap:8px}
-.library-empty>:is(h3,p){width:100%}
+.management-actions,.quality-actions,#qualityErrors{display:flex;flex-wrap:wrap;gap:8px}
+#dialogContent .tabs button{flex:1}
 #dialogContent .source-list label{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:2px 10px;padding:10px 12px;font-size:var(--t13);cursor:pointer}
 #dialogContent .source-list label+label{margin:0;border-top:1px solid var(--border)}
 .source-list small{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -394,7 +398,7 @@ body.focus-mode .workspace{padding:12px}
 body.focus-mode .drawing-layout{grid-template-columns:minmax(0,1fr)}
 body.focus-mode :is(.page-head,.review,.sidebar),body.sidebar-collapsed .sidebar{display:none}
 body.presentation-mode{padding:0}
-body.presentation-mode :is(.nav-rail,.topbar,.sheet-strip,#focusBtn){display:none}
+body.presentation-mode :is(.nav-rail,.topbar,.sheet-tabs,#focusBtn){display:none}
 body.presentation-mode .shell{height:100dvh}
 body.presentation-mode .workspace{padding:0}
 body.presentation-mode .canvas-workbench{border:0;border-radius:0}

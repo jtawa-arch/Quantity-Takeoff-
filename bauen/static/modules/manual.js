@@ -89,7 +89,6 @@ async function saveProject(){
   $('saveStatus').textContent='Salvo às '+time;toast('Projeto salvo às '+time+'.');
  },'Salvando projeto…');
 }
-$('saveBtn').onclick=saveProject;
 
 function hasManualWrites(){return pending>0;}
 function awaitManualWrites(){return queue;}
