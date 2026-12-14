@@ -86,7 +86,7 @@ class ZoneTests(Base):
         template={'x':38/420,'y':48/300,'width':24/420,'height':32/300}
         counted=self.post(f'/files/{self.file}/auto-count-pdf',dict(page=0,category_id='SDAI-001',template=template,min_score=.92,save_template=True))
         self.assertEqual(counted.status_code,200,counted.json)
-        self.assertEqual((counted.json['found'],counted.json['confirmed']),(2,2))
+        self.assertEqual((counted.json['found'],counted.json['pending']),(2,2))
         self.assertEqual(counted.json['diagnostics']['excluded_zones'],1)
         ids=[t['id'] for t in self.get(f'/projects/{self.project}/templates').json]
         library=self.post(f'/projects/{self.project}/templates/run',dict(file_id=self.file,page=0,template_ids=ids))
@@ -189,11 +189,14 @@ class CadTests(Base):
         self.assertEqual(self.post(f'/files/{file}/auto-count-cad',dict(body,preview_token=preview.json['preview_token'])).status_code,409)
         preview=self.post(f'/files/{file}/auto-count-cad/preview',body).json
         counted=self.post(f'/files/{file}/auto-count-cad',dict(body,preview_token=preview['preview_token']))
-        self.assertEqual(counted.status_code,200,counted.json);self.assertEqual(counted.json['confirmed'],3)
-        rows=self.get(f'/files/{file}/marks').json
-        self.assertEqual(sum(m['status']=='pending' for m in rows),2)
+        self.assertEqual(counted.status_code,200,counted.json);self.assertEqual(counted.json['pending'],3)
+        rows=self.get(f'/files/{file}/marks').json;found=[m for m in rows if m['category_id']=='SDAI-001']
+        self.assertEqual(len(found),3);self.assertTrue(all(m['status']=='pending' and m['attrs']['score']==1 for m in found))
         again=self.post(f'/files/{file}/auto-count-cad/preview',body).json
-        self.assertEqual(again['counts']['will_update'],0);self.assertEqual(again['counts']['already_confirmed'],3)
+        self.assertEqual(again['counts']['will_update'],0);self.assertEqual(again['counts']['already_pending'],3)
+        self.patch('/marks',{'changes':[{'id':m['id'],'version':m['version']} for m in found],'updates':{'status':'confirmed'}})
+        again=self.post(f'/files/{file}/auto-count-cad/preview',body).json
+        self.assertEqual((again['counts']['will_update'],again['counts']['already_confirmed']),(0,3))
 
     def test_previously_confirmed_hidden_blocks_leave_totals_only_after_explicit_review(self):
         file=self.cad();rows=self.get(f'/files/{file}/marks').json
@@ -217,7 +220,7 @@ class CadTests(Base):
         self.assertEqual(result.status_code,400,result.json)
         self.assertTrue(all(m['status']=='pending' for m in self.get(f'/files/{file}/marks').json))
 
-    def test_cad_never_confirms_rejected_zone_or_outside_page_candidates(self):
+    def test_cad_search_skips_rejected_zone_and_outside_page_blocks(self):
         file=self.cad();rows=self.get(f'/files/{file}/marks').json
         eligible=self.post(f'/files/{file}/auto-count-cad/preview',dict(category_id='SDAI-001',sources=self.get(f'/files/{file}/auto-sources').json)).json['eligible_ids']
         active=[m for m in rows if m['id'] in eligible]
@@ -231,7 +234,7 @@ class CadTests(Base):
         self.assertEqual(preview['counts']['will_update'],0)
         self.assertEqual(preview['counts']['outside_page'],1);self.assertEqual(preview['counts']['rejected'],2)
         counted=self.post(f'/files/{file}/auto-count-cad',dict(body,preview_token=preview['preview_token']))
-        self.assertEqual(counted.json['confirmed'],0)
+        self.assertEqual(counted.json['pending'],0)
 
 
 class StorageTests(Base):

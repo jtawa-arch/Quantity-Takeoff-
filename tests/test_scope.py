@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from bauen.app import create_app
 from bauen.db import connect
 from bauen.nomenclature_codes import code_for
+from bauen.signature import Matches
 
 H = {'X-Bauen-Client': '1'}
 WIDE = ('SDAI', 'TELECOM', 'CFTV')
@@ -99,9 +100,9 @@ class ScopeTest(unittest.TestCase):
         with connect(self.app.config['DB_PATH']) as db:
             db.execute("""INSERT INTO marks(id,file_id,page,x,y,category_id,source,source_key,created,updated)
                           VALUES('tm',?,0,.5,.5,'TEL-RJ45','pdf-text','t:1','now','now')""", (self.file,))
-        match = dict(x=.5, y=.5, score=.98, raw_similarity=.98, shape=.95, angle=0, scale=1, review_required=True)
+        match = dict(x=.5, y=.5, score=.98, angle=0, scale=1)
         sdai = self.open()
-        with patch('bauen.app.find_hybrid_matches', return_value=([match], {'vector': 1, 'raster': 0, 'both': 0})):
+        with patch('bauen.app.search', return_value=Matches([match], {'layer': 'vector', 'seconds': 0})):
             found = sdai.post(f'/api/v1/files/{self.file}/auto-count-pdf', headers=H, json=dict(
                 page=0, category_id='SDAI-003', template=dict(x=.48, y=.48, width=.04, height=.04)))
         self.assertEqual((found.json['found'], found.json['linked_to_text']), (1, 0), found.json)

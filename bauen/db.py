@@ -46,64 +46,82 @@ def reference_symbols():
     manifest=Path(__file__).resolve().parent/'static'/'reference_library'/'manifesto.json'
     return json.loads(manifest.read_text(encoding='utf-8')).get('symbols',[]) if manifest.is_file() else []
 
+# Colunas criadas depois da primeira versão: entram sem mexer no que já está salvo.
+ADDED = {'projects':{'archived':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
+                     'settings':"TEXT NOT NULL DEFAULT '{}'"},
+         'files':{'removed':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1'}}
+
+def layout(db):
+    """Tabelas e colunas de um banco."""
+    names=[r['name'] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+    return {name:{r['name'] for r in db.execute('PRAGMA table_info('+name+')')} for name in names}
+
+def outdated(path):
+    """Diz se falta alguma tabela ou coluna desta versão. O backup vem antes da atualização."""
+    with connect(':memory:') as new:
+        schema(new);expected=layout(new)
+    with connect(path) as db:current=layout(db)
+    return any(columns-current.get(table,set()) for table,columns in expected.items())
+
+def schema(db):
+    db.executescript('''
+    CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
+      name TEXT NOT NULL,kind TEXT NOT NULL,sha256 TEXT NOT NULL,path TEXT NOT NULL,converted_path TEXT,
+      status TEXT NOT NULL,metadata TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(project_id,sha256));
+    CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY,discipline TEXT NOT NULL,name TEXT NOT NULL,color TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS marks(id TEXT PRIMARY KEY,file_id TEXT NOT NULL REFERENCES files(id),
+      page INTEGER NOT NULL,x REAL NOT NULL,y REAL NOT NULL,category_id TEXT REFERENCES catalog(id),
+      source TEXT NOT NULL,source_key TEXT NOT NULL,block TEXT NOT NULL DEFAULT '',layer TEXT NOT NULL DEFAULT '',
+      attrs TEXT NOT NULL DEFAULT '{}',status TEXT NOT NULL DEFAULT 'pending',note TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL,updated TEXT NOT NULL,UNIQUE(file_id,source_key));
+    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id TEXT NOT NULL,
+      action TEXT NOT NULL,entity_id TEXT NOT NULL,before_json TEXT,after_json TEXT,created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS symbol_templates(
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+      file_id TEXT NOT NULL REFERENCES files(id),
+      page INTEGER NOT NULL,category_id TEXT NOT NULL REFERENCES catalog(id),
+      x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,
+      created TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS templates_project ON symbol_templates(project_id,category_id);
+    CREATE TABLE IF NOT EXISTS pilot_labels(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
+      file_id TEXT NOT NULL REFERENCES files(id),page INTEGER NOT NULL,category_id TEXT NOT NULL REFERENCES catalog(id),
+      x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,label TEXT NOT NULL,
+      crop_path TEXT NOT NULL,created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS nomenclature_rules(
+      id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
+      pattern TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES catalog(id),
+      family TEXT NOT NULL,port_mode TEXT NOT NULL,port_value INTEGER NOT NULL DEFAULT 0,
+      compatible_categories TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1,
+      created TEXT NOT NULL, UNIQUE(project_id,pattern));
+    CREATE INDEX IF NOT EXISTS nomenclature_project ON nomenclature_rules(project_id,active);
+    CREATE INDEX IF NOT EXISTS marks_file ON marks(file_id);
+    CREATE INDEX IF NOT EXISTS pilot_labels_project ON pilot_labels(project_id,category_id,label);
+    CREATE TABLE IF NOT EXISTS exclusion_zones(
+      id TEXT PRIMARY KEY,file_id TEXT NOT NULL REFERENCES files(id),page INTEGER NOT NULL,
+      name TEXT NOT NULL,x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS zones_file ON exclusion_zones(file_id,page);
+    CREATE TABLE IF NOT EXISTS quality_ground_truth(
+      id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
+      name TEXT NOT NULL,created TEXT NOT NULL,sha256 TEXT NOT NULL UNIQUE,
+      truth_json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS quality_runs(
+      id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
+      ground_truth_id TEXT NOT NULL REFERENCES quality_ground_truth(id),
+      name TEXT NOT NULL,created TEXT NOT NULL,prediction_sha256 TEXT NOT NULL,
+      prediction_json TEXT NOT NULL,result_json TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS quality_runs_project ON quality_runs(project_id,created);
+    ''')
+    # Additive upgrade: existing decisions, primary keys and audit stay intact.
+    for table,columns in ADDED.items():
+        existing={r['name'] for r in db.execute('PRAGMA table_info('+table+')')}
+        for name,definition in columns.items():
+            if name not in existing:db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+
 def init(path):
     with connect(path) as db:
-        db.executescript('''
-        PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,created TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
-          name TEXT NOT NULL,kind TEXT NOT NULL,sha256 TEXT NOT NULL,path TEXT NOT NULL,converted_path TEXT,
-          status TEXT NOT NULL,metadata TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(project_id,sha256));
-        CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY,discipline TEXT NOT NULL,name TEXT NOT NULL,color TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS marks(id TEXT PRIMARY KEY,file_id TEXT NOT NULL REFERENCES files(id),
-          page INTEGER NOT NULL,x REAL NOT NULL,y REAL NOT NULL,category_id TEXT REFERENCES catalog(id),
-          source TEXT NOT NULL,source_key TEXT NOT NULL,block TEXT NOT NULL DEFAULT '',layer TEXT NOT NULL DEFAULT '',
-          attrs TEXT NOT NULL DEFAULT '{}',status TEXT NOT NULL DEFAULT 'pending',note TEXT NOT NULL DEFAULT '',
-          version INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL,updated TEXT NOT NULL,UNIQUE(file_id,source_key));
-        CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id TEXT NOT NULL,
-          action TEXT NOT NULL,entity_id TEXT NOT NULL,before_json TEXT,after_json TEXT,created TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS symbol_templates(
-          id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
-          file_id TEXT NOT NULL REFERENCES files(id),
-          page INTEGER NOT NULL,category_id TEXT NOT NULL REFERENCES catalog(id),
-          x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,
-          created TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS templates_project ON symbol_templates(project_id,category_id);
-        CREATE TABLE IF NOT EXISTS pilot_labels(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
-          file_id TEXT NOT NULL REFERENCES files(id),page INTEGER NOT NULL,category_id TEXT NOT NULL REFERENCES catalog(id),
-          x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,label TEXT NOT NULL,
-          crop_path TEXT NOT NULL,created TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS nomenclature_rules(
-          id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
-          pattern TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES catalog(id),
-          family TEXT NOT NULL,port_mode TEXT NOT NULL,port_value INTEGER NOT NULL DEFAULT 0,
-          compatible_categories TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1,
-          created TEXT NOT NULL, UNIQUE(project_id,pattern));
-        CREATE INDEX IF NOT EXISTS nomenclature_project ON nomenclature_rules(project_id,active);
-        CREATE INDEX IF NOT EXISTS marks_file ON marks(file_id);
-        CREATE INDEX IF NOT EXISTS pilot_labels_project ON pilot_labels(project_id,category_id,label);
-        CREATE TABLE IF NOT EXISTS exclusion_zones(
-          id TEXT PRIMARY KEY,file_id TEXT NOT NULL REFERENCES files(id),page INTEGER NOT NULL,
-          name TEXT NOT NULL,x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,
-          version INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS zones_file ON exclusion_zones(file_id,page);
-        CREATE TABLE IF NOT EXISTS quality_ground_truth(
-          id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
-          name TEXT NOT NULL,created TEXT NOT NULL,sha256 TEXT NOT NULL UNIQUE,
-          truth_json TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS quality_runs(
-          id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),
-          ground_truth_id TEXT NOT NULL REFERENCES quality_ground_truth(id),
-          name TEXT NOT NULL,created TEXT NOT NULL,prediction_sha256 TEXT NOT NULL,
-          prediction_json TEXT NOT NULL,result_json TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS quality_runs_project ON quality_runs(project_id,created);
-        ''')
-        # Additive upgrade: existing decisions, primary keys and audit stay intact.
-        for table,columns in {'projects':{'archived':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1'},
-                              'files':{'removed':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1'}}.items():
-            existing={r['name'] for r in db.execute('PRAGMA table_info('+table+')')}
-            for name,definition in columns.items():
-                if name not in existing:db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        db.execute('PRAGMA journal_mode=WAL');schema(db)
         db.executemany('INSERT OR IGNORE INTO catalog VALUES(?,?,?,?)',CATALOG)
         # Enrich built-in categories from visually identified legend references.
         # Reference samples are NOT annotations of counted devices and are never

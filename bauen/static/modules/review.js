@@ -1,6 +1,6 @@
-import { $, state, ns, statusNames, statusTone, esc, icon, disciplines, equipmentName } from './context.js';
+import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName } from './context.js';
 import {register,useActions} from './registry.js';
-const {api,applyView,awaitManualWrites,modal,recordEdit,renderZones,run,setReviewCollapsed,showReviewTab,syncManualUI}=useActions(["api", "applyView", "awaitManualWrites", "modal", "recordEdit", "renderZones", "run", "setReviewCollapsed", "showReviewTab", "syncManualUI"]);
+const {api,applyView,awaitManualWrites,modal,recordEdit,renderZones,run,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "awaitManualWrites", "modal", "recordEdit", "renderZones", "run", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
 export function initialize(){
 const markerPrefs={style:localStorage.getItem('bauen-marker-style')||'ring',size:Number(localStorage.getItem('bauen-marker-size'))||5,labels:localStorage.getItem('bauen-marker-labels')||'selected'};
 if(!['ring','solid','dot'].includes(markerPrefs.style))markerPrefs.style='ring';if(![5,8,12].includes(markerPrefs.size))markerPrefs.size=8;if(!['selected','none','zoom'].includes(markerPrefs.labels))markerPrefs.labels='selected';
@@ -25,6 +25,36 @@ async function renderSummary(){
 }
 function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
 function visibleMarks(){const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value;return state.marks.filter(m=>{if(m.page!==state.page||(status!=='all'&&m.status!==status)||(layer&&m.layer!==layer))return false;if(!search)return true;const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);});}
+// Where an occurrence came from and how much it resembles the sample.
+const origins={cad:'Bloco CAD','pdf-text':'Identificação por texto','pdf-auto':'Busca automática'};
+function origin(m){return (origins[m.source]||'Marcação manual')+(m.attrs?.score?` · ${m.source==='pdf-text'?'confiança':'semelhança'} ${percent(m.attrs.score)}%`:'');}
+function evidence(m){
+ const a=m.attrs||{};
+ if(!a.score||a.coverage===undefined)return '';
+ return `Giro de ${Math.round(a.angle||0)}° · escala ${(a.scale||1).toLocaleString('pt-BR',{maximumFractionDigits:2})} · ${percent(a.coverage)}% dos traços da amostra estão no local · ${percent(a.precision)}% dos traços do local são da amostra`;
+}
+const divergent=m=>m.attrs?.nomenclature_validation?.outcome==='conflict';
+
+// Pending findings on this list at or above the project's threshold.
+let thresholdProject=null;
+function aboveThreshold(){const limit=Number($('confidence').value);return visibleMarks().filter(m=>m.status==='pending'&&m.category_id&&m.attrs?.score&&percent(m.attrs.score)>=limit&&!divergent(m));}
+function renderConfidence(rows){
+ if(thresholdProject!==state.project){thresholdProject=state.project;$('confidence').value=percent(settings().threshold);}
+ const scored=rows.some(m=>m.status==='pending'&&m.attrs?.score);
+ $('confidenceBar').hidden=!scored;if(!scored)return;
+ const total=aboveThreshold().length;$('confirmAbove').textContent=`Confirmar ${total.toLocaleString('pt-BR')}`;$('confirmAbove').disabled=!total;
+}
+$('confidence').oninput=()=>renderConfidence(visibleMarks());
+$('confidence').onchange=()=>{
+ const field=$('confidence'),value=Math.round(Number(field.value));
+ field.value=value>=65&&value<=100?value:percent(settings().threshold);
+ renderConfidence(visibleMarks());saveSettings({threshold:Number(field.value)/100}).catch(e=>toast(e.message));
+};
+$('confirmAbove').onclick=()=>{
+ const ids=aboveThreshold().map(m=>m.id),limit=$('confidence').value,apart=visibleMarks().filter(m=>m.status==='pending'&&divergent(m)).length;
+ modal(`Confirmar todos acima de ${limit}%`,`<p><b>${count(ids.length,'ocorrência pendente','ocorrências pendentes')}</b> desta página, com ${limit}% ou mais de semelhança, ${ids.length===1?'passa':'passam'} a contar no quantitativo.</p>${apart?`<p>${count(apart,'divergente continua pendente','divergentes continuam pendentes')}.</p>`:''}<p class="muted">Confira antes se não há símbolos de legenda ou de detalhe entre elas. Ctrl+Z desfaz.</p>`,()=>changeMarks(ids,{status:'confirmed'}),`Confirmar ${ids.length.toLocaleString('pt-BR')}`);
+};
+
 let reviewSelectionKey='',reviewAnchorId=null;
 function renderRows(preferredAnchor=null){
  syncManualUI();
@@ -46,14 +76,12 @@ function renderRows(preferredAnchor=null){
  }
  $('rows').innerHTML=rendered.map(m=>{
   const c=category(m),validation=m.attrs?.nomenclature_validation;
-  const source=m.source==='cad'?'Bloco CAD':m.source==='pdf-text'?'Identificação por texto':m.source==='pdf-auto'?'Busca automática · semelhança '+Math.round((m.attrs?.score||0)*100)+'%' :'Marcação manual';
-  const geometry=m.attrs?.engine==='geometry-v2'?`Rotação: ${m.attrs.angle||0}° · escala: ${m.attrs.scale||1} · traços: ${m.attrs.matched_paths}/${m.attrs.sample_paths}. Semelhança não é probabilidade de acerto.`:'';
-  const evidence={matched:'símbolo + texto',text_only:'somente texto'}[validation?.outcome];
+  const text={matched:'símbolo + texto',text_only:'somente texto'}[validation?.outcome];
   const name=c?.name||'Classificar equipamento',join=parts=>esc(parts.filter(Boolean).join(' · '));
-  const badges=`<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>${validation?.outcome==='conflict'?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}`;
-  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${join([validation?.code,name])}<small>${join([disciplines().length>1&&c?.discipline,m.block||m.note])}</small></td><td title="${esc(geometry)}">${join([m.layer,source,evidence])}</td><td class="num">${m.page+1}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" title="Localizar e inspecionar" aria-label="Localizar e inspecionar">${icon('locate-fixed')}</button></td></tr>`;
+  const badges=`<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}`;
+  return `<tr class="${selected.has(m.id)?'selected':''}"><td><input type="checkbox" data-check="${m.id}" ${selected.has(m.id)?'checked':''} aria-label="Selecionar ${esc(c?.name||m.block||'ocorrência')}"></td><td>${join([validation?.code,name])}<small>${join([disciplines().length>1&&c?.discipline,m.block||m.note])}</small></td><td title="${esc(evidence(m))}">${join([m.layer,origin(m),text])}</td><td class="num">${m.page+1}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" title="Localizar e inspecionar" aria-label="Localizar e inspecionar">${icon('locate-fixed')}</button></td></tr>`;
  }).join('');
- $('tableEmpty').hidden=!!rows.length;
+ $('tableEmpty').hidden=!!rows.length;renderConfidence(rows);
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));
  $('selectAll').indeterminate=rows.some(m=>selected.has(m.id))&&!$('selectAll').checked;
  $('tableFoot').textContent=`${Math.min(state.limit,rows.length)} de ${rows.length} ocorrências nesta página`;
@@ -85,10 +113,15 @@ function renderRows(preferredAnchor=null){
 }
 function renderMarkers(){
  if(typeof renderZones==='function')renderZones();
- const group=$('markers'),notice=$('markerStatus');group.replaceChildren();notice.hidden=true;
+ const group=$('markers'),notice=$('markerStatus');group.replaceChildren();$('foundMarkers').replaceChildren();notice.hidden=true;
  if(!$('showMarks').checked)return;
  const matrix=$('plan').getScreenCTM(),scale=matrix?Math.hypot(matrix.a,matrix.b)||1:1;
  const radius=markerPrefs.size/scale;
+ // Findings of a search still in progress: only shown, not saved yet.
+ if(state.found?.file===state.file?.id&&state.found?.page===state.page){
+  const v=state.view,seen=state.found.points.map(([x,y])=>[x*state.baseW,y*state.baseH]).filter(([x,y])=>x>=v.x&&x<=v.x+v.w&&y>=v.y&&y<=v.y+v.h);
+  $('foundMarkers').append(...seen.slice(0,1000).map(([x,y])=>{const dot=document.createElementNS(ns,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r',radius);return dot;}));
+ }
  const layout=BauenMarkers.plan(visibleMarks(),state.selected,state.view,state.baseW,state.baseH,radius*1.5);
  if(layout.omitted){
   notice.textContent=`${layout.rows.length} de ${layout.total} marcações nesta área · ${layout.pending} pendente(s) exibido(s). Amplie para ver as demais.`;
@@ -123,10 +156,11 @@ function renderMarkers(){
 for(const id of ['search','statusFilter','layerFilter'])$(id).addEventListener(id==='search'?'input':'change',()=>{state.selected.clear();state.limit=200;renderRows();renderMarkers();});
 $('selectAll').onchange=e=>{const rows=visibleMarks();rows.forEach(m=>e.target.checked?state.selected.add(m.id):state.selected.delete(m.id));renderRows(rows[0]?.id);renderMarkers();};
 $('clearBtn').onclick=()=>{state.selected.clear();renderRows();renderMarkers();};$('moreRows').onclick=()=>{state.limit+=200;renderRows();};$('showMarks').onchange=renderMarkers;
-async function changeSelected(updates){
+function changeSelected(updates){return changeMarks([...state.selected],updates);}
+async function changeMarks(ids,updates){
  await awaitManualWrites();
- const file=state.file.id;
- const rows=state.marks.filter(m=>state.selected.has(m.id));
+ const file=state.file.id,wanted=new Set(ids);
+ const rows=state.marks.filter(m=>wanted.has(m.id));
  const items=rows.map(m=>({id:m.id,page:m.page,before:Object.fromEntries(Object.keys(updates).map(k=>[k,m[k]])),after:{...updates}})).filter(m=>JSON.stringify(m.before)!==JSON.stringify(m.after));
  if(!items.length)return;
  $('saveStatus').textContent='Salvando…';
@@ -141,6 +175,6 @@ $('classifyBtn').onclick=()=>run(()=>changeSelected({category_id:$('category').v
 $('confirmBtn').onclick=()=>{const count=state.selected.size;modal('Confirmar levantamento',`<p>Confirmar <strong>${count} ocorrência(s)</strong> selecionada(s)?</p><p>Confira se os pontos pertencem à área da planta e representam equipamentos. Exclua símbolos da legenda, detalhes repetidos e componentes de conjuntos contados como unidade.</p>`,async()=>{await changeSelected({status:'confirmed'});},'Confirmar seleção');};
 $('rejectBtn').onclick=()=>run(()=>changeSelected({status:'rejected'}));$('pendingBtn').onclick=()=>run(()=>changeSelected({status:'pending'}));
 $('noteBtn').onclick=()=>{const selected=state.marks.filter(m=>state.selected.has(m.id));modal('Observação da seleção',`<label>Observação<textarea id="noteText" rows="4" maxlength="2000">${esc(selected.length===1?selected[0].note:'')}</textarea></label><p class="muted">Será aplicada às ${selected.length} ocorrências selecionadas.</p>`,()=>changeSelected({note:$('noteText').value}));};
-function focusMark(mark){state.selected=new Set([mark.id]);const width=180,height=width*$('viewer').clientHeight/$('viewer').clientWidth;state.view={x:mark.x*state.baseW-width/2,y:mark.y*state.baseH-height/2,w:width,h:height};applyView();renderRows();modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${mark.source==='cad'?'Leitura de INSERT':mark.source==='pdf-auto'?'Reconhecimento por amostra':'Marcação manual'}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);}
+function focusMark(mark){state.selected=new Set([mark.id]);const width=180,height=width*$('viewer').clientHeight/$('viewer').clientWidth;state.view={x:mark.x*state.baseW-width/2,y:mark.y*state.baseH-height/2,w:width,h:height};applyView();renderRows();modal('Detalhes da ocorrência',`<p><b>${esc(category(mark)?.name||'Sem classificação')}</b> <span class="badge ${statusTone[mark.status]}">${statusNames[mark.status]}</span></p><p>Bloco: ${esc(mark.block||'—')}<br>Layer: ${esc(mark.layer||'—')}<br>Origem: ${esc(origin(mark))}${evidence(mark)?'<br>'+esc(evidence(mark)):''}</p><h3>Atributos e coordenadas</h3><pre>${esc(JSON.stringify(mark.attrs,null,2))}</pre><p>${esc(mark.note)}</p>`);}
 
 }

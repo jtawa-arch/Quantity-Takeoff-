@@ -90,7 +90,8 @@ referências sem rótulos completos.
 
 `python scripts/comparar_motor.py --saida resultado-novo.json` reproduz um caso
 sintético e um recorte ICDA anotado por inspeção visual do assistente. Os escopos
-ficam em `benchmarks/`. Essa execução usa correspondência um a um em pontos PDF,
+ficam em `benchmarks/`. Sem a planta ICDA na pasta, esse caso é pulado com um aviso. Com
+`--motor-root`, o mesmo roteiro roda em uma versão anterior, para comparação. Essa execução usa correspondência um a um em pontos PDF,
 mas não declara um gabarito humano completo nem uma taxa de acerto em campo.
 Resultados e limites estão em [MOTOR_v0.12.0.md](MOTOR_v0.12.0.md).
 

@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 
 from bauen.app import create_app
 from bauen import __version__
+from bauen.signature import Matches
 from bauen.text_validation import code_for, default_rules, deduplicate_labels, reconcile
 
 H = {'X-Bauen-Client':'1'}
@@ -143,9 +144,8 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(self.run_validation(apply=True).json['applied']['text_pending'],2)
         initial=self.client.get(f'/api/v1/files/{self.file}/marks').json
         self.assertEqual(len(initial),2)
-        candidate={'x':.218,'y':.266,'score':.98,'raw_similarity':.98,
-                   'shape':.95,'angle':0,'scale':1,'method':'raster','review_required':False}
-        with patch('bauen.app.find_hybrid_matches',return_value=([candidate],{'vector':0,'raster':1,'both':0})):
+        candidate={'x':.218,'y':.266,'score':.98,'angle':0,'scale':1,'method':'raster-ncc'}
+        with patch('bauen.app.search',return_value=Matches([candidate],{'layer':'raster','seconds':0})):
             result=self.client.post(f'/api/v1/files/{self.file}/auto-count-pdf',
                 json={'page':0,'category_id':'TEL-002','template':{'x':.20,'y':.24,'width':.05,'height':.05}},headers=H)
         self.assertEqual(result.status_code,200,result.json)

@@ -10,7 +10,7 @@ import zipfile
 
 from flask import jsonify, send_file
 from .db import connect, audit, uid, now
-from . import zones, storage
+from . import settings, storage, zones
 
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
@@ -42,7 +42,7 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
             db.execute('UPDATE projects SET name=?,archived=?,version=version+1 WHERE id=?',(name,int(archived),id))
             result=dict(db.execute('SELECT * FROM projects WHERE id=?',(id,)).fetchone())
             audit(db,id,'project.manage',id,dict(row),result)
-        return jsonify(result)
+        return jsonify(settings.public(result))
 
     @app.patch('/api/v1/files/<id>')
     def file_manage(id):

@@ -3,6 +3,8 @@
 **Novidade 0.19.0:** nesta fase o sistema trabalha só com **SDAI**. Catálogo,
 quantitativo e exportação mostram apenas essa disciplina. Marcações de outras
 disciplinas continuam guardadas no projeto, e a tela informa quantas são.
+**Buscar iguais** ficou bem mais rápido e mostra os achados na planta enquanto
+trabalha. Tudo o que ele encontra entra como **pendente**, com a semelhança em %.
 
 **Novidade 0.18.0:** visual claro, com as quantidades em tabela por disciplina e o
 total do projeto sempre visível. O projeto é escolhido no cabeçalho. O menu
@@ -65,13 +67,16 @@ Veja [a consolidação dos objetivos](docs/CONSOLIDACAO_0.12_0.13.md).
 ## O que muda no uso diário
 
 - Inicie a busca por amostra, biblioteca ou símbolo + texto e acompanhe o painel
-  abaixo da planta. Você pode ampliar, mover e trocar a planta durante a análise.
+  abaixo da planta. Os símbolos já encontrados aparecem na planta enquanto a busca
+  continua. Você pode ampliar, mover e trocar a planta durante a análise.
 - O painel mostra as etapas reais concluídas. O percentual é uma referência de
   etapas, não uma previsão de tempo restante. OCR mostra regiões e recortes lidos.
 - Cancelar interrompe na próxima etapa segura; a operação atual pode levar algum
   tempo para responder. Nenhum resultado é gravado até o cálculo terminar.
-- Se você editar o levantamento enquanto a busca calcula, a operação termina com
-  aviso de dados alterados e não aplica o resultado antigo. Suas edições ficam salvas.
+- Você pode marcar, confirmar e excluir durante a busca de símbolos: no fim, os
+  achados são conciliados com o que mudou. Nas leituras de texto e na medição de
+  precisão, uma edição no meio descarta o cálculo, e a tela avisa. Suas edições
+  ficam salvas nos dois casos.
 - Recarregar a aba recupera o acompanhamento, sem reenviar a busca. Para símbolo +
   texto, use **Ver resultado** na planta e página de origem. Nos outros tipos, as
   ocorrências aplicadas estão na planta de origem. Reiniciar o servidor perde
@@ -88,7 +93,8 @@ PDFs/DXF/DWG normalmente. As referências visuais de símbolos SDAI continuam in
 
 ## Como usar símbolo + texto
 
-1. Abra o PDF e clique **Buscar iguais → Buscar pela etiqueta ao lado do símbolo**.
+1. Abra o PDF e clique **Buscar iguais → Ajustar a busca → Buscar pela etiqueta ao
+   lado do símbolo**.
    Também está em **Ferramentas → Símbolo + texto · TM1/TM2** e Ctrl+K.
 2. Informe a etiqueta (`TM#` lê TM1, TM2, TM3…) e o equipamento que ela representa.
    Essa associação fica salva no projeto. Escolha também a cor das etiquetas.
@@ -143,17 +149,32 @@ precisa de internet para obter as dependências; o levantamento roda localmente.
 No Linux, a pasta padrão é `$XDG_DATA_HOME/bauen-quantitativos`, ou
 `~/.local/share/bauen-quantitativos` quando essa variável não está definida.
 
-## Usar o novo motor
+## Buscar iguais
 
-Abra uma planta PDF, escolha **Buscar iguais** e selecione um único símbolo.
-O motor compara o PDF original; não precisa refazer a importação. A biblioteca
-existente também usa a nova comparação nas próximas buscas.
+1. Abra a planta, escolha o equipamento ativo e clique **Buscar iguais**.
+2. **No PDF**, clique **Escolher amostra** e arraste um retângulo em volta de um
+   único símbolo, sem texto nem tubulação. A amostra pode vir da planta ou da
+   legenda. Em **Onde buscar**, limite a busca à área visível ou a uma região que
+   você desenha. **No DXF**, selecione um bloco na planta antes de abrir a busca:
+   os blocos iguais já vêm marcados. Confira a prévia e adicione.
+3. Acompanhe os achados na planta. **Cancelar** encerra sem gravar nada.
+4. Clique **Ver resultado**. Confirme um a um ou use **Confirmar todos acima de
+   X%**. Ctrl+Z desfaz.
 
-Rotações e escalas diferentes ficam pendentes para inspeção. Preto/cinza e
-amostras da biblioteca continuam exigindo revisão. A sensibilidade influencia a
-cobertura geométrica exigida, sem alterar o critério estrito de traços extras.
-Uma busca limitada por excesso de propostas mostra um aviso; restrinja a área
-visível e repita para completar o trabalho.
+| Planta | O que a busca compara |
+|---|---|
+| DXF, ou DWG convertido | Nome e atributos do bloco. Não compara imagem |
+| PDF com traços vetoriais | Traços do desenho, em qualquer rotação e em outras escalas |
+| PDF escaneado, ou imagem dentro do PDF | Imagem: giros de 0, 90, 180 e 270 graus e tamanho até 10% diferente |
+
+**Símbolo + texto** é opcional e usa a etiqueta ao lado do símbolo, como TM1 ou
+DF-012. Etiqueta do mesmo padrão aumenta a semelhança. Etiqueta de outro
+equipamento deixa o achado como **Divergente**, fora da confirmação em lote.
+
+A **sensibilidade** da busca e o **limiar** da confirmação em lote ficam guardados
+em cada projeto. Se aparecerem símbolos parecidos, aumente a sensibilidade; se
+faltarem iguais, reduza. A semelhança mede o desenho. Ela não diz se o ponto conta
+na obra: marque legendas e detalhes repetidos como áreas excluídas.
 
 **As buscas são acumulativas:** marcações e decisões antigas permanecem. Para
 comparar o reconhecimento bruto com a versão anterior, crie um projeto novo com
@@ -165,7 +186,8 @@ a qualidade do motor.
 | Recurso | Acesso | Comportamento |
 |---|---|---|
 | Áreas excluídas | Ferramentas → Áreas excluídas | Desenhar, redesenhar ou remover áreas por página |
-| Revisão CAD | Buscar iguais em um DXF/DWG convertido | Seleção de blocos, prévia, inspeção na planta e confirmação |
+| Blocos iguais no CAD | Buscar iguais em um DXF/DWG convertido | Escolha de blocos por nome e atributos, prévia e inspeção na planta |
+| Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
 | Gerenciar projetos | Painel Projetos ou Ações | Renomear, arquivar e restaurar |
 | Gerenciar plantas | Ferramentas ou Ações | Renomear, remover dos totais e restaurar |
 | Dados e backup | Ajustes ou Ações | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
@@ -195,13 +217,13 @@ dentro de áreas excluídas não entram no levantamento.
 
 A prévia consulta o CAD original, incluindo layers desligados/congelados e
 visibilidade de conjuntos ancestrais. Exclui candidatos fora da página,
-em áreas bloqueadas ou já rejeitados. Mostra reclassificações e quantos pontos
-válidos serão confirmados. Você pode inspecionar a seleção antes de aplicar.
+em áreas bloqueadas ou já rejeitados. Mostra reclassificações e quantos blocos
+entram como pendentes. Você pode inspecionar a seleção antes de aplicar.
 
 **Confirmações antigas em regiões inválidas/layers ocultos não somem em silêncio.**
 A prévia informa quantos desses pontos serão reabertos e sairão do total quando
-você aplicar a revisão. Se os dados mudarem depois da prévia, a confirmação é
-recusada; gere outra prévia. Um original CAD alterado também impede a confirmação.
+você aplicar a revisão. Se os dados mudarem depois da prévia, a aplicação é
+recusada; gere outra prévia. Um original CAD alterado também impede a aplicação.
 Blocos, XREFs e símbolos explodidos mantêm os limites de importação anteriores.
 
 ## Projetos e plantas

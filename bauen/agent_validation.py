@@ -35,17 +35,19 @@ def validate(page,candidates):
 
 
 def save_validated(db,file,page,rows):
+    """Grava os achados como pendentes. Quanto mais o padrão se repete na folha, maior a pontuação."""
     for r in rows:
         rule=r['rule']
         details={key:value for key,value in r.items() if key!='rule'}
         evidence=dict(rule,category_from_text=rule['category_id'],source=r['source'],outcome='matched',
                       review_required=False,label_x=r['label_x'],label_y=r['label_y'])
-        attrs=json.dumps(dict(agent_validation=details,nomenclature_validation=evidence),ensure_ascii=False)
+        attrs=json.dumps(dict(agent_validation=details,nomenclature_validation=evidence,engine='agents-v1',method='symbol-text',
+                              score=round(.90+.01*min(9,r['repetitions']-2),2)),ensure_ascii=False)
         mark_id=uid()
         stamp=now()
         db.execute("""INSERT INTO marks(id,file_id,page,x,y,category_id,source,source_key,attrs,status,note,created,updated)
                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                    (mark_id,file['id'],page,r['x'],r['y'],rule['category_id'],'pdf-text',
-                    f"agent:{page}:{r['x']:.9f}:{r['y']:.9f}",attrs,'confirmed',
-                    rule['code']+' · Validação automática por código, símbolo e repetição',stamp,stamp))
+                    f"agent:{page}:{r['x']:.9f}:{r['y']:.9f}",attrs,'pending',
+                    rule['code']+' · Código, símbolo e repetição conferem; falta confirmar.',stamp,stamp))
         audit(db,file['project_id'],'agent.validate',mark_id,after=json.loads(attrs))

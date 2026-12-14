@@ -82,20 +82,46 @@ assert.equal(elements.get('dialogTitle').textContent,'Guardar gabarito conferido
 assert.ok(elements.get('qualityComplete'));assert.ok(elements.get('qualityReviewer'));
 elements.get('dialog').close();
 // A pending task closes its dialog and leaves shared foreground state available.
-let releasePoll,submitted=0;
+let answer=null,submitted=0,cancelled=0;const polled=[],reply=body=>({ok:true,json:async()=>body});
 globalThis.fetch=async(url,options)=>{
- if(url==='/api/v1/tasks'){submitted++;return {ok:true,json:async()=>({id:'unit-task',status:'queued',progress:0,stage:'Na fila'})};}
- if(url==='/api/v1/tasks/unit-task')return await new Promise(resolve=>releasePoll=()=>resolve({ok:true,json:async()=>({id:'unit-task',status:'completed',progress:100,stage:'Concluído',result:{found:3}})}));
- throw Error('Unexpected request '+url);
+ if(url==='/api/v1/tasks'){submitted++;return reply({id:'unit-task',status:'queued',progress:0,stage:'Na fila'});}
+ if(url.startsWith('/api/v1/tasks/unit-task')){
+  if(options?.method==='DELETE'){cancelled++;return reply({});}
+  polled.push(url.split('?')[1]);return new Promise(resolve=>answer=resolve);
+ }
+ return reply(url.endsWith('/quantities')?{items:[],out_of_scope:0}:[]);
 };
-elements.get('dialog').showModal();
+// Waits for the next poll of the page and answers it.
+async function job(status,progress,stage,extra={}){
+ while(!answer)await new Promise(r=>setTimeout(r,20));
+ const send=answer;answer=null;send(reply({id:'unit-task',status,progress,stage,...extra}));
+ for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));
+}
+const stage=()=>elements.get('taskStage').textContent,provisional=()=>elements.get('foundMarkers').children.length;
+Bauen.state.page=0;Bauen.loadPage();elements.get('dialog').showModal();
 const pending=Bauen.taskRequest('/files/file/auto-count-pdf',{page:0},'Unit task');
 for(let i=0;i<4;i++)await new Promise(r=>setImmediate(r));
 assert.equal(elements.get('dialog').open,false);assert.equal(Bauen.state.busy,false);
 assert.equal(elements.get('taskPanel').hidden,false);
 await assert.rejects(()=>Bauen.taskRequest('/files/file/auto-count-pdf',{}),/Já há uma análise/);
-assert.equal(submitted,1);releasePoll();assert.deepEqual(await pending,{found:3});
-assert.equal(elements.get('taskProgress').value,100);
-console.log('PASS modules: startup, PDF, manual handler, nonblocking task, duplicate-submit guard, completion.');
+assert.equal(submitted,1);
+// Findings appear while the search runs and are asked for again only when they change.
+await job('running',40,'Comparando',{partial:[[.25,.5,.97],[.5,.5,.9]],partial_version:2});
+assert.equal(provisional(),2);assert.equal(stage(),'Comparando · 2 achados até agora');assert.equal(elements.get('taskCancel').hidden,false);
+await job('running',60,'Comparando');assert.equal(provisional(),2);
+const result={found:3,pending:3,method:'assinatura vetorial',existing_retained:1,diagnostics:{seconds:.12,warnings:[]}};
+await job('completed',100,'Concluído',{result});
+assert.deepEqual(await pending,result);assert.deepEqual(polled,['after=0','after=2','after=2']);
+assert.equal(provisional(),0);assert.equal(elements.get('taskProgress').value,100);assert.equal(elements.get('taskCancel').hidden,true);
+assert.equal(stage(),'3 símbolos novos em 0,12 s, por assinatura vetorial. Entram como pendentes. 1 já estava marcado e continua como estava.');
+// Cancelling keeps the survey as it was and says so once, in the panel.
+elements.get('toast').textContent='';
+const stopped=Bauen.taskRequest('/files/file/auto-count-pdf',{page:0},'Unit task').catch(error=>error);
+await job('running',20,'Comparando',{partial:[[.25,.5,.97]],partial_version:1});assert.equal(provisional(),1);
+await elements.get('taskCancel').click();assert.equal(cancelled,1);assert.equal(stage(),'Cancelando…');
+await job('cancelled',20,'Cancelado');
+const reason=await stopped;assert.match(reason.message,/Nada foi gravado/);assert.equal(reason.shown,true);
+assert.equal(provisional(),0);assert.match(stage(),/Nada foi gravado/);assert.equal(elements.get('toast').textContent,'');
+console.log('PASS modules: startup, PDF, manual handler, nonblocking task, duplicate-submit guard, provisional findings, completion and cancel.');
 // Toast timer belongs to the DOM double, not a real user session.
 process.exit(0);

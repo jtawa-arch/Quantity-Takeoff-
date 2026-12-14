@@ -5,6 +5,12 @@
 - **Uma disciplina em uso: SDAI.** Catálogo, equipamento ativo, cadastro, amostras, referências, quantitativo e exportação mostram só itens de SDAI. O campo de disciplina continua no banco; para incluir outra, acrescente-a em `bauen/scope.py`.
 - Marcações de outras disciplinas continuam guardadas, sem alteração. Elas saem da tela e dos totais, e a tela e o Excel informam quantas são.
 - Símbolo + texto: cada etiqueta, como TM#, aponta para um equipamento de SDAI escolhido no projeto. A contagem de pontos RJ45 continua no código para quando telecom voltar.
+- **Buscar iguais em camadas.** No DXF, compara nome e atributos do bloco. No PDF vetorial, compara os traços por uma assinatura que não depende de escala nem de rotação. A imagem só entra onde não há traço, como em folha escaneada. Na planta Ourânia Térreo, medida com as duas versões na mesma condição, a busca caiu de 11 a 43 s, conforme o símbolo, para 1,1 s na primeira busca da planta e 0,1 s nas seguintes.
+- Os achados aparecem na planta enquanto a busca roda. Dá para limitar a busca à área visível ou a uma região desenhada e cancelar sem gravar nada. Repetir a mesma busca usa o resultado guardado.
+- **Nada entra confirmado.** Todo achado automático fica pendente, com a semelhança em %. **Confirmar todos acima de X%**, em Ocorrências, confirma de uma vez, e Ctrl+Z desfaz. Sensibilidade e limiar ficam guardados em cada projeto.
+- Opção **Símbolo + texto** na busca: a etiqueta ao lado, como TM1 ou DF-012, confirma ou desempata o achado. Etiqueta de outro equipamento deixa o achado como Divergente.
+- Marcar ou confirmar durante a busca não descarta mais o resultado. Os achados são conciliados com o levantamento no momento de gravar.
+- O projeto guarda suas configurações em uma coluna nova do banco. O backup automático é criado antes da mudança, na primeira abertura.
 
 ## 0.18.0 — Visual Bauen HUB
 

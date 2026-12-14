@@ -1,6 +1,6 @@
-import { $, state, ns, statusNames, esc, quickActions } from './context.js';
+import { $, state, ns, esc, count, percent, settings, quickActions } from './context.js';
 import {register,useActions} from './registry.js';
-const {api,awaitManualWrites,font,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,run,setFocus,toast}=useActions(["api", "awaitManualWrites", "font", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "run", "setFocus", "toast"]);
+const {api,awaitManualWrites,font,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,reviewPending,run,searchFields,searchValues,setFocus,toast}=useActions(["api", "awaitManualWrites", "font", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "reviewPending", "run", "searchFields", "searchValues", "setFocus", "toast"]);
 export function initialize(){
 register({backupLink,finishZoneDrawing,later,openCadReview,openDataSettings,openFileManager,openProjectManager,openZones,refreshActiveFile,refreshProjects,renderZones,showCadPreview,startZoneDrawing});
 'use strict';
@@ -128,30 +128,41 @@ function finishZoneDrawing(box){
  },'Ver prévia');
 }
 
-function openCadReview(file,cat,sources){
- const normalizeWords=normalize(cat.name).split(/\s+/).filter(w=>w.length>3);
- modal('Selecionar blocos CAD',`<p>Equipamento: <b>${esc(cat.name)}</b>. Selecione os blocos e layers para gerar uma prévia.</p><div class="source-list">${sources.map((s,i)=>`<label><input type="checkbox" data-cad-source="${i}" ${normalizeWords.some(w=>normalize(s.block+' '+s.layer).includes(w))?'checked':''}><b>${esc(s.block||'(sem nome)')}</b><small>Layer ${esc(s.layer||'0')} · ${s.candidates} ocorrência(s)</small></label>`).join('')}</div><p class="muted">A prévia verifica visibilidade de layers e conjuntos, limites da planta, áreas excluídas e exclusões anteriores. Nada é confirmado nesta etapa.</p>`,async()=>{
-  const chosen=[...document.querySelectorAll('[data-cad-source]:checked')].map(b=>sources[Number(b.dataset.cadSource)]);
-  if(!chosen.length)throw Error('Selecione pelo menos um bloco/layer.');
-  const body={category_id:cat.id,sources:chosen};
+// CAD search: blocks are compared by name and attributes, never by image.
+async function openCadReview(file,cat){
+ const picked=state.marks.filter(m=>state.selected.has(m.id)&&m.source==='cad'),sample=picked.length===1?picked[0]:null;
+ const sources=await api(`/files/${file.id}/auto-sources${sample?'?like='+encodeURIComponent(sample.id):''}`);
+ if(!sources.length){toast('Não encontrei blocos CAD neste arquivo.');return;}
+ const fields=searchFields(),words=normalize(cat.name).split(/\s+/).filter(w=>w.length>3);
+ const ticked=s=>sample?s.score>=settings().sensitivity:words.some(w=>normalize(s.name+' '+s.layer).includes(w));
+ const row=(s,i)=>`<label><input type="checkbox" data-cad-source="${i}" ${ticked(s)?'checked':''}><b>${esc(s.name||'(sem nome)')}${s.name!==s.block?` <small>${esc(s.block)}</small>`:''}</b><small>Layer ${esc(s.layer||'0')} · ${count(s.candidates,'ocorrência','ocorrências')}${s.score?` · ${percent(s.score)}% de semelhança`:''}</small></label>`;
+ const named=sample&&sources.find(s=>s.block===sample.block)?.name;
+ modal('Buscar blocos iguais',`<p>Equipamento: <b>${esc(cat.name)}</b>. ${sample?`Amostra: bloco <b>${esc(named||sample.block)}</b>. Os blocos iguais já vêm marcados.`:'Marque os blocos que representam este equipamento. Para ver a semelhança de cada um, selecione um bloco na planta antes de abrir esta busca.'}</p><div class="source-list">${sources.map(row).join('')}</div>${fields.label}<details class="advanced-settings"><summary>Ajustar a busca</summary>${fields.sensitivity}</details><p class="muted">A prévia mostra o que entra e o que fica de fora: layers ocultos, áreas excluídas e blocos já excluídos. Tudo entra como pendente.</p>`,async()=>{
+  const chosen=[...document.querySelectorAll('[data-cad-source]:checked')].map(b=>sources[Number(b.dataset.cadSource)]).map(({block,layer})=>({block,layer}));
+  if(!chosen.length)throw Error('Selecione pelo menos um bloco.');
+  const body={category_id:cat.id,sources:chosen,sample:sample?.id??null,...await searchValues()};
   const preview=await api(`/files/${file.id}/auto-count-cad/preview`,{method:'POST',body:JSON.stringify(body)});
   cadReviewJob={file,cat,body,preview};
   state.page=0;$('pageSelect').value='0';loadPage();
   $('statusFilter').value='all';$('layerFilter').value='';$('search').value='';
   state.selected=new Set(preview.eligible_ids);renderRows();renderMarkers();
-  $('cadReviewLabel').textContent=`Prévia CAD · ${preview.counts.will_update+preview.counts.will_reopen} alteração(ões)`;$('cadReviewBar').hidden=false;
+  $('cadReviewLabel').textContent=`Prévia CAD · ${count(preview.counts.will_update+preview.counts.will_reopen,'alteração','alterações')}`;$('cadReviewBar').hidden=false;
   later(showCadPreview);
  },'Gerar prévia');
 }
 
 function showCadPreview(){
  const job=cadReviewJob;if(!job)return;
- const c=job.preview.counts;
- modal('Conferir contagem CAD',`<p><b>${esc(job.cat.name)}</b> · ${esc(job.file.name)}</p><div class="preview-counts"><b>${c.will_update} ocorrência(s) serão confirmadas</b><span>${c.already_confirmed} já confirmada(s) para este equipamento</span><span>${c.reclassified} mudarão de equipamento</span><span>${c.will_reopen} confirmado(s) inválido(s) serão reabertos e sairão do total</span></div><h3>Fora desta confirmação</h3><ul><li>${c.hidden} em layers/conjuntos ocultos</li><li>${c.outside_page} fora dos limites da planta</li><li>${c.excluded_zones} dentro de áreas excluídas</li><li>${c.rejected} excluídas anteriormente</li></ul><button type="button" id="inspectCad">Ver seleção na planta</button><p class="muted">Se marcações ou áreas mudarem, a confirmação será recusada e exigirá uma nova prévia.</p>`,(c.will_update||c.will_reopen)?async()=>{
+ const c=job.preview.counts,line=(n,one,many)=>n?count(n,one,many):'';
+ const inside=[line(c.already_confirmed,'já está confirmada neste equipamento','já estão confirmadas neste equipamento'),line(c.already_pending,'já está pendente, sem mudança','já estão pendentes, sem mudança'),
+  line(c.reclassified,'muda de equipamento','mudam de equipamento'),line(c.will_reopen,'confirmada está oculta ou em área excluída: volta para pendente','confirmadas estão ocultas ou em área excluída: voltam para pendente')].filter(Boolean);
+ const outside=[line(c.below,'abaixo da sensibilidade de '+percent(job.body.min_score)+'%','abaixo da sensibilidade de '+percent(job.body.min_score)+'%'),line(c.hidden,'em layer oculto','em layers ocultos'),line(c.outside_page,'fora dos limites da planta','fora dos limites da planta'),
+  line(c.excluded_zones,'dentro de área excluída','dentro de áreas excluídas'),line(c.rejected,'excluída antes','excluídas antes')].filter(Boolean);
+ modal('Conferir contagem CAD',`<p><b>${esc(job.cat.name)}</b> · ${esc(job.file.name)}</p>${job.preview.warning?`<p>${esc(job.preview.warning)}</p>`:''}<div class="preview-counts"><b>${c.will_update?count(c.will_update,'ocorrência entra como pendente','ocorrências entram como pendentes'):'Nenhuma ocorrência nova'}</b>${inside.map(t=>`<span>${t}</span>`).join('')}</div>${outside.length?`<h3>Fora da contagem</h3><ul>${outside.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}<button type="button" id="inspectCad">Ver seleção na planta</button><p class="muted">Se marcações ou áreas mudarem antes de aplicar, será preciso gerar outra prévia.</p>`,(c.will_update||c.will_reopen)?async()=>{
   const result=await api(`/files/${job.file.id}/auto-count-cad`,{method:'POST',body:JSON.stringify({...job.body,preview_token:job.preview.preview_token})});
-  cadReviewJob=null;$('cadReviewBar').hidden=true;state.selected.clear();await loadFile();
-  toast(`${result.confirmed} ocorrência(s) confirmada(s); ${result.reopened} reaberta(s) para revisão.`);
- }:null,c.will_reopen?'Aplicar revisão CAD':`Confirmar ${c.will_update} ocorrência(s)`);
+  cadReviewJob=null;$('cadReviewBar').hidden=true;state.selected.clear();await loadFile();reviewPending();
+  toast([line(result.pending,'ocorrência entrou como pendente.','ocorrências entraram como pendentes.'),line(result.reopened,'confirmada voltou para pendente.','confirmadas voltaram para pendente.'),'Confira e confirme em Ocorrências.'].filter(Boolean).join(' '));
+ }:null,c.will_update?`Adicionar ${c.will_update.toLocaleString('pt-BR')}`:'Aplicar revisão');
  $('inspectCad').onclick=()=>{$('dialog').close();setFocus(false);};
 }
 

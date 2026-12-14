@@ -60,7 +60,7 @@ def verify(output=None):
             found=job(f'/files/{files[1]}/auto-count-pdf',dict(page=page,category_id='SDAI-001',
                 template=dict(x=60/600,y=60/400,width=20/600,height=20/400),min_score=.86))
             assert found['found']==4,found
-            detected.append(dict(page=page,found=found['found'],engine=found['diagnostics']['engine_version']))
+            detected.append(dict(page=page,found=found['found'],engine=found['diagnostics']['engine']))
         result=job(f'/projects/{prediction}/quality/evaluate',dict(name='Consolidação 0.12 + 0.13',
             ground_truth_id=gold['id'],prediction_stage='raw',independent=True,sources=['pdf-auto'],tolerance_pt=2))
         assert (result['candidate_metrics']['tp'],result['candidate_metrics']['fp'],result['candidate_metrics']['fn'])==(12,0,0),result

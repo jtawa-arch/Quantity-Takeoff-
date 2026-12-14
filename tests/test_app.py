@@ -64,9 +64,9 @@ class AppTest(unittest.TestCase):
         preview=self.c.post(f'/api/v1/files/{r.json["id"]}/auto-count-cad/preview',json=body,headers=H)
         self.assertEqual(preview.status_code,200,preview.json)
         counted=self.c.post(f'/api/v1/files/{r.json["id"]}/auto-count-cad',json=dict(body,preview_token=preview.json['preview_token']),headers=H)
-        self.assertEqual(counted.status_code,200,counted.json);self.assertEqual(counted.json['confirmed'],8)
+        self.assertEqual(counted.status_code,200,counted.json);self.assertEqual(counted.json['pending'],8)
         summary=self.c.get(f'/api/v1/projects/{self.project}/summary').json
-        self.assertEqual(next(row for row in summary if row['id']=='SDAI-001')['confirmed'],8)
+        found=next(row for row in summary if row['id']=='SDAI-001');self.assertEqual((found['confirmed'],found['pending']),(0,8))
 
     def test_pdf_template_auto_count(self):
         symbols=self.root/'symbols.pdf';d=fitz.open();p=d.new_page(width=420,height=260)
@@ -78,10 +78,10 @@ class AppTest(unittest.TestCase):
         p.draw_circle((359,159),9,color=(1,0,0),width=3)
         d.save(symbols);d.close();r=self.upload(symbols);self.assertEqual(r.status_code,201,r.json)
         result=self.c.post(f'/api/v1/files/{r.json["id"]}/auto-count-pdf',json={'page':0,'category_id':'SDAI-001','template':{'x':38/420,'y':48/260,'width':24/420,'height':32/260},'min_score':.92},headers=H)
-        self.assertEqual(result.status_code,200,result.json);self.assertEqual(result.json['confirmed'],5)
+        self.assertEqual(result.status_code,200,result.json);self.assertEqual((result.json['found'],result.json['pending']),(5,5))
         result=self.c.post(f'/api/v1/files/{r.json["id"]}/auto-count-pdf',json={'page':0,'category_id':'SDAI-001','template':{'x':38/420,'y':48/260,'width':24/420,'height':32/260},'min_score':.92,'region':{'x':0,'y':0,'width':.5,'height':1}},headers=H)
-        self.assertEqual(result.status_code,200,result.json);self.assertEqual(result.json['replaced'],0);self.assertEqual(result.json['existing_retained'],5);self.assertEqual(result.json['found'],0)
-        marks=self.c.get(f'/api/v1/files/{r.json["id"]}/marks').json;self.assertEqual(len(marks),5);self.assertTrue(all(m['source']=='pdf-auto' and m['status']=='confirmed' for m in marks))
+        self.assertEqual(result.status_code,200,result.json);self.assertEqual(result.json['existing_retained'],5);self.assertEqual(result.json['found'],0)
+        marks=self.c.get(f'/api/v1/files/{r.json["id"]}/marks').json;self.assertEqual(len(marks),5);self.assertTrue(all(m['source']=='pdf-auto' and m['status']=='pending' and .92<=m['attrs']['score']<=1 for m in marks))
     def test_pilot_dataset_export(self):
         id=self.file();box={'x':.15,'y':.25,'width':.08,'height':.08}
         positive=self.c.post(f'/api/v1/files/{id}/pilot-labels',json={'page':0,'category_id':'SDAI-001','label':'positive','box':box},headers=H)

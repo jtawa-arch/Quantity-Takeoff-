@@ -12,6 +12,7 @@ from .db import connect,now,audit,uid
 from .storage import digest
 from .text_validation import valid_region
 from .code_ocr import read_codes
+from .labels import reading_score
 
 
 def associate(labels,symbols,W,H):
@@ -156,7 +157,8 @@ def register(app,root,Problem,data,file_row,rules_for):
                     audit(db,file['project_id'],'symbol-text.annotate',row['id'],before=row,after=after);annotated+=1
                 else:
                     attrs=dict(nomenclature_validation=evidence,points_rj45=r['points_rj45'],positions=1,
-                               symbol_text_outline=r.get('symbol_evidence'),engine='symbol-text-v1')
+                               symbol_text_outline=r.get('symbol_evidence'),engine='symbol-text-v1',method='symbol-text',
+                               score=reading_score(r['confidence'],r['outcome']=='matched'))
                     mark_id=uid();stamp=now()
                     db.execute('''INSERT INTO marks(id,file_id,page,x,y,category_id,source,source_key,attrs,status,note,created,updated)
                                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',

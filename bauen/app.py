@@ -11,19 +11,19 @@ import zipfile
 from functools import wraps
 from pathlib import Path
 from flask import Flask, request, jsonify, send_file, render_template, g
-from . import __version__, storage, zones
+from . import __version__, cad_search, settings, storage, zones
 from .management import register as register_management
 from .cad_review import register as register_cad
 from .symbol_text import register as register_symbol_text
-from .tasks import register as register_tasks, progress
+from .tasks import register as register_tasks, partial, portion
 from .quality import register as register_quality
 from PIL import Image
 from werkzeug.exceptions import HTTPException
-from .db import connect, init, uid, now, audit, reference_symbols
+from .db import connect, init, outdated, uid, now, audit, reference_symbols
 from .scope import ACTIVE, Scope
-from .importers import pdf_import, dxf_import, pdf_template_matches, convert_dwg, converter_status
-from .vector_match import pdf_vector_matches, pdf_vector_geometry, pdf_match_geometries
-from .hybrid_match import find_hybrid_matches, match_saved_symbol
+from .importers import pdf_import, dxf_import, convert_dwg, converter_status
+from .symbol_search import search, search_labelled
+from .labels import reading_score
 from .match_merge import merge_new_matches
 from .text_validation import default_rules, valid_pattern, valid_region, extract_labels, reconcile
 from .graphics import render_detail
@@ -42,13 +42,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     if not data_dir and not os.environ.get('BAUEN_DATA_DIR') and legacy.resolve()!=root and (legacy/'quantitativos.sqlite3').is_file() and storage.is_empty(root):
         with storage.staged_import(legacy) as (stage,_):storage.install_stage(stage,root)
     root.mkdir(parents=True,exist_ok=True);(root/'files').mkdir(exist_ok=True)
-    dbpath=root/'quantitativos.sqlite3'
-    if dbpath.exists():
-        with sqlite3.connect(dbpath) as old:
-            needs_upgrade=('archived' not in {r[1] for r in old.execute('PRAGMA table_info(projects)')}
-                           or not old.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='quality_ground_truth'").fetchone())
-        old.close()
-        if needs_upgrade:storage.create_backup(root)
+    dbpath=root/'quantitativos.sqlite3';blocks=root/'cache'/'cad'
+    if dbpath.exists() and outdated(dbpath):storage.create_backup(root)
     init(dbpath)
     app.config.update(MAX_CONTENT_LENGTH=100*1024*1024,TRUSTED_HOSTS=['localhost','127.0.0.1','[::1]'],
                       DB_PATH=dbpath,DATA_DIR=root,VERSION=__version__,SCOPE=scope)
@@ -166,8 +161,9 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             validation.update(outcome='matched' if good else 'conflict',
                               symbol_category_id=category_id,review_required=not good)
             attrs['nomenclature_validation']=validation
-            attrs['symbol_evidence']={'method':candidate.get('method','hybrid'),
+            attrs['symbol_evidence']={'method':candidate.get('method'),
                 'score':candidate['score'],'distance_pt':round(near[0][0],2)}
+            attrs['score']=candidate['score']
             # Categoria genérica TM vira a categoria específica da simbologia;
             # não promove status pendente a confirmado automaticamente.
             updated_category=category_id if good and row['category_id']=='TEL-RJ45' else row['category_id']
@@ -176,6 +172,32 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                         'pending' if not good else row['status'],now(),row['id']))
             linked+=1
         return remaining,linked
+
+    def original(file):
+        path=root/'files'/file['id']/'original.pdf'
+        return path if path.is_file() else Path(file['path'])
+
+    def save_found(db,file,page,category_id,matches,box,**details):
+        """Concilia os achados com o levantamento atual e grava só os novos, sempre como pendentes.
+
+        Várias amostras do mesmo equipamento se complementam: nada do que já foi marcado,
+        confirmado ou excluído é apagado ou volta.
+        """
+        size=json.loads(file['metadata'])['pages'][page];id=file['id']
+        inside=len(matches);matches=zones.outside(zones.load(db,id,page),matches,page)
+        same=[dict(r) for r in db.execute("SELECT x,y,status,source FROM marks WHERE file_id=? AND page=? AND category_id=? AND source!='pdf-text'",(id,page,category_id))]
+        old=[m for m in same if m['source']=='pdf-auto']
+        accepted,suppressed=merge_new_matches(matches,old,[m for m in same if m['source']!='pdf-auto'],size['width'],size['height'],box)
+        accepted,linked=link_symbol_to_existing_text(db,id,page,accepted,category_id,size['width'],size['height'])
+        run=uid()[:12];records=[]
+        for number,match in enumerate(accepted):
+            attrs={k:v for k,v in match.items() if k not in ('x','y','label')}|details
+            if match.get('label'):attrs['nomenclature_validation']=match['label']
+            records.append({'page':page,'x':match['x'],'y':match['y'],'category_id':category_id,'source':'pdf-auto',
+                            'source_key':f'pdf-auto:{page}:{category_id}:{run}:{number}','attrs':attrs})
+        save_marks(db,id,records)
+        return dict(new=len(records),linked=linked,suppressed=suppressed,excluded_zones=inside-len(matches),
+                    retained=len(old),rejected=sum(m['status']=='rejected' for m in old))
 
     def pilot_box(value):
         if not isinstance(value,dict): raise Problem('Selecione uma área da planta para o exemplo.')
@@ -206,14 +228,14 @@ def create_app(data_dir=None,disciplines=ACTIVE):
 
     @app.get('/api/v1/projects')
     def projects():
-        with connect(dbpath) as db:return jsonify([dict(r) for r in db.execute('SELECT * FROM projects '+('' if request.args.get('include_archived')=='1' else 'WHERE archived=0 ')+'ORDER BY created DESC')])
+        with connect(dbpath) as db:return jsonify([settings.public(r) for r in db.execute('SELECT * FROM projects '+('' if request.args.get('include_archived')=='1' else 'WHERE archived=0 ')+'ORDER BY created DESC')])
 
     @app.post('/api/v1/projects')
     def create_project():
         name=text(data().get('name'),'Nome');id=uid()
         with connect(dbpath) as db:
             db.execute('INSERT INTO projects(id,name,created) VALUES(?,?,?)',(id,name,now()));audit(db,id,'project.create',id,after={'name':name})
-        return jsonify(id=id,name=name,archived=0,version=1),201
+        return jsonify(id=id,name=name,archived=0,version=1,settings=dict(settings.DEFAULTS)),201
 
     @app.get('/api/v1/catalog')
     def catalog():
@@ -356,7 +378,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                                     'points_rj45':entry['points_rj45'],'family':entry['family'],
                                     'compatible_categories':entry['compatible_categories'],
                                     'outcome':'text_only','review_required':True},
-                                    'positions':1,'points_rj45':entry['points_rj45']},
+                                    'positions':1,'points_rj45':entry['points_rj45'],
+                                    'engine':'text-v1','method':'text','score':reading_score(entry['confidence'],False)},
                                 'status':'pending','note':'Identificado somente por texto; revisar no desenho.'}
                         save_marks(db,id,[record])
                         applied['text_pending']+=1
@@ -441,13 +464,13 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                 if existing:raise Problem('Este arquivo já está no projeto. Reutilize o existente ou restaure a planta em Gerenciar plantas.',409)
             converted=None;status='ready';marks=[]
             if kind=='pdf':meta,marks=pdf_import(source,folder)
-            elif kind=='dxf':meta,marks=dxf_import(source,folder)
+            elif kind=='dxf':meta,marks=dxf_import(source,folder,lambda doc:cad_search.keep(doc,digest,blocks))
             else:
                 if not source.read_bytes()[:6].startswith(b'AC10'):raise Problem('Cabeçalho DWG inválido. Confira o arquivo original.')
                 try:
                     converted=folder/'converted.dxf';provenance=convert_dwg(source,converted)
-                    meta,marks=dxf_import(converted,folder);meta['conversion']=provenance
-                    meta['conversion']['sha256']=hashlib.sha256(converted.read_bytes()).hexdigest()
+                    provenance['sha256']=hashlib.sha256(converted.read_bytes()).hexdigest()
+                    meta,marks=dxf_import(converted,folder,lambda doc:cad_search.keep(doc,provenance['sha256'],blocks));meta['conversion']=provenance
                 except Exception as e:
                     status='awaiting_conversion';converted=None
                     meta={'pages':[],'layers':[],'warnings':[str(e)],'conversion':{'validated':False}}
@@ -470,12 +493,13 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             row=file_row(db,id)
             if row['kind']!='dwg' or row['status']!='awaiting_conversion':raise Problem('Este arquivo não aguarda conversão.',409)
         folder=root/'files'/id;path=folder/'converted.dxf';upload.save(path)
-        try:meta,marks=dxf_import(path,folder)
+        digest=hashlib.sha256(path.read_bytes()).hexdigest()
+        try:meta,marks=dxf_import(path,folder,lambda doc:cad_search.keep(doc,digest,blocks))
         except Exception as e:
             path.unlink(missing_ok=True);raise Problem(f'DXF inválido: {str(e)[:200]}') from e
         meta['conversion']={'tool':'Conversão externa informada pelo usuário','validated':True,
           'validation_scope':'Leitura e auditoria DXF; equivalência ao DWG deve ser conferida visualmente.',
-          'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+          'sha256':digest}
         with connect(dbpath) as db:
             current=file_row(db,id)
             if current['status']!='awaiting_conversion':raise Problem('Conversão já vinculada.',409)
@@ -524,17 +548,6 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         for r in rows:r['attrs']=json.loads(r['attrs'])
         return jsonify(rows)
 
-    @app.get('/api/v1/files/<id>/auto-sources')
-    def auto_sources(id):
-        with connect(dbpath) as db:
-            file_row(db,id)
-            rows=[dict(r) for r in db.execute(f'''SELECT block,layer,count(*) AS candidates,
-                sum(status='confirmed') AS confirmed,sum(status='rejected') AS rejected
-                FROM marks WHERE file_id=? AND source='cad' AND {scope.marks()}
-                GROUP BY block,layer ORDER BY candidates DESC,block,layer''',(id,))]
-        return jsonify(rows)
-
-
     def save_symbol_sample(db, current_file, file_id, page, category_id, template):
         """A teaching sample is useful even if its page has a single occurrence."""
         try:
@@ -551,77 +564,46 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             (uid(),current_file['project_id'],file_id,page,category_id,x,y,w,h,now()))
         return True
 
+    METHOD={'vector':'assinatura vetorial','raster':'comparação de imagem','both':'assinatura vetorial e imagem'}
+
+    def shown(masks,page):
+        """Publica os achados parciais, sem os das áreas excluídas."""
+        return lambda rows:partial(zones.outside(masks,rows,page))
+
     @app.post('/api/v1/files/<id>/auto-count-pdf')
     @serialized
     def auto_count_pdf(id):
-        body=data();category_id=body.get('category_id');page=body.get('page');template=body.get('template');min_score=body.get('min_score',.86);region=body.get('region')
+        """Busca os símbolos iguais à amostra. Todo achado entra como Pendente, com a pontuação."""
+        body=data();category_id=body.get('category_id');page=body.get('page');template=body.get('template');region=body.get('region')
+        with_text=body.get('with_text',False)
+        if type(with_text)!=bool:raise Problem('Opção Símbolo + texto inválida.')
         with connect(dbpath) as db:
             file=file_row(db,id);pages=json.loads(file['metadata']).get('pages',[])
             if file['kind']!='pdf' or file['status']!='ready': raise Problem('A contagem por amostra está disponível para PDF pronto.')
             if type(page)!=int or not 0<=page<len(pages): raise Problem('Página inválida.')
             if not scope.category(db,category_id): raise Problem('Selecione um equipamento válido.')
-            image_name=pages[page].get('image')
-            if not image_name: raise Problem('A imagem da página não está disponível. Reimporte o PDF nesta versão.')
+            min_score=body.get('min_score',settings.load(project_row(db,file['project_id']))['sensitivity'])
+            masks=zones.load(db,id,page);rules=nomenclature_rules(db,file['project_id']) if with_text else []
+        sheet=(original(file),file['sha256'],page);options=dict(min_score=min_score,region=region,cache=root/'cache'/'busca',publish=shown(masks,page))
         try:
-            # A geometria vetorial do PDF original preserva os símbolos pequenos,
-            # mesmo quando o PNG de visualização reduz sua resolução.
-            original=root/'files'/id/'original.pdf'
-            if not original.is_file(): original=Path(file['path'])
-            with compute(10,'Comparando geometria e imagem…',sources=[(original,file['sha256'])]):
-                matches,diagnostics=find_hybrid_matches(original,page,root/'files'/id/image_name,template,min_score,region)
-            with connect(dbpath) as maskdb:masks=zones.load(maskdb,id,page)
-            diagnostics['excluded_zones']=len(matches)-len(zones.outside(masks,matches,page))
-            matches=zones.outside(masks,matches,page)
-            recognition='híbrido (vetor + imagem)'
+            with compute(6,'Lendo a planta…',sources=[sheet[:2]],strict=False):
+                matches=search_labelled(sheet,template,sheet,rules,category_id,**options) if with_text else search(sheet,template,sheet,**options)
         except ValueError as exc: raise Problem(str(exc)) from exc
-        if not matches:
-            # Uma amostra ruim não pode apagar um levantamento já corrigido.
-            with connect(dbpath) as db:
-                retained=db.execute("SELECT COUNT(*) FROM marks WHERE file_id=? AND page=? AND category_id=? AND source='pdf-auto'",(id,page,category_id)).fetchone()[0]
-                saved=save_symbol_sample(db,file,id,page,category_id,template) if body.get('save_template') else False
-            return jsonify(found=0,confirmed=0,pending=0,replaced=0,
-                           existing_retained=retained,retained_previous=True,method=recognition,
-                           diagnostics=diagnostics,sample_saved=saved)
-        fingerprint=hashlib.sha256(json.dumps({'template':template,'min_score':min_score,'region':region,'method':recognition},sort_keys=True).encode()).hexdigest()[:12]
+        report=matches.report
         with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
             file=file_row(db,id)
-            # NOVO: várias amostras da mesma categoria se complementam. Não apaga
-            # marcações anteriores, confirmações nem exclusões já revisadas.
-            old=[dict(r) for r in db.execute("SELECT * FROM marks WHERE file_id=? AND page=? AND category_id=? AND source='pdf-auto'",(id,page,category_id))]
-            manual=[dict(m) for m in db.execute("SELECT x,y,status FROM marks WHERE file_id=? AND page=? AND category_id=? AND source NOT IN ('pdf-auto','pdf-text')",(id,page,category_id))]
-            accepted,suppressed=merge_new_matches(matches,old,manual,
-                        pages[page]['width'],pages[page]['height'],template)
-            accepted,linked=link_symbol_to_existing_text(db,id,page,accepted,category_id,
-                        pages[page]['width'],pages[page]['height'])
-            records=[{'page':page,'x':match['x'],'y':match['y'],'category_id':category_id,'source':'pdf-auto',
-                'source_key':f'pdf-auto:{page}:{category_id}:{fingerprint}:{number}',
-                'attrs':{'score':match['score'],'raw_similarity':match['raw_similarity'],
-                    'shape':match['shape'],'angle':match['angle'],'scale':match['scale'],
-                    'template':template,'min_score':min_score,'region':region,'method':match.get('method',recognition),
-                    'matched_paths':match.get('matched_paths'),'sample_paths':match.get('sample_paths'),
-                    'evidence':match.get('evidence',[]),'review_required':match.get('review_required',True),
-                    'review_reason':match.get('review_reason'),
-                    'sample_chromatic':match.get('sample_chromatic',False),
-                    'engine':match.get('engine'),'context_precision':match.get('context_precision'),
-                    'geometry_error_pt':match.get('geometry_error_pt')},
-                # Candidatos novos e tolerantes exigem inspeção antes de entrar
-                # como equipamentos confirmados no quantitativo exportado.
-                'status':'pending' if match.get('review_required',True) else 'confirmed'}
-                for number,match in enumerate(accepted)]
-            save_marks(db,id,records)
+            if not scope.category(db,category_id): raise Problem('Selecione um equipamento válido.')
+            result=save_found(db,file,page,category_id,matches,template,template=template,min_score=min_score,region=region)
             sample_saved=save_symbol_sample(db,file,id,page,category_id,template) if body.get('save_template') else False
-            confirmed=sum(m['status']=='confirmed' for m in records)
-            pending=len(records)-confirmed
             audit(db,file['project_id'],'auto.pdf',id,after={
-                'category_id':category_id,'page':page,'new':len(records),'confirmed':confirmed,
-                'pending':pending,'existing_retained':len(old),'suppressed':suppressed,
-                'linked_to_text':linked,
-                'min_score':min_score,'region':region})
-        return jsonify(found=len(records),confirmed=confirmed,pending=pending,replaced=0,
-                       existing_retained=len(old),suppressed=suppressed,linked_to_text=linked,
-                       excluded_preserved=sum(m['status']=='rejected' for m in old),
-                       min_score=min_score,method=recognition,diagnostics=diagnostics,
-                       sample_saved=sample_saved)
+                'category_id':category_id,'page':page,'new':result['new'],'pending':result['new'],
+                'existing_retained':result['retained'],'suppressed':result['suppressed'],'linked_to_text':result['linked'],
+                'min_score':min_score,'region':region,'with_text':with_text,'layer':report['layer'],'seconds':report['seconds']})
+        return jsonify(found=result['new'],pending=result['new'],matches=len(matches),existing_retained=result['retained'],
+                       suppressed=result['suppressed'],linked_to_text=result['linked'],excluded_preserved=result['rejected'],
+                       min_score=min_score,method=METHOD[report['layer']],sample_saved=sample_saved,
+                       diagnostics=dict(report,excluded_zones=result['excluded_zones']))
 
     @app.get('/api/v1/projects/<id>/templates')
     def saved_templates(id):
@@ -664,61 +646,29 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             if len(rows)!=len(ids):raise Problem('Uma das amostras não pertence ao projeto.')
             models=[dict(row) for row in rows]
             origins={row['file_id']:file_row(db,row['file_id']) for row in models}
-        root_file=root/'files'/target_id/'original.pdf'
-        if not root_file.is_file():root_file=Path(target['path'])
-        with compute(8,'Preparando biblioteca de símbolos…',sources=[(f['path'],f['sha256']) for f in [target,*origins.values()]]):
-            target_geometry=pdf_vector_geometry(root_file,page_number)
-            geometries={(target_id,page_number):target_geometry}
-            target_image=root/'files'/target_id/target_pages[page_number]['image']
-            computed=[]
+            min_score=settings.load(project_row(db,id))['sensitivity'];masks=zones.load(db,target_id,page_number)
+        sheet=(original(target),target['sha256'],page_number);show=shown(masks,page_number);computed=[];seen=[];skipped=[]
+        with compute(4,'Preparando a biblioteca de símbolos…',sources=[(original(f),f['sha256']) for f in {f['id']:f for f in [target,*origins.values()]}.values()],strict=False):
             for index,model in enumerate(models):
-                progress(10+int(80*index/len(models)),f'Comparando amostra {index+1} de {len(models)}…')
-                origin=origins[model['file_id']]
-                origin_path=root/'files'/model['file_id']/'original.pdf'
-                if not origin_path.is_file():origin_path=Path(origin['path'])
-                key=(model['file_id'],model['page'])
-                if key not in geometries:
-                    geometries[key]=pdf_vector_geometry(origin_path,model['page'])
-                bbox={field:model[field] for field in ('x','y','width','height')}
-                origin_pages=json.loads(origin['metadata']).get('pages',[])
-                origin_image=root/'files'/model['file_id']/origin_pages[model['page']]['image']
-                candidates=match_saved_symbol(geometries[key],bbox,target_geometry,
-                                               origin_image,target_image)
-                computed.append((model,candidates,bbox))
-        total=0;pending=0;per_type=[]
+                origin=origins[model['file_id']];box={field:model[field] for field in ('x','y','width','height')}
+                with portion(5+88*index/len(models),5+88*(index+1)/len(models),f'Símbolo {index+1} de {len(models)} · '):
+                    try:matches=search((original(origin),origin['sha256'],model['page']),box,sheet,min_score,cache=root/'cache'/'busca',publish=lambda rows:show(seen+rows))
+                    except ValueError as exc:skipped.append({'template_id':model['id'],'category_id':model['category_id'],'reason':str(exc)});continue
+                seen=seen+list(matches);computed.append((model,matches,box))
+        per_type=[]
         with connect(dbpath) as db:
-            for model,candidates,bbox in computed:
-                candidates=zones.outside(zones.load(db,target_id,page_number),candidates,page_number)
-                old=[dict(r) for r in db.execute(
-                    "SELECT * FROM marks WHERE file_id=? AND page=? AND category_id=? AND source='pdf-auto'",
-                    (target_id,page_number,model['category_id']))]
-                manual=[dict(r) for r in db.execute(
-                    "SELECT x,y,status FROM marks WHERE file_id=? AND page=? AND category_id=? AND source NOT IN ('pdf-auto','pdf-text')",
-                    (target_id,page_number,model['category_id']))]
-                accepted,suppressed=merge_new_matches(candidates,old,manual,
-                    target_pages[page_number]['width'],target_pages[page_number]['height'],bbox)
-                accepted,linked=link_symbol_to_existing_text(db,target_id,page_number,accepted,model['category_id'],
-                    target_pages[page_number]['width'],target_pages[page_number]['height'])
-                records=[{'page':page_number,'x':m['x'],'y':m['y'],'category_id':model['category_id'],
-                          'source':'pdf-auto',
-                          'source_key':f"pdf-library:{page_number}:{model['id']}:{n}",
-                          'attrs':{'score':m['score'],'raw_similarity':m['raw_similarity'],
-                                       'method':m.get('method','hybrid-template'),'sample_template_id':model['id'],
-                                       'evidence':m.get('evidence',[]),
-                                       'matched_paths':m.get('matched_paths'),'sample_paths':m.get('sample_paths'),
-                                       'engine':m.get('engine'),'angle':m.get('angle'),'scale':m.get('scale'),
-                                       'context_precision':m.get('context_precision'),'geometry_error_pt':m.get('geometry_error_pt')},
-                          'status':'pending'} for n,m in enumerate(accepted)]
-                save_marks(db,target_id,records)
+            db.execute('BEGIN IMMEDIATE')
+            project_row(db,id);target=file_row(db,target_id)
+            for model,matches,box in computed:
+                if not scope.category(db,model['category_id']):continue
+                result=save_found(db,target,page_number,model['category_id'],matches,box,sample_template_id=model['id'],min_score=min_score)
                 audit(db,id,'auto.pdf.templates',target_id,after={
-                    'model':model['id'],'page':page_number,'new':len(records),
-                    'discarded_or_previous':suppressed,'linked_to_text':linked})
-                total+=len(records);pending+=len(records)
-                per_type.append({'category_id':model['category_id'],'template_id':model['id'],
-                                 'candidates':len(candidates),'new':len(records),
-                                 'vector':sum('vector' in m.get('evidence',[]) for m in candidates),
-                                 'raster':sum('raster' in m.get('evidence',[]) for m in candidates)})
-        return jsonify(found=total,pending=pending,processed=len(models),per_type=per_type)
+                    'model':model['id'],'category_id':model['category_id'],'page':page_number,'new':result['new'],'layer':matches.report['layer'],
+                    'discarded_or_previous':result['suppressed'],'linked_to_text':result['linked'],'seconds':matches.report['seconds']})
+                per_type.append({'category_id':model['category_id'],'template_id':model['id'],'candidates':len(matches),'new':result['new'],
+                                 'vector':matches.report['vector'],'raster':matches.report['raster'],'layer':matches.report['layer']})
+        total=sum(row['new'] for row in per_type)
+        return jsonify(found=total,pending=total,processed=len(computed),per_type=per_type,skipped=skipped)
 
     @app.post('/api/v1/files/<id>/marks')
     def mark(id):
@@ -885,7 +835,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             response=jsonify(content);response.headers['Content-Disposition']='attachment; filename="BAUEN-quantitativos-v1.json"';return response
         return send_file(workbook(content,history),as_attachment=True,download_name='BAUEN-quantitativos.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     register_management(app,root,Problem,data,text,file_row,project_row,parsed_file)
-    register_cad(app,root,Problem,data,file_row)
+    register_cad(app,root,Problem,data,file_row,project_row,nomenclature_rules)
+    settings.register(app,Problem,data,project_row)
     from .reading_agents import register as register_reading_agents
     register_reading_agents(app,Problem,data,file_row,nomenclature_rules)
     register_symbol_text(app,root,Problem,data,file_row,nomenclature_rules)

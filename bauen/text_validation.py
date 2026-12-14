@@ -42,8 +42,8 @@ def valid_pattern(pattern):
     if not isinstance(pattern, str):
         raise ValueError('Nomenclatura inválida.')
     value = pattern.strip().upper()
-    if not re.fullmatch(r'[A-Z][A-Z0-9]{0,9}#?', value) or value.count('#') > 1:
-        raise ValueError('Use um código literal (AP, W) ou prefixo com # (TM#).')
+    if not re.fullmatch(r'[A-Z](?:[A-Z0-9./_-]{0,9}#|(?:[A-Z0-9./_-]{0,8}[A-Z0-9])?)', value):
+        raise ValueError('Use um código literal (AP, W) ou prefixo com # (TM#, DF-#).')
     return value
 
 

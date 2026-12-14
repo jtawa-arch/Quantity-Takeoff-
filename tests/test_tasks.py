@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import fitz
 from bauen.app import create_app
+from bauen.signature import Matches
 from bauen.tasks import progress
 
 H = {'X-Bauen-Client': '1'}
@@ -36,7 +37,7 @@ class TaskTests(unittest.TestCase):
         if not self.release.wait(5):
             raise RuntimeError('Test did not release engine')
         progress(75, 'Comparação concluída')
-        return [], {'vector': 0, 'raster': 0}
+        return Matches([], {'layer': 'vector', 'vector': 0, 'raster': 0, 'seconds': 0, 'warnings': []})
 
     def submit(self, **body):
         return self.client.post('/api/v1/tasks', json={
@@ -55,7 +56,7 @@ class TaskTests(unittest.TestCase):
         self.fail('Job did not finish')
 
     def test_zoom_and_reads_finish_while_engine_is_blocked(self):
-        with patch('bauen.app.find_hybrid_matches', side_effect=self.slow_match):
+        with patch('bauen.app.search', side_effect=self.slow_match):
             job = self.submit()
             self.assertEqual(202, job.status_code)
             id = job.json['id']
@@ -72,8 +73,8 @@ class TaskTests(unittest.TestCase):
             self.assertEqual(100, result['progress'])
             self.assertEqual(1, len(self.client.get(f'/api/v1/projects/{self.project}/templates').json))
 
-    def test_edit_during_compute_invalidates_result_and_preserves_edit(self):
-        with patch('bauen.app.find_hybrid_matches', side_effect=self.slow_match):
+    def test_edit_during_search_is_kept_and_the_search_completes(self):
+        with patch('bauen.app.search', side_effect=self.slow_match):
             id = self.submit().json['id']
             self.assertTrue(self.started.wait(3))
             created = self.client.post(f'/api/v1/files/{self.file}/marks', headers=H,
@@ -81,13 +82,13 @@ class TaskTests(unittest.TestCase):
             self.assertEqual(201, created.status_code)
             self.release.set()
             result = self.done(id)
-            self.assertEqual('failed', result['status'], result)
-            self.assertEqual(409, result['http_status'])
-            self.assertEqual(1, len(self.client.get(f'/api/v1/files/{self.file}/marks').json))
-            self.assertEqual([], self.client.get(f'/api/v1/projects/{self.project}/templates').json)
+            self.assertEqual('completed', result['status'], result)
+            marks = self.client.get(f'/api/v1/files/{self.file}/marks').json
+            self.assertEqual([created.json['id']], [m['id'] for m in marks])
+            self.assertEqual(1, len(self.client.get(f'/api/v1/projects/{self.project}/templates').json))
 
     def test_running_cancellation_writes_nothing(self):
-        with patch('bauen.app.find_hybrid_matches', side_effect=self.slow_match):
+        with patch('bauen.app.search', side_effect=self.slow_match):
             id = self.submit().json['id']
             self.assertTrue(self.started.wait(3))
             self.assertEqual(200, self.client.delete('/api/v1/tasks/' + id, headers=H).status_code)
@@ -96,7 +97,7 @@ class TaskTests(unittest.TestCase):
             self.assertEqual([], self.client.get(f'/api/v1/projects/{self.project}/templates').json)
 
     def test_queue_is_bounded_and_queued_cancellation_is_immediate(self):
-        with patch('bauen.app.find_hybrid_matches', side_effect=self.slow_match):
+        with patch('bauen.app.search', side_effect=self.slow_match):
             first = self.submit().json['id']
             self.assertTrue(self.started.wait(3))
             queued = [self.submit().json['id'] for _ in range(3)]
@@ -107,7 +108,7 @@ class TaskTests(unittest.TestCase):
             self.assertEqual('completed', self.done(first)['status'])
 
     def test_original_changed_during_calculation_is_not_applied(self):
-        with patch('bauen.app.find_hybrid_matches', side_effect=self.slow_match):
+        with patch('bauen.app.search', side_effect=self.slow_match):
             id = self.submit().json['id']
             self.assertTrue(self.started.wait(3))
             original = Path(self.app.config['DATA_DIR'])/'files'/self.file/'original.pdf'
@@ -119,7 +120,7 @@ class TaskTests(unittest.TestCase):
             self.assertEqual([], self.client.get(f'/api/v1/projects/{self.project}/templates').json)
 
     def test_sync_search_wait_does_not_hold_the_data_gate(self):
-        with patch('bauen.app.find_hybrid_matches', side_effect=self.slow_match):
+        with patch('bauen.app.search', side_effect=self.slow_match):
             id = self.submit().json['id']
             self.assertTrue(self.started.wait(3))
             replies=[]

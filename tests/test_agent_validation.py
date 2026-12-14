@@ -77,6 +77,12 @@ class ValidationFlow(unittest.TestCase):
             self.assertFalse(run('f')['alignments'])
 
             with db.connect(base) as con:
+                added=[dict(status=r['status'],score=json.loads(r['attrs'])['score']) for r in con.execute('SELECT status,attrs FROM marks')]
+                self.assertEqual({r['status'] for r in added},{'pending'})
+                self.assertTrue(all(.91<=r['score']<=.99 for r in added))
+                data=payload(con,con.execute('SELECT * FROM projects').fetchone(),scope)
+                self.assertEqual((data['telecom_nomenclature']['confirmed_positions'],data['telecom_nomenclature']['pending_positions']),(0,len(validated)))
+                con.execute("UPDATE marks SET status='confirmed'")
                 data=payload(con,con.execute('SELECT * FROM projects').fetchone(),scope)
                 self.assertGreater(len(workbook(data,[]).getvalue()),1000)
                 self.assertEqual(data['telecom_nomenclature']['confirmed_positions'],len(validated))

@@ -7,8 +7,6 @@ import fitz
 import numpy as np
 from PIL import Image
 from bauen.graphics import render_detail, MAX_PIXELS, MAX_SIDE
-from bauen.vector_match import pdf_vector_matches
-from bauen.hybrid_match import merge_evidence
 from bauen.app import create_app
 
 H={'X-Bauen-Client':'1'}
@@ -53,32 +51,5 @@ class GraphicsTests(unittest.TestCase):
             self.assertIn('X-Bauen-Bounds',response.headers)
             self.assertEqual(c.get(f'/api/v1/files/{fid}/marks').json,[])
             self.assertEqual(c.get(url.replace('/0/','/99/')+'?x=0&y=0&width=1&height=1').status_code,404)
-
-    def test_single_path_circle_rejects_inner_glyph_and_other_color(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path=Path(tmp)/'symbols.pdf'
-            with fitz.open() as doc:
-                p=doc.new_page(width=400,height=300)
-                for x in (50,120,200):p.draw_circle((x,70),7,color=(1,.498,.498))
-                p.draw_line((196,70),(204,70),color=(1,.498,.498))
-                p.draw_circle((280,70),7,color=(0,0,0))
-                doc.save(path)
-            box=dict(x=41/400,y=61/300,width=18/400,height=18/300)
-            found=pdf_vector_matches(path,0,box)
-            self.assertEqual(len(found),2,found)
-            self.assertEqual({round(m['x']*400) for m in found},{50,120})
-            self.assertTrue(all(m['requires_manual'] for m in found))
-            # Even raster agreement cannot auto-approve this minimal geometry.
-            fused=merge_evidence(found,found,400,300,box)
-            self.assertTrue(all(m['review_required'] for m in fused))
-
-    def test_icda_actual_page_sample_and_region(self):
-        path=Path(__file__).resolve().parents[1]/'biblioteca_pranchas/arquivos/26-012_ICDA_EX_EL_FC07-2PAV_R01.pdf'
-        if not path.is_file():self.skipTest('Acervo opcional não instalado para o caso ICDA')
-        box=dict(x=487/3370,y=1058/2384,width=17/3370,height=18/2384)
-        found=pdf_vector_matches(path,0,box,region=dict(x=.14,y=.43,width=.02,height=.03))
-        self.assertTrue(found)
-        self.assertTrue(any(abs(m['x']*3370-495.5)<2 and abs(m['y']*2384-1067)<2 for m in found))
-        self.assertTrue(all(.14<=m['x']<=.16 and .43<=m['y']<=.46 for m in found))
 
 if __name__=='__main__':unittest.main()

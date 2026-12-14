@@ -59,7 +59,11 @@ async function main(){
   await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Projeto UI');await p.locator('#dialogSubmit').click();await idle();
   await p.locator('#fileInput').setInputFiles(path.join(tmp,'drawing.pdf'));await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
   await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption('SDAI-001');await p.locator('#dialogSubmit').click();await idle();
-  await dragBox(38/420,48/300,24/420,32/300);await p.waitForFunction(()=>$('confirmedCount').textContent==='3'&&!state.busy);
+  await dragBox(38/420,48/300,24/420,32/300);await p.waitForFunction(()=>$('pendingCount').textContent==='3'&&!$('taskResult').hidden&&!state.busy);
+  // Nothing enters the count by itself: the three findings are confirmed in the list.
+  assert.equal(await p.locator('#confirmedCount').textContent(),'0');
+  await p.locator('#taskResult').click();await p.locator('#confirmAbove').click();await p.locator('#dialogSubmit').click();
+  await p.waitForFunction(()=>$('confirmedCount').textContent==='3'&&!$('dialog').open);
   await quick('Áreas excluídas');await p.locator('#addZone').click();
   await dragBox(270/420,44/300,42/420,42/300);
   await p.locator('#zoneName').fill('Legenda lateral');await p.locator('#dialogSubmit').click();
@@ -111,7 +115,8 @@ async function main(){
   assert.equal(await p.locator('#confirmedCount').textContent(),'2');
   await p.locator('#inspectCad').click();assert.equal(await p.locator('#cadReviewBar').isVisible(),true);
   await p.locator('#cadReturnPreview').click();await p.locator('#dialogSubmit').click();await idle();
-  assert.equal(await p.locator('#confirmedCount').textContent(),'4');assert.equal(await p.locator('#pendingCount').textContent(),'1');
+  assert.equal(await p.locator('#confirmedCount').textContent(),'2');assert.equal(await p.locator('#pendingCount').textContent(),'3');
+  assert.equal(await p.evaluate(()=>state.marks.filter(m=>m.category_id==='SDAI-001'&&m.status==='pending'&&m.attrs.score===1).length),2);
   assert.equal(await p.locator('#cadReviewBar').isVisible(),false);
 
   const restored=await browser.newPage({viewport:{width:1100,height:900}});await require('./browser_support')(restored);restored.on('pageerror',e=>errors.push(e.message));
@@ -133,7 +138,7 @@ async function main(){
    await p.locator('#cancelDialog').click();
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: real PDF recognition, drawn exclusion preview and persistence, rename/remove/restore file, rename/archive/restore project, complete backup download and restore, CAD preview/inspection/confirmation, narrow dialogs; no browser/HTTP errors.');
+  console.log('PASS: real PDF recognition, drawn exclusion preview and persistence, rename/remove/restore file, rename/archive/restore project, complete backup download and restore, CAD preview/inspection/pending results, narrow dialogs; no browser/HTTP errors.');
  }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{

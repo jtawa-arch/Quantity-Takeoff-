@@ -1,4 +1,4 @@
-"""Regression for monochrome inflation: engine -> SQLite -> JSON/Excel -> review."""
+"""Nada entra confirmado pela busca: motor -> SQLite -> JSON/Excel -> revisão."""
 import io
 import tempfile
 import unittest
@@ -8,31 +8,14 @@ import fitz
 from openpyxl import load_workbook
 from bauen import __version__
 from bauen.app import create_app
-from bauen.hybrid_match import merge_evidence
 
 H={'X-Bauen-Client':'1'}
 BOX={'x':38/420,'y':48/260,'width':24/420,'height':32/260}
 
 
 class ConfirmationPolicyTests(unittest.TestCase):
-    def test_color_evidence_thresholds_and_manual_veto(self):
-        for chromatic in (False,True):
-            for score in (.91,.92,.99):
-                for veto in (False,True):
-                    with self.subTest(chromatic=chromatic,score=score,veto=veto):
-                        v=[{'x':.2,'y':.2,'score':score,'requires_manual':veto}]
-                        r=[{'x':.2,'y':.2,'score':score,'shape':1}]
-                        m=merge_evidence(v,r,1000,1000,BOX,chromatic_sample=chromatic)[0]
-                        self.assertEqual(m['review_required'],not(chromatic and score>=.92 and not veto))
-        record={'x':.2,'y':.2,'score':1,'shape':1}
-        self.assertTrue(merge_evidence([record],[record],1000,1000,BOX)[0]['review_required'])
-        for shape,score,veto in ((.89,1,False),(.9,.95,False),(.9,.96,False),(1,1,True)):
-            m=merge_evidence([],[dict(record,shape=shape,score=score,requires_manual=veto)],
-                             1000,1000,BOX,chromatic_sample=True)[0]
-            self.assertEqual(m['review_required'],not(shape>=.9 and score>=.96 and not veto))
-
-    def test_black_and_gray_six_copies_stay_pending_in_exports(self):
-        for color in ((0,0,0),(.45,.45,.45)):
+    def test_every_result_stays_pending_until_the_user_confirms(self):
+        for color in ((0,0,0),(.45,.45,.45),(1,0,0)):
             with self.subTest(color=color),tempfile.TemporaryDirectory() as folder:
                 app=create_app(Path(folder)/'data');client=app.test_client()
                 project=client.post('/api/v1/projects',json={'name':'Monocromáticos'},headers=H).json['id']
@@ -48,14 +31,12 @@ class ConfirmationPolicyTests(unittest.TestCase):
                 result=client.post(f'/api/v1/files/{file}/auto-count-pdf',
                     json={'page':0,'category_id':'SDAI-001','template':BOX,'min_score':.92},headers=H)
                 self.assertEqual(result.status_code,200,result.json)
-                self.assertEqual((result.json['found'],result.json['pending'],result.json['confirmed']),(6,6,0))
-                self.assertEqual(result.json['diagnostics']['both'],6)
-                self.assertFalse(result.json['diagnostics']['sample_chromatic'])
+                self.assertEqual((result.json['found'],result.json['pending']),(6,6))
+                self.assertEqual(result.json['diagnostics']['layer'],'vector')
                 export=client.get(f'/api/v1/projects/{project}/export.json').json
                 self.assertEqual(export['items'],[])
                 self.assertEqual(export['application_version'],__version__)
-                self.assertTrue(all(m['status']=='pending' and m['attrs']['review_reason']=='monochromatic_sample'
-                                    for m in export['occurrences']))
+                self.assertTrue(all(m['status']=='pending' and m['attrs']['score']>=.92 for m in export['occurrences']))
                 wb=load_workbook(io.BytesIO(client.get(f'/api/v1/projects/{project}/export.xlsx').data))
                 self.assertEqual(wb['Quantitativo confirmado'].max_row,1)
                 self.assertEqual(wb['Pendências'].max_row,7)

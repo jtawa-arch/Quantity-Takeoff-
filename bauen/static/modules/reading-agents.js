@@ -1,4 +1,4 @@
-import {$, state, quickActions, esc, equipmentName} from './context.js';
+import {$, state, quickActions, esc, count, equipmentName} from './context.js';
 import {actions} from './registry.js';
 
 export function initialize(){
@@ -92,8 +92,8 @@ export function initialize(){
         const saved=quantities.filter(q=>q.confirmed.length||q.pending.length);
         const savedRows=saved.map(q=>'<p>'+esc(equipmentName(q))+' · '+q.confirmed.length+' confirmadas · '+q.pending.length+' pendentes</p>').join('');
         actions.modal('Agentes da prancha · página '+(state.page+1),
-            '<h3>'+validated.length+' novas posições validadas pelos agentes</h3>'+
-            '<p>Código e símbolo exclusivos, com distância semelhante em pelo menos três posições. Exclua legendas e detalhes em Ferramentas antes de incorporar.</p>'+
+            '<h3>'+count(validated.length,'nova posição encontrada','novas posições encontradas')+'</h3>'+
+            '<p>Código e símbolo exclusivos, com distância semelhante em pelo menos três posições. Exclua legendas e detalhes em Ferramentas antes de incluir. As posições entram como pendentes.</p>'+
             (report?'<div class="symbol-text-table"><table><thead><tr><th>Código</th><th class="num">Posições</th>'+(telecom?'<th class="num">RJ45</th>':'')+'<th>Planta</th></tr></thead><tbody>'+report+'</tbody></table></div>':'')+
             (alignments.length?'<button type="button" id="inspectAlignment">Conferir '+alignments.length+' marcações a centralizar</button>':'')+
             '<details><summary>Revisão · '+issues.length+' tipos de ocorrência</summary><div class="symbol-text-rows">'+(warnings||'Nenhuma ocorrência sinalizada.')+'</div></details>'+
@@ -106,8 +106,8 @@ export function initialize(){
                 if(!origin||state.file?.id!==origin.id||state.page!==origin.page)throw Error('A página mudou. Analise novamente.');
                 const added=await actions.api('/files/'+origin.id+'/reading-agents',{method:'POST',
                     body:JSON.stringify({page:origin.page,apply_key:result.validation_key})});
-                clear();await actions.loadFile();actions.toast(added.added+' posições incorporadas · '+added.aligned+' centralizadas.');
-            }:null,(alignments.length?'Aplicar · '+validated.length+' novas e '+alignments.length+' ajustes':'Incorporar '+validated.length+' ao quantitativo'));
+                clear();await actions.loadFile();actions.toast([added.added&&count(added.added,'posição entrou como pendente','posições entraram como pendentes'),added.aligned&&count(added.aligned,'marcação centralizada','marcações centralizadas')].filter(Boolean).join(' · ')+'.');
+            }:null,(alignments.length?'Aplicar · '+validated.length+' novas e '+alignments.length+' ajustes':'Adicionar '+validated.length));
         function locate(group,inspect){
             $('dialog').close();
             draw(group,inspect);

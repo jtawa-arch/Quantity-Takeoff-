@@ -19,6 +19,12 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/db.py` | Esquema SQLite, catálogo inicial, IDs e histórico |
 | `bauen/scope.py` | Disciplinas em uso; filtro comum das rotas, totais e exportação |
 | `bauen/importers.py` | PDF, extração/renderização DXF e adaptador DWG |
+| `bauen/symbol_search.py` | Entrada única da busca de símbolos no PDF: escolhe a camada, junta e guarda em cache |
+| `bauen/sheet.py`, `bauen/signature.py` | Leitura dos traços da página e busca por assinatura vetorial |
+| `bauen/raster_match.py` | Busca por imagem, só onde não há traço vetorial |
+| `bauen/cad_search.py`, `bauen/cad_review.py` | Índice dos blocos do DXF; prévia e aplicação da contagem CAD |
+| `bauen/labels.py` | Etiqueta ao lado do símbolo: confirma, desempata ou aponta divergência |
+| `bauen/settings.py` | Sensibilidade e limiar de cada projeto |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/templates/index.html` | Estrutura da aplicação |
 | `bauen/static/styles.css` | Único arquivo de estilo: tokens visuais, componentes e responsividade |
@@ -30,7 +36,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 
 ## Modelo e regras de precisão
 
-- **projects**: identificador UUID, nome e data UTC.
+- **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`).
 - **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão.
 - **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
 - **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
@@ -51,19 +57,17 @@ Todas as edições em lote ocorrem em uma transação SQLite. A versão enviada 
 ## Pipeline PDF
 
 PyMuPDF renderiza cada página em PNG limitado a 3.600 pixels no maior lado e
-extrai textos posicionados. A busca por amostra executa os motores vetorial e de
-imagem de forma independente e funde candidatos próximos. Usa coordenadas
-normalizadas em relação à página. A busca padrão cobre a folha inteira; `region`
-limita a busca quando o operador pede. Novas amostras são acumulativas e a fusão
-com o banco preserva decisões anteriores, inclusive exclusões.
+extrai textos posicionados. A busca por amostra está em
+[Busca em camadas](#busca-em-camadas-v019). Usa coordenadas normalizadas em relação
+à página e cobre a folha inteira, salvo quando o operador informa `region`. Novas
+amostras são acumulativas e a fusão com o banco preserva decisões anteriores,
+inclusive exclusões.
 
-A política de confirmação reside em `hybrid_match.merge_evidence`: uma amostra
-preta/cinza ou sem evidência cromática fica pendente. Na amostra colorida,
-confirmação exige vetor + imagem com score ≥ 0,92 ou apenas imagem com score
-≥ 0,96 e forma ≥ 0,90. `requires_manual` impede promoção por score. Candidatos
-de amostras salvas sempre ficam pendentes. Scores não são probabilidades. A
-política vale para candidatos novos; decisões já salvas não são reclassificadas.
-Legenda e dispositivo podem ter desenho idêntico; ainda não há zonas persistidas.
+Todo achado automático, de qualquer camada, entra como `pending` com `attrs.score`.
+Só uma ação do usuário confirma: no item, na seleção ou em "Confirmar todos acima
+de X%", que usa o limiar do projeto e deixa de fora os divergentes. Scores não são
+probabilidades. Legenda e dispositivo podem ter desenho idêntico: marque a legenda
+como área excluída.
 
 O frontend principal continua em `static/app.js`. `static/markers.js` concentra a
 política pura de visibilidade: calcula a área visível, mantém todos os
@@ -139,22 +143,41 @@ O aplicativo continua sendo local. A v0.13 implementa tarefas com progresso e
 libera o visualizador durante os cálculos, conforme a seção de execução abaixo.
 
 
-## Motor geométrico v0.12
+## Busca em camadas (v0.19)
 
-`geometric_match.py` decodifica paths em segmentos e curvas amostradas,
-independentes dos objetos path. Uma seleção fornece âncoras raras para propor
-transformações de rotação e escala. Índices por comprimento/cor/tipo e grades
-espaciais limitam os pares; associação bipartida impede reutilizar um traço para
-dois elementos da amostra. Verifica cobertura e geometria extra no retângulo
-transformado. `Connections` identifica trechos colineares estendidos e protege
-diâmetros ligados a contornos curvos.
+A busca roda no servidor local, na fila de tarefas, e não no navegador. A folha lida,
+os índices e os resultados ficam no processo e em `cache/`, e servem a todas as abas.
 
-`vector_match.py` conserva o detector anterior como fallback para amostras não
-suportadas; `Geometry` reaproveita primitivas entre modelos. O novo detector é
-usado como resultado vetorial quando suporta a amostra. `hybrid_match.py`
-confere conflitos de contexto antes de fundir a imagem, mantendo a proveniência
-geométrica. Banco e contrato JSON 1.0 permanecem compatíveis; atributos extras
-ficam no JSON já existente de cada ocorrência. As rotas diretas continuam síncronas; a interface usa tarefas locais desde a 0.13.
+| Camada | Quando entra | Como compara |
+|---|---|---|
+| Blocos (`cad_search.py`) | DXF, ou DWG convertido | Nome verdadeiro do bloco, resumo do desenho e atributos |
+| Assinatura (`signature.py`) | PDF com traços | Junções entre traços, conferidas nos dois sentidos |
+| Imagem (`raster_match.py`) | Folha escaneada, figura embutida ou amostra sem traços suficientes | Correlação cruzada normalizada em pirâmide |
+
+**Blocos.** A importação já guarda um índice por SHA-256: nome verdadeiro (cópias de
+bloco dinâmico e de referência ligada incluídas), resumo do desenho, tamanho,
+visibilidade de cada inserção e textos curtos. Mesmo nome vale 100%; outro nome com o
+mesmo desenho, 93%; atributos diferentes descontam.
+
+**Assinatura.** `sheet.py` transforma a página em segmentos e arcos na posição exibida,
+sem traços repetidos, e guarda em memória. Cada junção da amostra (razão dos
+comprimentos e ângulo, que não mudam com escala e rotação) aponta, pelo índice da
+folha, onde o símbolo pode estar. Cada lugar é conferido nos dois sentidos: o que
+falta da amostra (`coverage`) e o que sobra no local (`precision`). Símbolos com
+poucas junções só são aceitos em tamanho próximo, de 80% a 125%; os característicos,
+de 40% a 260%, o que permite usar a legenda como amostra.
+
+**Imagem.** A folha é desenhada uma vez em tons de cinza, binarizada e comparada em
+blocos nos quatro giros. A correlação percorre a imagem reduzida; só os candidatos
+passam à resolução cheia. Sobreposições são eliminadas pelo maior valor.
+
+Resultados ficam em `cache/busca`, com chave formada por planta, amostra, região,
+sensibilidade e versão do código da busca. Apagar `cache/` só custa tempo: tudo é
+refeito na próxima busca. O backup não inclui essa pasta.
+
+`labels.py` usa os textos do PDF ou do DXF. A etiqueta ao lado da amostra dá o padrão
+(TM1 vira TM#). Mesmo padrão soma pontos, etiqueta ausente desconta, e etiqueta ligada
+a outro equipamento nas regras do projeto marca o achado como divergente.
 
 
 ## Leitura integrada de família TM v0.12.1
@@ -194,8 +217,13 @@ JavaScript (painéis acoplados ou sobrepostos) e precisam mudar nos dois lugares
 Ele usa o mesmo contexto de requisição, guardas e validações das rotas normais.
 Durante o cálculo, `analysis_compute` libera a trava de dados; antes de gravar,
 retoma a trava e compara projetos, arquivos, marcações, áreas, amostras, regras e
-catálogo. Mudanças impedem aplicar um cálculo baseado em estado antigo. A biblioteca
+catálogo. Mudanças impedem aplicar um cálculo baseado em estado antigo. A busca de
+símbolos usa `strict=False`: ela só depende do PDF, conferido pelo SHA-256, e
+concilia os achados com as marcações e áreas do momento da gravação. A biblioteca
 calcula todos os modelos antes de abrir sua única transação de gravação.
+
+`partial(pontos)` publica achados provisórios. A tela os recebe na consulta da tarefa,
+desenha em `#foundMarkers` e os descarta quando chega o resultado gravado.
 
 O detalhe gráfico mantém sua trava/cache própria. Documentos PyMuPDF são abertos
 por operação e não são compartilhados entre threads. As tarefas são locais e

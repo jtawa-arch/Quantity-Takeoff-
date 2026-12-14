@@ -12,9 +12,10 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão |
 | GET | `/files/:id/pages/:index/drawing` | Representação visual otimizada; índice de página inicia em zero |
 | GET / POST | `/files/:id/marks` | Lista / cria ocorrência manual; estado explícito pending ou confirmed |
-| GET | `/files/:id/auto-sources` | Agrupa blocos/layers CAD e suas quantidades encontradas |
-| POST | `/files/:id/auto-count-cad` | Aplica uma prévia CAD válida; confirma elegíveis e reabre confirmados inválidos |
+| GET | `/files/:id/auto-sources?like=:mark_id` | Agrupa blocos/layers CAD e suas quantidades; com `like`, traz a semelhança (`score`) com o bloco dessa ocorrência |
+| POST | `/files/:id/auto-count-cad` | Aplica uma prévia CAD válida; elegíveis ficam pendentes e confirmados inválidos são reabertos |
 | GET | `/files/:id/pages/:index/detail` | Detalhe PDF por região de zoom |
+| GET / PATCH | `/projects/:id/settings` | `{sensitivity,threshold}`: sensibilidade da busca (0,65 a 0,99) e limiar da confirmação em lote (0,65 a 1) |
 | GET | `/projects/:id/templates` | Amostras guardadas no projeto |
 | POST | `/projects/:id/templates/run` | Reaplica amostras à página; todos os candidatos ficam pendentes |
 | DELETE | `/projects/:id/templates/:template_id` | Remove uma amostra sem apagar contagens |
@@ -22,7 +23,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET / POST | `/projects/:id/nomenclature-rules` | Regras de nomenclatura do projeto |
 | POST | `/files/:id/restore-marks` | Desfazer/refazer com controle de versão |
 | POST | `/projects/:id/save` | Registra salvamento explícito após a fila de edições |
-| POST | `/files/:id/auto-count-pdf` | Procura repetições; aplica a política de confirmação/revisão |
+| POST | `/files/:id/auto-count-pdf` | Busca os símbolos iguais a uma amostra; todos ficam pendentes |
 | PATCH | `/marks` | Altera lote em transação com controle de versão |
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
 | GET | `/projects/:id/quantities` | `{items,out_of_scope}`: as mesmas contagens e quantas marcações de outras disciplinas estão guardadas |
@@ -33,9 +34,9 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 Criar marcação: `{ "page": 0, "x": 0.25, "y": 0.60, "category_id": "SDAI-001" }`.
 X/Y são relativos à página visual: canto superior esquerdo = (0,0), inferior direito = (1,1). Unidade de quantidade nesta versão é exclusivamente `un`.
 
-Contagem automática no PDF: `{ "page":0, "category_id":"SDAI-001", "template":{"x":0.10,"y":0.20,"width":0.02,"height":0.03}, "min_score":0.92, "region":{"x":0,"y":0,"width":1,"height":1} }`. A amostra deve conter um símbolo. `region` é opcional e limita a busca a uma parte da página. A resposta informa candidatos novos, confirmados, pendentes, marcações anteriores preservadas e diagnóstico por motor. Novas amostras complementam as anteriores; não apagam confirmações ou exclusões. Amostras pretas/cinza, sem evidência de cor ou com evidência que exige revisão ficam pendentes mesmo com concordância dos dois motores. Amostras coloridas podem confirmar com vetor + imagem e score ≥ 0,92, ou só imagem com score ≥ 0,96 e forma ≥ 0,90. A biblioteca de símbolos sempre produz pendências. O score não é probabilidade de acerto. A busca cobre toda a página quando region não é informado: legendas exigem revisão.
+Contagem automática no PDF: `{ "page":0, "category_id":"SDAI-001", "template":{"x":0.10,"y":0.20,"width":0.02,"height":0.03}, "min_score":0.92, "region":{"x":0,"y":0,"width":1,"height":1} }`. A amostra deve conter um símbolo. `region` é opcional e limita a busca a uma parte da página. Sem `min_score`, vale a sensibilidade do projeto. `with_text:true` usa a etiqueta ao lado do símbolo e `save_template:true` guarda a amostra. Todo achado fica `pending`, com `attrs.score` de 0 a 1. Novas amostras complementam as anteriores; não apagam confirmações ou exclusões. O score mede a semelhança do desenho, não a probabilidade de acerto. A busca cobre toda a página quando region não é informado: legendas exigem revisão. Ver [Busca em camadas](#busca-em-camadas-v019).
 
-Contagem automática no DXF: `{ "category_id":"SDAI-001", "sources":[{"block":"DETECTOR","layer":"SDAI"}] }`. Primeiro envie esse corpo a `POST /files/:id/auto-count-cad/preview`. A resposta contém `counts`, `eligible_ids` e `preview_token`; nada é gravado. Para aplicar, envie o mesmo corpo acrescido de `preview_token` a `/auto-count-cad`. A aplicação revalida versões, áreas, original e visibilidade, e recusa prévia ausente/alterada com 409. A resposta informa `confirmed`, `reopened`, `excluded_preserved` e `counts`.
+Contagem automática no DXF: `{ "category_id":"SDAI-001", "sources":[{"block":"DETECTOR","layer":"SDAI"}] }`. São opcionais `sample` (ocorrência usada como amostra), `with_text` e `min_score`. Primeiro envie esse corpo a `POST /files/:id/auto-count-cad/preview`. A resposta contém `counts`, `scores`, `eligible_ids` e `preview_token`; nada é gravado. Para aplicar, envie o mesmo corpo acrescido de `preview_token` a `/auto-count-cad`. A aplicação revalida versões, áreas, original e visibilidade, e recusa prévia ausente/alterada com 409. Os elegíveis ficam pendentes. A resposta informa `pending`, `reopened`, `excluded_preserved` e `counts`.
 
 Piloto IA no PDF: `POST /files/{id}/pilot-labels` com `{ "page":0, "category_id":"SDAI-001", "label":"positive", "box":{"x":0.10,"y":0.20,"width":0.02,"height":0.03} }`. `label` pode ser `positive` ou `negative`; a resposta cria um recorte local auditável. `GET /projects/{id}/pilot` informa cobertura e `GET /projects/{id}/pilot/export.zip` exporta os recortes e o manifesto. O piloto não altera as ocorrências ou quantitativos.
 
@@ -88,7 +89,7 @@ Não é enviado ao Orçamentos automaticamente. Uma integração posterior deve 
 | POST | `/files/:id/zones` | Mesmo corpo da prévia + `preview_token` |
 | PATCH | `/files/:id/zones/:zone_id` | Corpo da prévia de edição + `preview_token` |
 | DELETE | `/files/:id/zones/:zone_id` | `{version}`; não reabre marcações |
-| POST | `/files/:id/auto-count-cad/preview` | `{category_id,sources}`; prévia obrigatória |
+| POST | `/files/:id/auto-count-cad/preview` | `{category_id,sources,sample?,with_text?,min_score?}`; prévia obrigatória |
 | GET | `/data-status` | Pasta efetiva, estado vazio e backups recentes |
 | POST | `/backups` | `{}`; cria snapshot completo consistente |
 | GET | `/backups/:name` | Download de backup existente |
@@ -115,28 +116,40 @@ pode ativá-la explicitamente; uma regra persistida anteriormente é preservada.
 
 O aplicativo serializa as alterações de dados e backups no processo. Nas buscas,
 a trava é liberada durante o cálculo e retomada para revalidar e gravar. Leitura da
-imagem e detalhe do zoom não esperam o cálculo. Edições concorrentes invalidam a busca. Há limite de 100 MB por upload comum;
+imagem e detalhe do zoom não esperam o cálculo. Edições concorrentes invalidam as leituras de
+texto e a medição de precisão; os achados da busca de símbolos são conciliados com elas ao
+gravar. Há limite de 100 MB por upload comum;
 a importação de backup usa um caminho local e verifica conteúdo, tamanho total,
 caminhos e hashes. Ela não recebe arquivo multipart e não mescla dados. Os
 backups são cópias locais; o programa não os envia a serviços externos.
 
 
-## Reconhecimento v0.12
+## Busca em camadas (v0.19)
 
-`auto-count-pdf` mantém o corpo e acrescenta `diagnostics.engine_version` =
-`geometry-v2`, `geometry` e `raster_context_suppressed`. `geometry` informa
-`sample_primitives`, `ignored_connection_primitives`, `proposals`, `truncated`,
-`context_rejected` e posições de conflitos locais. Quando a amostra não suporta
-comparação por primitivas, `fallback_reason` informa o uso do detector anterior.
-`warnings` informa uma busca limitada. Ausência de aviso não certifica acerto.
+`auto-count-pdf` responde `{found,pending,matches,existing_retained,suppressed,
+linked_to_text,excluded_preserved,min_score,method,sample_saved,diagnostics}`.
+`found` são as ocorrências novas; `matches`, tudo o que a busca achou, inclusive o
+que já estava marcado. `templates/run` responde `{found,pending,processed,per_type,
+skipped}`; `skipped` traz as amostras que não puderam ser comparadas e o motivo.
 
-Nos novos registros, `attrs` pode trazer `engine`, `angle`, `scale`,
-`matched_paths`, `sample_paths`, `context_precision` e `geometry_error_pt`.
-A precisão de contexto é uma medida de cobertura geométrica local, e não a
-precisão estatística de um levantamento. Os campos podem ser nulos quando só
-há evidência de imagem ou fallback. A biblioteca também guarda esses atributos.
-A política de revisão conserva preto/cinza pendente e exige revisão dos novos
-candidatos vetoriais rotacionados/escalados, mínimos ou incompletos.
+`diagnostics`:
+
+| Campo | Conteúdo |
+|---|---|
+| `engine` | `camadas-v1` |
+| `layer` | `vector` (traços), `raster` (imagem) ou `both` |
+| `vector`, `raster` | Achados de cada camada |
+| `signature` | Assinatura da amostra: segmentos, arcos, proporção e resumo da geometria |
+| `label` | Com `with_text`: etiqueta da amostra, padrão esperado e contagem de `matched`, `conflict` e `missing` |
+| `seconds`, `cached` | Duração e se o resultado veio do cache |
+| `truncated`, `warnings` | Busca limitada e avisos para o usuário |
+| `excluded_zones` | Achados descartados por área excluída |
+
+Em cada ocorrência nova, `attrs` traz `score`, `engine` (`signature-v1`, `raster-v1`
+ou `cad-block-v1`), `method`, `angle`, `scale`, `coverage` (parte da amostra presente
+no local) e `precision` (parte do local que pertence à amostra). São medidas do
+desenho, não a precisão estatística de um levantamento. Com etiqueta lida,
+`nomenclature_validation.outcome` é `matched` ou `conflict`.
 
 
 ## Símbolo + texto v0.12.1
@@ -175,7 +188,9 @@ importações de arquivo ou aplicação de prévia por esse caminho. Endpoints d
 continuam compatíveis e síncronos. A interface usa tarefas para as buscas.
 
 `GET /tasks/:id` acompanha a execução: `queued`, `running`, `completed`, `failed`
-ou `cancelled`. Ao terminar, `result` contém o JSON da rota original e `http_status`
+ou `cancelled`. Com `?after=N`, a resposta traz os achados provisórios da busca em
+`partial` (`[[x,y,score],…]`) quando `partial_version` passou de N; comece com 0 e
+envie a última versão recebida. Achados provisórios não estão gravados. Ao terminar, `result` contém o JSON da rota original e `http_status`
 seu status HTTP. `progress` é monotônico, baseado em etapas; não estima duração.
 
 `DELETE /tasks/:id` exige o header de cliente. Na fila, cancela imediatamente.

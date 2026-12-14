@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 from .db import now
-from . import __version__
+from . import __version__, settings
 
 STATUS={'pending':'Pendente','confirmed':'Confirmado','rejected':'Excluído'}
 
@@ -35,7 +35,7 @@ def payload(db,project,scope):
         telecom[prefix+'_positions']+=1
         telecom[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))
     return {'schema_version':'1.0','application':'BAUEN Quantitativos','application_version':__version__,
-      'project':dict(project),'exported_at':now(),'quantity_rule':'Somente marcações confirmadas de plantas ativas; uma ocorrência = uma unidade.',
+      'project':settings.public(project),'exported_at':now(),'quantity_rule':'Somente marcações confirmadas de plantas ativas; uma ocorrência = uma unidade.',
       'integration_status':'Arquivo de intercâmbio; sem vínculo com BAUEN Orçamentos.',
       'disciplines':list(scope.disciplines),'out_of_scope_marks':scope.hidden(db,project['id']),
       'telecom_nomenclature':telecom,'telecom_by_code':sorted(by_code.values(),key=lambda v:v['code']),

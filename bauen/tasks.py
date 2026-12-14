@@ -24,6 +24,28 @@ def progress(value, label):
             callback(value, label)
 
 
+def partial(points):
+    """Achados até aqui (x, y e semelhança): a tela mostra enquanto a busca continua."""
+    if has_request_context():
+        callback = getattr(g, 'task_partial', None)
+        if callback:
+            callback([[round(p['x'], 5), round(p['y'], 5), round(p['score'], 3)] for p in points])
+
+
+@contextmanager
+def portion(start, end, prefix=''):
+    """Dentro do bloco, o progresso de 0 a 100 ocupa só o trecho de start a end da barra."""
+    callback = getattr(g, 'task_progress', None) if has_request_context() else None
+    if callback is None:
+        yield
+        return
+    g.task_progress = lambda value, label: callback(start+(end-start)*value/100, prefix+label)
+    try:
+        yield
+    finally:
+        g.task_progress = callback
+
+
 def register(app, gate, Problem, data):
     jobs = {}
     lock = threading.Lock()
@@ -47,9 +69,12 @@ def register(app, gate, Problem, data):
         return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
 
     @contextmanager
-    def compute(value=10, label='Analisando a planta…', sources=()):
+    def compute(value=10, label='Analisando a planta…', sources=(), strict=True):
+        """Libera o banco durante o cálculo. ``strict``: qualquer edição feita no meio descarta o
+        resultado. Sem ele, quem chamou concilia os achados com o levantamento atual ao gravar.
+        """
         progress(value, label)
-        before = revision()
+        before = revision() if strict else None
         originals = [(path, expected) for path, expected in sources]
         try:
             if any(digest(path) != expected for path, expected in originals):
@@ -65,7 +90,7 @@ def register(app, gate, Problem, data):
             if held:
                 gate.acquire()
                 g.data_gate_held = True
-        if revision() != before:
+        if strict and revision() != before:
             raise Problem('O levantamento mudou durante a análise. Gere uma nova busca; suas alterações foram preservadas.', 409)
         try:
             if any(digest(path) != expected for path, expected in originals):
@@ -76,8 +101,10 @@ def register(app, gate, Problem, data):
 
     app.extensions['analysis_compute'] = compute
 
-    def public(job):
-        return {k: v for k, v in job.items() if k not in ('body', 'path', 'cancel')}
+    def public(job, after=None):
+        # Os achados parciais só viajam quando mudaram desde a última consulta.
+        hidden = {'body', 'path', 'cancel'} | ({'partial'} if after is None or job['partial_version'] <= after else set())
+        return {k: v for k, v in job.items() if k not in hidden}
 
     def update(job, percent, label):
         with lock:
@@ -85,6 +112,12 @@ def register(app, gate, Problem, data):
                 raise Cancelled()
             job['progress'] = max(job['progress'], min(99, int(percent)))
             job['stage'] = label
+
+    def found(job, points):
+        with lock:
+            if job['cancel']:
+                raise Cancelled()
+            job.update(partial=points, partial_version=job['partial_version']+1)
 
     def work():
         while True:
@@ -96,6 +129,7 @@ def register(app, gate, Problem, data):
                 with app.test_request_context(job['path'], method='POST', json=job['body'],
                                               headers={'X-Bauen-Client': '1'}):
                     g.task_progress = lambda p, s: update(job, p, s)
+                    g.task_partial = lambda points: found(job, points)
                     # The normal guards, validators, error handling and teardown
                     # are reused. The callback never escapes the request context.
                     response = app.full_dispatch_request()
@@ -137,7 +171,8 @@ def register(app, gate, Problem, data):
                 del jobs[key]
             key = secrets.token_urlsafe(24)
             job = dict(id=key, path='/api/v1' + path, body=payload, status='queued',
-                       progress=0, stage='Na fila', created=time.time(), cancel=False)
+                       progress=0, stage='Na fila', created=time.time(), cancel=False,
+                       partial=[], partial_version=0)
             jobs[key] = job
             if not worker_started:
                 threading.Thread(target=work, name='bauen-analysis', daemon=True).start()
@@ -151,7 +186,7 @@ def register(app, gate, Problem, data):
         with lock:
             if key not in jobs:
                 raise Problem('Tarefa expirada ou servidor reiniciado. Confira o levantamento antes de repetir.', 404)
-            return jsonify(public(jobs[key]))
+            return jsonify(public(jobs[key], request.args.get('after', type=int)))
 
     @app.delete('/api/v1/tasks/<key>')
     def cancel_task(key):

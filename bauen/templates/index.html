@@ -161,7 +161,7 @@
         <div id="cadReviewBar" class="context-bar" hidden><span id="cadReviewLabel"></span><button id="cadReturnPreview">Revisar prévia</button><button id="cadCancelPreview">Encerrar</button></div>
 
         <div id="viewer" tabindex="0" aria-label="Visualizador de plantas">
-          <svg id="plan" class="pan" xmlns="http://www.w3.org/2000/svg" aria-label="Planta e marcações"><image id="drawing" x="0" y="0"/><image id="drawingDetail" visibility="hidden" pointer-events="none"/><g id="excludedAreas" pointer-events="none"></g><g id="markers"></g><rect id="selectionBox" visibility="hidden"/></svg>
+          <svg id="plan" class="pan" xmlns="http://www.w3.org/2000/svg" aria-label="Planta e marcações"><image id="drawing" x="0" y="0"/><image id="drawingDetail" visibility="hidden" pointer-events="none"/><g id="excludedAreas" pointer-events="none"></g><g id="markers"></g><g id="foundMarkers" pointer-events="none"></g><rect id="selectionBox" visibility="hidden"/></svg>
           <div id="markerStatus" class="marker-status" role="status" aria-live="polite" hidden></div>
           <div id="empty" class="notice">
             <h2>Seu levantamento começa aqui</h2>
@@ -202,6 +202,11 @@
               <input id="search" type="search" placeholder="Buscar ocorrências…" title="Buscar equipamento, bloco ou layer" aria-label="Buscar ocorrências">
               <select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option></select>
               <select id="layerFilter" aria-label="Filtrar ocorrências por layer"><option value="">Todos os layers</option></select>
+            </div>
+            <div id="confidenceBar" class="confidence" hidden>
+              <label for="confidence">Confirmar todos acima de</label>
+              <input id="confidence" type="number" min="65" max="100" step="1" aria-label="Limiar de confiança, em %"><span>%</span>
+              <button id="confirmAbove"></button>
             </div>
             <label class="check select-all"><input id="selectAll" type="checkbox" aria-label="Selecionar todas as ocorrências filtradas"> Selecionar todas</label>
             <div id="selectionActionsHome" hidden>

@@ -1,4 +1,4 @@
-// Exercise the shipped UI + real server + geometry engine against independent placements.
+// Exercise the shipped UI + real server + layered search against independent placements.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net');
 const {spawn,spawnSync}=require('node:child_process'),assert=require('node:assert/strict');
 const {chromium}=require('playwright'),root=path.resolve(__dirname,'..');
@@ -18,35 +18,70 @@ async function main(){
   await new Promise(r=>setTimeout(r,100));
  }
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox','--disable-dev-shm-usage','--no-zygote','--disable-gpu']}: {})});
- const p=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],outcomes=[];await require('./browser_support')(p);
+ const p=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],outcomes=new Map();await require('./browser_support')(p);
  p.on('pageerror',e=>errors.push(e.message));
- p.on('response',async r=>{if(r.status()>=400)errors.push(r.status()+': '+r.url());if(r.url().endsWith('/auto-count-pdf'))outcomes.push(await r.json());if(/\/tasks\/[^/]+$/.test(r.url())){const job=await r.json();if(job.status==='completed'&&job.result?.method&&!outcomes.some(r=>r===job.result))outcomes.push(job.result);}});
+ p.on('response',async r=>{if(r.status()>=400)errors.push(r.status()+': '+r.url());if(/\/tasks\/[^/]+$/.test(r.url())){const job=await r.json();if(job.status==='completed')outcomes.set(job.id,job.result);}});
  await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
- await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Motor v0.12');await p.locator('#dialogSubmit').click();
+ await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Busca em camadas');await p.locator('#dialogSubmit').click();
  await p.waitForFunction(()=>state.project&&!state.busy&&!$('dialog').open);
  await p.locator('#fileInput').setInputFiles(fixture);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
- await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption('SDAI-001');await p.locator('#dialogSubmit').click();
- await p.waitForFunction(()=>state.mode==='template'&&!state.busy);
- const points=await p.evaluate(()=>{
-  const svg=$('plan'),m=svg.getScreenCTM();
-  return [[35/360,40/250],[55/360,60/250]].map(([x,y])=>{const q=svg.createSVGPoint();q.x=x*state.baseW;q.y=y*state.baseH;const v=q.matrixTransform(m);return {x:v.x,y:v.y};});
- });
- await p.mouse.move(points[0].x,points[0].y);await p.mouse.down();await p.mouse.move(points[1].x,points[1].y,{steps:8});await p.mouse.up();
- await p.waitForFunction(()=>state.marks.length===8&&!state.busy);
- assert.equal(outcomes.length,1);assert.equal(outcomes[0].diagnostics.engine_version,'geometry-v2');
- assert.equal(outcomes[0].diagnostics.raster_context_suppressed,1);
+ // Rectangle in page points, drawn with the mouse.
+ async function drag(x0,y0,x1,y1){
+  const [a,b]=await p.evaluate(corners=>{
+   const svg=$('plan'),m=svg.getScreenCTM();
+   return corners.map(([x,y])=>{const q=svg.createSVGPoint();q.x=x/360*state.baseW;q.y=y/250*state.baseH;const v=q.matrixTransform(m);return {x:v.x,y:v.y};});
+  },[[x0,y0],[x1,y1]]);
+  await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(b.x,b.y,{steps:8});await p.mouse.up();
+ }
+ async function search(category,area='page'){
+  await p.locator('#autoBtn').click();await p.locator('#autoCategory').selectOption(category);await p.locator('#autoArea').selectOption(area);await p.locator('#dialogSubmit').click();
+  await p.waitForFunction(()=>state.mode==='template'&&!state.busy);await drag(35,40,55,60);
+ }
+ const ended=()=>p.waitForFunction(()=>$('taskTitle').textContent==='Busca concluída'&&!$('taskPanel').hidden&&!state.busy);
+ await search('SDAI-001');await ended();
+ const [outcome]=outcomes.values(),{diagnostics}=outcome;
+ assert.equal(outcomes.size,1);assert.deepEqual([outcome.found,outcome.pending,outcome.method],[8,8,'assinatura vetorial']);
+ assert.deepEqual([diagnostics.engine,diagnostics.layer,diagnostics.raster_search],['camadas-v1','vector',undefined]);
  const saved=await p.evaluate(()=>state.marks.map(m=>({x:m.x,y:m.y,status:m.status,attrs:m.attrs})));
- assert.equal(saved.filter(m=>m.status==='confirmed').length,2);assert.equal(saved.filter(m=>m.status==='pending').length,6);
- assert.ok(saved.every(m=>m.attrs.engine==='geometry-v2'));
- assert.ok(saved.some(m=>Math.abs(m.attrs.angle-37)<.3));
- assert.ok(saved.every(m=>Math.hypot(m.x*360-310,m.y*250-130)>5));
- await p.reload();await p.waitForFunction(()=>state.marks.length===8&&!state.busy);
+ assert.equal(saved.length,8);assert.ok(saved.every(m=>m.status==='pending'&&m.attrs.engine==='signature-v1'&&m.attrs.score>=.86&&m.attrs.score<=1));
+ assert.ok(saved.some(m=>Math.abs(m.attrs.angle-37)<.5));assert.ok(saved.some(m=>Math.abs(m.attrs.scale-1.18)<.03));
+ // The mirrored symbol and the one with an extra line are different devices.
+ for(const [x,y] of [[250,130],[310,130]])assert.ok(saved.every(m=>Math.hypot(m.x*360-x,m.y*250-y)>5));
+ // Provisional results leave the drawing as soon as the final ones arrive.
+ assert.equal(await p.locator('#foundMarkers circle').count(),0);assert.equal(await p.locator('#markers g').count(),8);
+ assert.match(await p.locator('#taskStage').textContent(),/^8 símbolos novos em [\d,]+ s, por assinatura vetorial\. Entram como pendentes\.$/);
+ await p.locator('#taskResult').click();
+ assert.equal(await p.locator('#taskPanel').isVisible(),false);assert.equal(await p.locator('#statusFilter').inputValue(),'pending');
+ assert.equal(await p.locator('#rows [data-check]').count(),8);assert.match(await p.locator('#rows').textContent(),/semelhança \d+%/);
+ // Confirm everything above the threshold. The threshold is saved with the project; Ctrl+Z undoes it.
+ assert.equal(await p.locator('#confidence').inputValue(),'90');
+ const floor=Math.min(...saved.map(m=>Math.floor(m.attrs.score*100+1e-6)));
+ await p.locator('#confidence').fill('100');
+ const exact=saved.filter(m=>m.attrs.score>=1-1e-8).length;
+ assert.equal(await p.locator('#confirmAbove').textContent(),`Confirmar ${exact}`);assert.equal(await p.locator('#confirmAbove').isDisabled(),!exact);
+ await p.locator('#confidence').fill(String(floor));await p.locator('#confidence').blur();
+ await p.waitForFunction(value=>state.projects.find(x=>x.id===state.project).settings.threshold===value,floor/100);
+ assert.equal(await p.locator('#confirmAbove').textContent(),'Confirmar 8');
+ await p.locator('#confirmAbove').click();assert.match(await p.locator('#dialogContent').textContent(),/8 ocorrências pendentes/);
+ await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>$('confirmedCount').textContent==='8'&&!$('dialog').open);
+ assert.equal(await p.locator('#pendingCount').textContent(),'0');assert.equal(await p.locator('#confidenceBar').isVisible(),false);
+ await p.evaluate(()=>document.activeElement.blur());await p.keyboard.press('Control+z');
+ await p.waitForFunction(()=>$('pendingCount').textContent==='8'&&$('confirmedCount').textContent==='0');
+ // A region limits the search: the second rectangle holds only the two symbols on its left half.
+ await search('SDAI-002','draw');
+ await p.waitForFunction(()=>/arraste a região/.test($('viewerCaption').textContent));assert.equal(outcomes.size,1);
+ await drag(20,100,130,160);await ended();
+ const second=await p.evaluate(()=>state.marks.filter(m=>m.category_id==='SDAI-002').map(m=>[Math.round(m.x*360),Math.round(m.y*250)]));
+ assert.deepEqual(second.sort(([a],[b])=>a-b),[[45,130],[105,130]]);assert.match(await p.locator('#taskStage').textContent(),/^2 símbolos novos/);
+ await p.locator('#taskDismiss').click();assert.equal(await p.locator('#taskPanel').isVisible(),false);
+ await p.reload();await p.waitForFunction(()=>state.marks.length===10&&!state.busy);
+ assert.equal(await p.locator('#confidence').inputValue(),String(floor));
  const exp=await p.evaluate(async()=>{
   const r=await fetch(`/api/v1/projects/${state.project}/export.json`);return {status:r.status,data:await r.json()};
  });
  assert.equal(exp.status,200);assert.equal(exp.data.application_version,(await (await fetch(url+'/api/v1/health')).json()).version);
- assert.equal(exp.data.occurrences.length,8);assert.ok(exp.data.occurrences.every(m=>m.attrs.engine==='geometry-v2'));
+ assert.equal(exp.data.occurrences.length,10);assert.ok(exp.data.occurrences.every(m=>m.attrs.engine==='signature-v1'));
  assert.deepEqual(errors,[]);
- console.log('Engine UI passed: 8 detections, 2 confirmed / 6 pending, distractors excluded, geometry persisted and exported.');
+ console.log('PASS search UI: 8 pending with score, distractors excluded, threshold confirmed and undone, drawn region, settings and geometry persisted and exported.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(server)server.kill();fs.rmSync(tmp,{recursive:true,force:true});});
