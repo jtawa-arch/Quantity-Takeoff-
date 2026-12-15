@@ -3,3 +3,27 @@ data/
 logs/
 __pycache__/
 *.pyc
+
+# Segredos: nada disto vai para o repositório nem para o instalador.
+.env
+.env.*
+!.env.example
+supabase/.env*
+supabase/.temp/
+supabase/.branches/
+*.key
+*.key.pub
+*.pem
+*.pfx
+*.p12
+.tauri/
+
+# Projetos exportados (.qto) têm plantas de cliente.
+*.qto
+
+# Build do instalador.
+node_modules/
+dist/
+build/
+src-tauri/target/
+src-tauri/binaries/

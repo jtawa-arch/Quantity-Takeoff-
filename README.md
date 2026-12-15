@@ -396,6 +396,21 @@ O banco existente recebe um backup automático antes da atualização do seu
 esquema antigo. A importação de pasta anterior preserva a origem e a verifica,
 incluindo os SHA-256 dos originais.
 
+## Segredos
+
+A chave da Anthropic e a `service_role` do Supabase nunca entram no repositório nem no
+instalador. A chave da Anthropic fica só nos secrets do Supabase; a `service_role`, só no `.env`
+do computador do admin (modelo em [.env.example](.env.example)). O `.gitignore` já cobre `.env`,
+`supabase/.env*`, chaves (`*.key`, `*.pem`, `*.pfx`) e projetos exportados (`*.qto`).
+
+```sh
+python scripts/verificar_segredos.py               # repositório: reprova valores de chave
+python scripts/verificar_segredos.py --bundle DIR  # instalador: reprova até a palavra service_role
+```
+
+O build do instalador roda o segundo comando e para se encontrar algo. Se aparecer uma chave real,
+revogue-a no painel do serviço antes de apagar o arquivo: o histórico do Git guarda a cópia.
+
 ## Testes e limites
 
 Veja [docs/VALIDACAO_v0.13.1.md](docs/VALIDACAO_v0.13.1.md),
