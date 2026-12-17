@@ -109,11 +109,14 @@ Não é enviado ao Orçamentos automaticamente. Uma integração posterior deve 
 | PATCH | `/files/:id/zones/:zone_id` | Corpo da prévia de edição + `preview_token` |
 | DELETE | `/files/:id/zones/:zone_id` | `{version}`; não reabre marcações |
 | POST | `/files/:id/auto-count-cad/preview` | `{category_id,sources,sample?,with_text?,min_score?}`; prévia obrigatória |
-| GET | `/data-status` | Pasta efetiva, estado vazio e backups recentes |
+| GET | `/data-status` | Pasta efetiva, estado vazio, backups recentes e cópias automáticas do banco (`auto_backups`) |
 | POST | `/backups` | `{}`; cria snapshot completo consistente |
 | GET | `/backups/:name` | Download de backup existente |
 | POST | `/data/import-preview` | `{source}`: caminho local da pasta anterior ou ZIP de backup |
 | POST | `/data/import` | `{source,preview_token}`; destino obrigatoriamente vazio |
+| GET | `/projects/:id/export` | Download do projeto em `.qto` (ZIP com `projeto.json` e `files/`) |
+| POST | `/projects/import-preview` | `{source}`: caminho local do `.qto`; devolve nome, contagens, `existe` e `preview_token` |
+| POST | `/projects/import` | `{source,preview_token,modo}`; `modo` = `copia` ou `substituir` quando o projeto já existe (substituir cria backup completo antes) |
 
 `box` usa `{x,y,width,height}` normalizados, e `page` começa em zero. Salvar ou
 editar área exige prévia válida e exclui ocorrências ativas cujo centro está

@@ -329,6 +329,24 @@ Ctrl+K encontra essas ações pelos mesmos nomes. Algumas têm só atalho: **Ctr
 o projeto como salvo (tudo já é gravado na hora), **E** exclui pontos clicando na planta e
 **Del** exclui os selecionados na lista.
 
+## Compartilhar um projeto com um colega
+
+Os dados ficam em cada computador; para passar um projeto adiante, use um arquivo `.qto`.
+
+- **Exportar:** Ferramentas → Gerenciar plantas e projetos → aba Projetos → **Exportar projeto**.
+  O `.qto` leva o projeto inteiro: plantas, ocorrências, áreas excluídas, símbolos, regras,
+  levantamentos automáticos com os pareceres, histórico e os equipamentos cadastrados que ele usa.
+- **Importar:** na mesma aba, **Importar projeto (.qto)**, cole o caminho do arquivo e confira.
+  Tudo é verificado antes de entrar: formato, caminhos, SHA-256 de cada arquivo e se cada dado é
+  mesmo do projeto do pacote.
+- **Se o projeto já existe neste computador**, o programa pergunta:
+  - **Criar uma cópia** (padrão): entra como "Nome (cópia)", com identificadores novos; o atual
+    não muda.
+  - **Substituir**: o projeto atual passa a ser o do arquivo. Antes, um backup completo é criado.
+    Não substitui enquanto houver levantamento automático rodando nesse projeto.
+
+O `.qto` tem plantas de cliente: envie só por canais da empresa. Ele está no `.gitignore`.
+
 ## Áreas de exclusão
 
 Desenhe sobre legendas, carimbos e detalhes repetidos. A prévia mostra quantos
@@ -392,7 +410,12 @@ restauração valida o conteúdo e ajusta os caminhos das plantas para o novo lo
 Ela não sobrescreve ou mescla bases com levantamentos existentes. O ZIP do
 aplicativo não é um backup de projetos.
 
-O banco existente recebe um backup automático antes da atualização do seu
+Ao abrir, o programa copia o banco para `backups\auto` e guarda as **5 últimas cópias**.
+Elas têm só o banco, sem as plantas, que não mudam depois de importadas. Para voltar a uma
+delas, feche o programa e troque `quantitativos.sqlite3` pela cópia escolhida. Se a cópia
+falhar (disco cheio, por exemplo), o programa abre assim mesmo e registra o erro no console.
+
+O banco existente recebe um backup completo antes da atualização do seu
 esquema antigo. A importação de pasta anterior preserva a origem e a verifica,
 incluindo os SHA-256 dos originais.
 

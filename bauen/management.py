@@ -10,7 +10,7 @@ import zipfile
 
 from flask import jsonify, request, send_file
 from .db import connect, audit, uid, now
-from . import floors, settings, storage, zones
+from . import floors, project_package, settings, storage, zones
 
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
@@ -147,7 +147,8 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
     def data_status():
         backups=sorted((root/'backups').glob('BAUEN-backup-*.zip'),reverse=True)
         return jsonify(path=str(root),empty=storage.is_empty(root),
-                       backups=[{'name':p.name,'size':p.stat().st_size} for p in backups[:20]])
+                       backups=[{'name':p.name,'size':p.stat().st_size} for p in backups[:20]],
+                       auto_backups=[{'name':p.name,'size':p.stat().st_size} for p in storage.auto_backups(root)])
 
     @app.post('/api/v1/backups')
     def backup():
@@ -181,4 +182,40 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
             with connect(dbpath) as db:audit(db,'system','data.import','system',after=details)
         except (ValueError,OSError,KeyError,TypeError,sqlite3.DatabaseError,zipfile.BadZipFile) as exc:raise Problem(str(exc)) from exc
         return jsonify(imported=details)
+
+    # ---- Projeto em arquivo .qto, para compartilhar com um colega ----
+    @app.get('/api/v1/projects/<id>/export')
+    def project_export(id):
+        with connect(dbpath) as db:row=project_row(db,id,allow_archived=True)
+        folder=root/'cache'/'qto';folder.mkdir(parents=True,exist_ok=True)
+        for old in folder.glob('*.qto'):
+            try:old.unlink()                    # Só o último: os anteriores já foram baixados.
+            except OSError:pass                 # Ainda sendo baixado (Windows trava o arquivo): fica para a próxima.
+        name=project_package.nome_do_arquivo(row['name'])
+        try:project_package.exportar(dbpath,root,id,folder/name)
+        except (ValueError,OSError,sqlite3.DatabaseError) as exc:raise Problem(str(exc)) from exc
+        return send_file(folder/name,as_attachment=True,download_name=name,mimetype='application/zip')
+
+    def qto_source(body):
+        return text(body.get('source'),'Caminho do arquivo .qto',2000).strip().strip('"')
+
+    @app.post('/api/v1/projects/import-preview')
+    def project_import_preview():
+        source=qto_source(data())
+        try:
+            with project_package.abrir(source) as (_,manifest):details=project_package.detalhes(dbpath,manifest)
+        except (ValueError,OSError,KeyError,TypeError,sqlite3.DatabaseError) as exc:raise Problem(str(exc)) from exc
+        return jsonify(**details,preview_token=signed(dict(details,source=source)))
+
+    @app.post('/api/v1/projects/import')
+    def project_import():
+        body=data();source=qto_source(body);mode=body.get('modo',project_package.NOVO)
+        if mode not in (project_package.NOVO,project_package.SUBSTITUIR,project_package.COPIA):raise Problem('Escolha substituir ou criar uma cópia.')
+        try:
+            with project_package.abrir(source) as (_,manifest):details=project_package.detalhes(dbpath,manifest)
+            verify(body,signed(dict(details,source=source)))
+            backup=storage.create_backup(root)['name'] if mode==project_package.SUBSTITUIR and details['existe'] else None
+            result=project_package.importar(dbpath,root,source,mode)
+        except (ValueError,OSError,KeyError,TypeError,sqlite3.DatabaseError) as exc:raise Problem(str(exc)) from exc
+        return jsonify(**result,backup=backup)
 

@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import io
 import json
 import math
@@ -43,6 +44,10 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         with storage.staged_import(legacy) as (stage,_):storage.install_stage(stage,root)
     root.mkdir(parents=True,exist_ok=True);(root/'files').mkdir(exist_ok=True)
     dbpath=root/'quantitativos.sqlite3';blocks=root/'cache'/'cad'
+    try:storage.auto_backup(root)
+    except (OSError,sqlite3.Error,ValueError):
+        # Sem espaço ou banco com defeito: avisa no console e abre assim mesmo, para o usuário agir.
+        logging.getLogger(__name__).exception('Backup automático do banco falhou.')
     if dbpath.exists() and outdated(dbpath):storage.create_backup(root)
     init(dbpath)
     app.config.update(MAX_CONTENT_LENGTH=100*1024*1024,TRUSTED_HOSTS=['localhost','127.0.0.1','[::1]'],

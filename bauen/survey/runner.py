@@ -301,6 +301,7 @@ class Executor:
         conhecidas = {m['id']: m['version'] for marcas in dados['marcas'].values() for m in marcas}
         legenda = [s for s in biblioteca['simbolos'] if s['id'].startswith('legenda:') and f"{s['planta']}:{s['pagina']}" in plantas]
         destino, novos = store.gravar(db, id, projeto, self.scope, plantas, registros, legenda, contexto, conhecidas)
+        store.guardar_pareceres(db, id, registros, destino)
         resumo = store.resumo(db, id, projeto, plantas, registros, destino, relatorios)
         total = resumo['total']
         resumo.update(geral, escopo=json.loads(run['scope_json']), limiar=json.loads(run['options_json'])['limiar'],

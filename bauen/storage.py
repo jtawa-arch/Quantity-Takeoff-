@@ -73,6 +73,33 @@ def create_backup(root):
     return {'name':name,'size':output.stat().st_size,'sha256':digest(output)}
 
 
+AUTO_KEEP=5
+
+
+def auto_backups(root):
+    """Cópias automáticas do banco, da mais nova para a mais antiga."""
+    return sorted((Path(root)/'backups'/'auto').glob('quantitativos-*.sqlite3'),reverse=True)
+
+
+def auto_backup(root,keep=AUTO_KEEP):
+    """Cópia do banco ao abrir o programa; ficam as ``keep`` mais recentes.
+
+    Só o banco: os originais das plantas não mudam depois de importados (o SHA-256 confere) e já
+    entram no backup completo. Para restaurar, troque ``quantitativos.sqlite3`` por uma destas cópias
+    com o programa fechado.
+    """
+    root=Path(root);source=root/'quantitativos.sqlite3'
+    if not source.is_file():return None
+    folder=root/'backups'/'auto';folder.mkdir(parents=True,exist_ok=True)
+    stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    target=folder/f'quantitativos-{stamp}.sqlite3';partial=folder/(target.name+'.tmp')
+    try:
+        snapshot(source,partial);os.replace(partial,target)
+    finally:partial.unlink(missing_ok=True)
+    for old in auto_backups(root)[keep:]:old.unlink(missing_ok=True)
+    return target
+
+
 def validate_database(folder):
     path=folder/'quantitativos.sqlite3'
     with closing(sqlite3.connect(path)) as db:

@@ -91,6 +91,23 @@ async function main(){
   await quick('Gerenciar projetos');await p.locator('[data-restore-project]').click();await p.waitForFunction(()=>!state.busy&&state.project);
   await p.locator('#cancelDialog').click();assert.equal(await p.locator('#confirmedCount').textContent(),'2');
 
+  // Projeto em arquivo .qto: exportar, conferir e importar como cópia, sem mexer no original.
+  await quick('Gerenciar projetos');await p.locator('#manageProjects').click();
+  const [qto]=await Promise.all([p.waitForEvent('download'),p.locator('#exportProject').click()]);
+  assert.match(qto.suggestedFilename(),/^Projeto renomeado \d{4}-\d{2}-\d{2}\.qto$/);
+  const qtoPath=path.join(tmp,'compartilhado.qto');await qto.saveAs(qtoPath);
+  await p.locator('summary',{hasText:'Importar projeto'}).click();
+  await p.locator('#qtoSource').fill(`"${qtoPath}"`);await p.locator('#previewProjectImport').click();
+  await p.waitForFunction(()=>$('dialogTitle').textContent==='Importar projeto'&&!state.busy);
+  assert.match(await p.locator('#dialogContent').textContent(),/1 planta · 3 ocorrências \(2 confirmadas\).*já existe neste computador/s);
+  assert.equal(await p.locator('input[name="qtoMode"]:checked').getAttribute('value'),'copia');
+  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>state.projects.length===2&&!state.busy&&!$('dialog').open);
+  assert.equal(await p.locator('#projectTitle').textContent(),'Projeto renomeado (cópia)');
+  assert.equal(await p.locator('#confirmedCount').textContent(),'2');
+  const original=await p.evaluate(()=>state.projects.find(x=>x.name==='Projeto renomeado').id);
+  await p.locator('#projectSelect').selectOption(original);await p.waitForFunction(id=>state.project===id&&!state.busy&&state.file,original);
+  assert.equal(await p.locator('#confirmedCount').textContent(),'2');
+
   await quick('Validar textos');await p.locator('#symbolTextTask').selectOption('conferir');
   assert.equal(await p.locator('#textRuleList').textContent(),'Nenhuma etiqueta cadastrada.');
   await p.locator('#symbolTextPattern').fill('am');await p.locator('#symbolTextCategory').selectOption('SDAI-003');await p.locator('#textRuleSave').click();
@@ -137,7 +154,7 @@ async function main(){
    await p.locator('#cancelDialog').click();
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: real PDF recognition, drawn exclusion preview and persistence, rename/remove/restore file, rename/archive/restore project, complete backup download and restore, CAD preview/inspection/pending results, narrow dialogs; no browser/HTTP errors.');
+  console.log('PASS: real PDF recognition, drawn exclusion preview and persistence, rename/remove/restore file, rename/archive/restore project, project .qto export and import as a copy, complete backup download and restore, CAD preview/inspection/pending results, narrow dialogs; no browser/HTTP errors.');
  }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{

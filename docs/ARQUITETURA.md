@@ -28,6 +28,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/survey/` | Levantamento automático em três etapas; ver [a seção dele](#levantamento-automático-v019) |
 | `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes e ordem |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
+| `bauen/project_package.py` | Projeto em arquivo `.qto`: exportar, conferir e importar (novo, cópia ou substituir) |
 | `bauen/templates/index.html` | Estrutura da aplicação |
 | `bauen/static/styles.css` | Único arquivo de estilo: tokens visuais, componentes e responsividade |
 | `bauen/static/app.js` | Entrada ES e inicialização dos módulos da interface |
@@ -46,6 +47,11 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 - **audit**: ação, entidade, antes/depois, data UTC, quem fez (`author`: Usuário, Sistema ou a etapa do levantamento), motivo (`reason`) e execução (`run_id`). Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
 - **survey_runs**: cada levantamento automático, com escopo, opções, andamento e resumo em JSON.
 - **survey_changes**: o estado anterior de cada ocorrência e amostra que uma execução tocou, para desfazê-la.
+- **survey_opinions**: todo parecer de uma execução, por candidato: resultado, confiança, origem (regra ou agente), ação do Aprovador e o que aconteceu na gravação (`outcome`), com o parecer e a decisão completos em JSON. Inclui o que não virou ocorrência (já marcado, mudou durante a execução). Desfazer a execução não apaga os pareceres.
+
+**Backup ao abrir.** `storage.auto_backup` copia o banco (API de backup do SQLite, com `quick_check`) para `backups/auto` e mantém as 5 últimas cópias. Só o banco; os originais são imutáveis e conferidos por SHA-256.
+
+**Arquivo `.qto`.** ZIP com `projeto.json` (formato `bauen-qto-v1`: linhas de cada tabela do projeto, equipamentos usados e manifesto com tamanho e SHA-256) e `files/<planta>/`. A importação extrai numa pasta temporária e confere tudo antes do banco: caminhos, tamanhos, hashes e o dono de cada linha (um pacote não consegue gravar em outro projeto). A cópia troca cada identificador (32 hexadecimais) por um novo, também dentro de JSON, caminhos e nomes de recortes. Banco e pastas mudam juntos: se algo falhar, a transação volta e as pastas retornam ao lugar.
 
 Estados das ocorrências: `pending`, `confirmed`, `rejected`. Todo achado de uma busca fica pendente; só o levantamento automático grava ocorrências já confirmadas, pela política do projeto. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada. As demais continuam exportadas em abas separadas.
 

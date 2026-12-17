@@ -215,6 +215,16 @@ def gravar(db, run, projeto, scope, plantas, registros, simbolos, contexto, conh
     return destino, _guardar_simbolos(db, run, projeto, scope, simbolos, ativas)
 
 
+def guardar_pareceres(db, run, registros, destino):
+    """Todo parecer da execução, inclusive o que não virou marcação: auditoria e avaliação por etapa."""
+    agora = now()
+    db.executemany('INSERT OR REPLACE INTO survey_opinions(run_id,candidate,file_id,page,category_id,method,result,confidence,origin,action,outcome,'
+                   'opinion_json,decision_json,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                   [(run, c['id'], c['planta'], c['pagina'], c['equipamento'], c['metodo'], p['resultado'], d['confianca'], p['origem'], d['acao'],
+                     destino.get(c['id'], d['acao']), json.dumps(p, ensure_ascii=False), json.dumps(d, ensure_ascii=False), agora)
+                    for c, p, d in registros])
+
+
 def _linha(db, tabela, id):
     r = db.execute(f'SELECT * FROM {tabela} WHERE id=?', (id,)).fetchone()
     return dict(r) if r else None

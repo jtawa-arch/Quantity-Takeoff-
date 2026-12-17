@@ -36,7 +36,7 @@ async function openProjectManager(){
  await awaitManualWrites();
  const projects=await api('/projects?include_archived=1');
  const current=projects.find(p=>p.id===state.project&&!p.archived);
- manage(false,`${current?`<div class="management-current"><b>${esc(current.name)}</b><div class="management-actions"><button type="button" id="renameProject">Renomear</button><button type="button" id="archiveProject">Arquivar</button></div></div>`:'<p>Nenhum projeto ativo selecionado.</p>'}<h3>Arquivados</h3><p class="muted">O arquivamento preserva plantas, marcações e histórico. Restaure para voltar a editar.</p><div class="management-list">${projects.filter(p=>p.archived).map(p=>`<div class="management-item"><span>${esc(p.name)}</span><button type="button" data-restore-project="${esc(p.id)}">Restaurar</button></div>`).join('')||'<p class="muted">Nenhum projeto arquivado.</p>'}</div>`);
+ manage(false,`${current?`<div class="management-current"><b>${esc(current.name)}</b><div class="management-actions"><button type="button" id="renameProject">Renomear</button><button type="button" id="archiveProject">Arquivar</button><a class="backup-link" id="exportProject" href="/api/v1/projects/${encodeURIComponent(current.id)}/export" download title="Arquivo .qto com dados e plantas, para enviar a um colega">Exportar projeto</a></div></div>`:'<p>Nenhum projeto ativo selecionado.</p>'}<details class="data-import"><summary>Importar projeto (.qto)</summary><p>Abra o arquivo .qto que um colega exportou. Os dados e as plantas são conferidos antes de entrar.</p><label>Caminho do arquivo<input id="qtoSource" placeholder="Cole o caminho do arquivo .qto"></label><button type="button" id="previewProjectImport">Conferir projeto</button></details><h3>Arquivados</h3><p class="muted">O arquivamento preserva plantas, marcações e histórico. Restaure para voltar a editar.</p><div class="management-list">${projects.filter(p=>p.archived).map(p=>`<div class="management-item"><span>${esc(p.name)}</span><button type="button" data-restore-project="${esc(p.id)}">Restaurar</button></div>`).join('')||'<p class="muted">Nenhum projeto arquivado.</p>'}</div>`);
  if(current){
   $('renameProject').onclick=()=>modal('Renomear projeto',`<label>Nome<input id="managedName" required maxlength="200" value="${esc(current.name)}"></label>`,async()=>{
    await api(`/projects/${current.id}`,{method:'PATCH',body:JSON.stringify({version:current.version,name:$('managedName').value})});
@@ -47,11 +47,25 @@ async function openProjectManager(){
    await refreshProjects();toast('Projeto arquivado. Plantas e histórico preservados.');
   },'Arquivar projeto');
  }
+ $('previewProjectImport').onclick=()=>run(()=>previewProjectImport($('qtoSource').value.trim().replace(/^"|"$/g,'')),'Conferindo o projeto .qto…');
  document.querySelectorAll('[data-restore-project]').forEach(button=>button.onclick=()=>run(async()=>{
   const project=projects.find(p=>p.id===button.dataset.restoreProject);
   await api(`/projects/${project.id}`,{method:'PATCH',body:JSON.stringify({version:project.version,archived:false})});
   await refreshProjects(project.id);await openProjectManager();toast('Projeto restaurado.');
  },'Restaurando projeto…'));
+}
+
+// Projeto vindo de um colega: mostra o que vem e, se ele já existe aqui, pergunta o que fazer.
+async function previewProjectImport(source){
+ const preview=await api('/projects/import-preview',{method:'POST',body:JSON.stringify({source})});
+ const when=preview.criado_em?new Date(preview.criado_em).toLocaleString('pt-BR'):'';
+ const choice=preview.existe?`<fieldset class="qto-mode"><legend>Este projeto já existe neste computador${preview.nome_local?` como <b>${esc(preview.nome_local)}</b>`:''}.</legend><label class="check"><input type="radio" name="qtoMode" value="copia" checked> Criar uma cópia, sem mexer no projeto atual</label><label class="check"><input type="radio" name="qtoMode" value="substituir"> Substituir o projeto atual pelo do arquivo</label><p class="muted">Ao substituir, um backup completo é criado antes.</p></fieldset>`:'';
+ modal('Importar projeto',`<p><b>${esc(preview.nome)}</b></p><p>${count(preview.plantas,'planta','plantas')} · ${count(preview.marcacoes,'ocorrência','ocorrências')} (${preview.confirmadas.toLocaleString('pt-BR')} confirmadas) · ${count(preview.levantamentos,'levantamento automático','levantamentos automáticos')}</p><p class="muted">Exportado${when?` em ${esc(when)}`:''} pela versão ${esc(preview.versao_do_app||'?')}.</p>${choice}`,async()=>{
+  const modo=preview.existe?document.querySelector('input[name="qtoMode"]:checked').value:'novo';
+  const result=await api('/projects/import',{method:'POST',body:JSON.stringify({source,modo,preview_token:preview.preview_token})});
+  await refreshProjects(result.projeto);
+  toast([modo==='substituir'?'Projeto substituído. O anterior ficou no backup.':modo==='copia'?'Cópia do projeto criada.':'Projeto importado.',...result.avisos].join(' '));
+ },'Importar projeto');
 }
 
 async function openFileManager(){
@@ -173,7 +187,7 @@ function showCadPreview(){
 function backupLink(name,label='Baixar ZIP'){return `<a class="backup-link" href="/api/v1/backups/${encodeURIComponent(name)}" download>${esc(label)}</a>`;}
 async function openDataSettings(){
  await awaitManualWrites();const info=await api('/data-status');
- modal('Dados e backup',`<label>Pasta de dados<input readonly value="${esc(info.path)}" aria-label="Pasta de dados"></label><p class="muted">As próximas versões usam esta mesma pasta. O backup reúne o banco e todas as plantas, incluindo projetos arquivados e plantas removidas.</p><button type="button" id="createBackup" class="primary">Criar backup ZIP</button><div id="backupOutcome" role="status"></div><h3>Backups recentes</h3><div class="management-list">${info.backups.map(b=>`<div class="management-item"><span>${esc(b.name)}<small>${(b.size/1024/1024).toFixed(1)} MB</small></span>${backupLink(b.name)}</div>`).join('')||'<p class="muted">Nenhum backup criado ainda.</p>'}</div><details class="data-import"><summary>Trazer dados anteriores / restaurar backup</summary><p>Feche a versão antiga. Informe a pasta <b>data</b> completa, a pasta do aplicativo antigo que a contém ou o caminho de um ZIP de backup BAUEN.</p>${info.empty?'<label>Caminho local<input id="importSource" placeholder="Cole o caminho da pasta ou do backup"></label><button type="button" id="previewDataImport">Conferir importação</button>':'<p>A base atual já tem projetos. Para restaurar outra base, inicie o programa com <code>--data-dir</code> apontando para uma pasta nova. A restauração não mescla nem substitui levantamentos existentes.</p>'}</details>`);
+ modal('Dados e backup',`<label>Pasta de dados<input readonly value="${esc(info.path)}" aria-label="Pasta de dados"></label><p class="muted">As próximas versões usam esta mesma pasta. O backup reúne o banco e todas as plantas, incluindo projetos arquivados e plantas removidas.</p><button type="button" id="createBackup" class="primary">Criar backup ZIP</button><div id="backupOutcome" role="status"></div><p class="muted">Ao abrir, o programa também copia o banco para <code>backups\\auto</code> e guarda as 5 últimas cópias (${(info.auto_backups||[]).length} agora). Elas não incluem as plantas.</p><h3>Backups recentes</h3><div class="management-list">${info.backups.map(b=>`<div class="management-item"><span>${esc(b.name)}<small>${(b.size/1024/1024).toFixed(1)} MB</small></span>${backupLink(b.name)}</div>`).join('')||'<p class="muted">Nenhum backup criado ainda.</p>'}</div><details class="data-import"><summary>Trazer dados anteriores / restaurar backup</summary><p>Feche a versão antiga. Informe a pasta <b>data</b> completa, a pasta do aplicativo antigo que a contém ou o caminho de um ZIP de backup BAUEN.</p>${info.empty?'<label>Caminho local<input id="importSource" placeholder="Cole o caminho da pasta ou do backup"></label><button type="button" id="previewDataImport">Conferir importação</button>':'<p>A base atual já tem projetos. Para restaurar outra base, inicie o programa com <code>--data-dir</code> apontando para uma pasta nova. A restauração não mescla nem substitui levantamentos existentes.</p>'}</details>`);
  $('createBackup').onclick=()=>run(async()=>{
   await awaitManualWrites();
   const result=await api('/backups',{method:'POST',body:'{}'});

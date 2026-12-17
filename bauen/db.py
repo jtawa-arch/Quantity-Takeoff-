@@ -126,6 +126,11 @@ def schema(db):
     CREATE TABLE IF NOT EXISTS survey_changes(
       run_id TEXT NOT NULL REFERENCES survey_runs(id),entity TEXT NOT NULL,entity_id TEXT NOT NULL,
       before_json TEXT,version INTEGER NOT NULL,PRIMARY KEY(run_id,entity,entity_id));
+    CREATE TABLE IF NOT EXISTS survey_opinions(
+      run_id TEXT NOT NULL REFERENCES survey_runs(id),candidate TEXT NOT NULL,file_id TEXT NOT NULL,
+      page INTEGER NOT NULL,category_id TEXT,method TEXT NOT NULL,result TEXT NOT NULL,confidence REAL NOT NULL,
+      origin TEXT NOT NULL,action TEXT NOT NULL,outcome TEXT NOT NULL,opinion_json TEXT NOT NULL,
+      decision_json TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(run_id,candidate));
     ''')
     # Additive upgrade: existing decisions, primary keys and audit stay intact.
     for table,columns in ADDED.items():
