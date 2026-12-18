@@ -35,6 +35,8 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `tests/test_app.py` | Testes de integração e gerador de fixture CAD |
 | `exemplos/` | PDF original e CAD de teste sintético |
 | `requirements-agente.txt`, `INSTALAR_AGENTE.bat` | Pacote do agente de IA, opcional e fora da instalação comum |
+| `supabase/` | Servidor: migração das 4 tabelas, funções `ativar` e `ia` e seus testes; ver [a seção dele](#servidor-supabase) |
+| `scripts/admin.py` | Administração do servidor, na máquina do admin: códigos, computadores, uso e limites |
 | `data/` | Gerada em execução; banco, originais e páginas |
 | `logs/` | Diagnósticos da instalação Windows |
 
@@ -128,6 +130,25 @@ O exportador JSON schema_version 1.0 é um contrato de intercâmbio, não a API 
 
 Evolução recomendada: validar CAD reais e converter no Windows; ampliar casos de XREF e blocos dinâmicos; calibrar reconhecimento assistido de símbolos PDF; adicionar identidade/permissões e rede interna; só então implementar importador explícito no Orçamentos, com conferência de unidades/códigos e idempotência.
 
+
+## Servidor (Supabase)
+
+Tudo roda no computador, menos as chamadas de IA. O Supabase é só o porteiro dessas chamadas e o lugar
+das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supabase/README.md).
+
+- **Tabelas:** `computadores` (nome, hash do token, ativo, último uso, versão do app), `codigos_ativacao`
+  (hash do código, rótulo, validade, uso), `uso_ia` (uma linha por chamada: etapa, modelo, tokens, custo e
+  situação `reservado`/`ok`/`erro`) e `config` (uma linha: modelos e esforço por etapa, preços, limites e
+  `ia_habilitada`). RLS ligado e nenhuma policy. Só a service_role acessa, pelas funções SQL
+  `ativar_computador`, `ia_autorizar`, `ia_registrar` e `uso_do_mes`.
+- **Ativação:** o código tem 12 caracteres (Crockford), é de uso único e tem validade. A função `ativar` gera
+  um token de 32 bytes e devolve uma vez. O banco guarda só o SHA-256 do código e do token.
+- **Chamada de IA:** `ia_autorizar` confere o token, o `ativo`, a IA ligada, as chamadas por minuto e os
+  limites de dia e de mês. Ela roda sob uma trava única (advisory lock) e grava a reserva do pior custo. A
+  função monta o prompt no servidor, chama o Claude com saída em JSON Schema e confere cada parecer. O que
+  vier fora do formato vira `suspeito`. Depois, `ia_registrar` troca a reserva pelo custo real.
+- **Código das funções:** a lógica fica em `supabase/functions/_shared/`, sem dependência externa, e é
+  testada no Node com banco e Claude simulados. Só `ia/index.ts` importa o SDK oficial da Anthropic.
 
 ## Gestão, exclusões e dados na v0.11
 

@@ -434,6 +434,17 @@ python scripts/verificar_segredos.py --bundle DIR  # instalador: reprova até a 
 O build do instalador roda o segundo comando e para se encontrar algo. Se aparecer uma chave real,
 revogue-a no painel do serviço antes de apagar o arquivo: o histórico do Git guarda a cópia.
 
+## Servidor (Supabase)
+
+O Supabase guarda só o porteiro da IA e os arquivos de atualização: 4 tabelas pequenas, as funções
+`ativar` e `ia` e o bucket `atualizacoes`. Não há login. Cada computador é ativado com um código de
+uso único, e o admin pode desativá-lo a qualquer momento. A função `ia` confere os limites de custo
+por dia e por mês antes de chamar o Claude e registra o gasto real. Para publicar e administrar,
+veja [supabase/README.md](supabase/README.md) e `python scripts/admin.py --help`.
+
+O app ainda não usa o servidor: a ligação entra na etapa 6. Até lá, o Inspetor com IA continua
+como na 0.19, com a credencial no próprio computador.
+
 ## Testes e limites
 
 Veja [docs/VALIDACAO_v0.13.1.md](docs/VALIDACAO_v0.13.1.md),

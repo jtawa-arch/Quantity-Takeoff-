@@ -1,0 +1,11 @@
+# Projeto Supabase do Quantity Takeoff (ref ezrseogtydtjxfawtvxw).
+# Só o porteiro da IA e o bucket de atualizações. Ver supabase/README.md.
+project_id = "Quantity-Takeoff"
+
+# As duas funções não usam o login do Supabase: `ativar` confere o código de ativação
+# e `ia` confere o token do computador.
+[functions.ativar]
+verify_jwt = false
+
+[functions.ia]
+verify_jwt = false

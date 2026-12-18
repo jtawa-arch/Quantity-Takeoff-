@@ -1,0 +1,316 @@
+// Testes das funções `ativar` e `ia`, com banco e Claude simulados.
+// Rodar: node --test supabase/functions/tests/   (Node 22.18+ ou 24, que leem TypeScript direto)
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { tratarAtivacao } from '../_shared/ativar.ts';
+import { cabecalhos, chaveDeServidor, criarBanco } from '../_shared/banco.ts';
+import { tratarIA } from '../_shared/ia.ts';
+import {
+  custo, imagemPng, INSTRUCOES_VALIDADOR, type Json, lerPareceres, lerPedidoValidador, montarValidador, normalizarCodigo,
+  novoToken, sha256, tokenDoPedido,
+} from '../_shared/porteiro.ts';
+
+// ---- Ajudantes ----------------------------------------------------------------------------------
+
+function png(largura: number, altura: number): string {
+  const b = new Uint8Array(45);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(b.buffer).setUint32(16, largura);
+  new DataView(b.buffer).setUint32(20, altura);
+  return btoa(String.fromCharCode(...b));
+}
+
+const PRECOS = {
+  'claude-haiku-5-5': { entrada: 0.1, cache_escrita: 0.125, cache_leitura: 0.01, saida: 0.5 },
+  'claude-sonnet-5-5': { entrada: 2, cache_escrita: 2.5, cache_leitura: 0.1, saida: 10 },
+  'claude-opus-5-5': { entrada: 4, cache_escrita: 5, cache_leitura: 0.2, saida: 20 },
+};
+
+const EQUIPAMENTOS = { 'SDAI-001': 'Detector de fumaça', 'SDAI-002': 'Acionador manual' };
+
+function pedidoValidador(extra: Json = {}): Json {
+  return {
+    etapa: 'validador', versao_app: '0.19.0', equipamentos: EQUIPAMENTOS,
+    referencias: [{ texto: 'Símbolo de referência de SDAI-001', imagem: png(140, 140) }],
+    candidatos: [
+      { texto: 'Equipamento atribuído: SDAI-001', imagem: png(224, 224) },
+      { texto: 'Equipamento atribuído: SDAI-002\nNome do bloco no CAD: AM', imagem: null },
+    ],
+    ...extra,
+  };
+}
+
+function req(corpo: unknown, token?: string, metodo = 'POST'): Request {
+  return new Request('https://exemplo.supabase.co/functions/v1/x', {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: metodo === 'POST' ? (typeof corpo === 'string' ? corpo : JSON.stringify(corpo)) : undefined,
+  });
+}
+
+type Chamada = { nome: string; args: Json };
+
+function bancoFalso(respostas: Record<string, (args: Json) => Json | null>) {
+  const chamadas: Chamada[] = [];
+  return {
+    chamadas,
+    banco: {
+      async rpc(nome: string, args: Json) {
+        chamadas.push({ nome, args });
+        const f = respostas[nome];
+        if (!f) throw new Error(`rpc inesperada: ${nome}`);
+        return f(args);
+      },
+    },
+  };
+}
+
+const SITUACAO = {
+  computador: { id: 'c1', nome: 'PC-01', rotulo: 'Ana' }, ia_habilitada: true,
+  gasto_dia: 0.5, limite_dia: 2, gasto_mes_computador: 1, gasto_mes_total: 3, limite_mes_total: 20,
+};
+
+function mensagem(pareceres: unknown, extra: Json = {}): Json {
+  return {
+    model: 'claude-haiku-5-5', stop_reason: 'end_turn',
+    content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ pareceres }) }],
+    usage: { input_tokens: 1000, output_tokens: 400, cache_creation_input_tokens: 2000, cache_read_input_tokens: 0 },
+    ...extra,
+  };
+}
+
+const BONS = [
+  { candidato: 1, equipamento: 'SDAI-001', resultado: 'valido', confianca: 96, motivo: 'Círculo com S, igual à legenda.' },
+  { candidato: 2, equipamento: 'nenhum', resultado: 'rejeitado', confianca: 5, motivo: 'É uma porta.' },
+];
+
+// ---- Código, token e imagem ---------------------------------------------------------------------
+
+test('código: aceita hífens, minúsculas e confusões de letra; recusa o resto', () => {
+  assert.equal(normalizarCodigo('abcd-efgh-jk0m'), 'ABCDEFGHJK0M');
+  assert.equal(normalizarCodigo(' ABCD EFGH JKOM '), 'ABCDEFGHJK0M'); // O vira 0
+  assert.equal(normalizarCodigo('ABCD-EFGH-JKLM'), 'ABCDEFGHJK1M'); // L vira 1
+  assert.equal(normalizarCodigo('ABCD-EFGH-JKU0'), null); // U não existe no alfabeto
+  assert.equal(normalizarCodigo('ABCD-EFGH'), null);
+  assert.equal(normalizarCodigo(42), null);
+});
+
+test('token: forte, no formato esperado e lido só do cabeçalho Bearer', () => {
+  const a = novoToken(), b = novoToken();
+  assert.match(a, /^qto_[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(a, b);
+  assert.equal(tokenDoPedido(req({}, a)), a);
+  assert.equal(tokenDoPedido(req({})), null);
+  assert.equal(tokenDoPedido(req({}, 'qto_curto')), null);
+});
+
+test('imagem: só PNG pequeno; tokens pela largura e altura', () => {
+  const img = imagemPng(png(224, 140));
+  assert.ok(img && img !== 'invalida');
+  assert.equal(img.tokens, 8 * 5);
+  assert.equal(imagemPng(null), null);
+  assert.equal(imagemPng('não é base64!'), 'invalida');
+  assert.equal(imagemPng(btoa('GIF89a' + 'x'.repeat(40))), 'invalida');
+  assert.equal(imagemPng(png(5000, 10)), 'invalida');
+});
+
+// ---- Pedido e pergunta ao modelo ----------------------------------------------------------------
+
+test('pedido do validador: limites e campos obrigatórios', () => {
+  assert.equal(typeof lerPedidoValidador(pedidoValidador()), 'object');
+  assert.match(lerPedidoValidador(pedidoValidador({ equipamentos: {} })) as string, /equipamentos/);
+  assert.match(lerPedidoValidador(pedidoValidador({ candidatos: [] })) as string, /Candidatos/);
+  const muitos = Array.from({ length: 21 }, () => ({ texto: 'x', imagem: null }));
+  assert.match(lerPedidoValidador(pedidoValidador({ candidatos: muitos })) as string, /de 1 a 20/);
+  assert.match(lerPedidoValidador(pedidoValidador({ candidatos: [{ texto: 'x', imagem: 'AAAA' }] })) as string, /PNG/);
+  assert.match(lerPedidoValidador(pedidoValidador({ equipamentos: { nenhum: 'x' } })) as string, /inválido/);
+});
+
+test('pergunta: prompt do servidor, cache nas referências, reserva de modelo só fora do Haiku', () => {
+  const p = lerPedidoValidador(pedidoValidador()) as never;
+  const { params, tokens } = montarValidador(p, 'claude-haiku-5-5', 'medium');
+  assert.equal(params.system, INSTRUCOES_VALIDADOR);
+  assert.ok(tokens > 400);
+  const conteudo = (params.messages as Json[])[0].content as Json[];
+  const marcado = conteudo.findIndex((b) => b.cache_control);
+  assert.equal(conteudo[marcado].type, 'image'); // Último bloco fixo: a imagem da referência.
+  assert.ok(conteudo.slice(marcado + 1).some((b) => String(b.text).startsWith('Candidato 1')));
+  assert.equal(conteudo.filter((b) => b.cache_control).length, 1);
+  assert.deepEqual((params.output_config as Json).effort, 'medium');
+  assert.equal(params.fallbacks, undefined);
+  const sonnet = montarValidador(p, 'claude-sonnet-5-5', 'medium').params;
+  assert.equal(sonnet.fallbacks, 'default');
+  assert.deepEqual(sonnet.betas, ['server-side-fallback-2026-07-01']);
+});
+
+// ---- Resposta do modelo e custo -----------------------------------------------------------------
+
+test('pareceres: resposta boa passa; fora do formato vira suspeito', () => {
+  const ok = lerPareceres(mensagem(BONS), 2, EQUIPAMENTOS);
+  assert.equal(ok.aviso, null);
+  assert.equal(ok.pareceres[0].resultado, 'valido');
+
+  const ruim = lerPareceres(mensagem([BONS[0], { ...BONS[1], equipamento: 'SDAI-999' }]), 2, EQUIPAMENTOS);
+  assert.ok(ruim.aviso);
+  assert.equal(ruim.pareceres[0].resultado, 'valido');
+  assert.equal(ruim.pareceres[1].resultado, 'suspeito');
+
+  const repetido = lerPareceres(mensagem([BONS[0], BONS[0]]), 2, EQUIPAMENTOS);
+  assert.equal(repetido.pareceres[1].resultado, 'suspeito');
+
+  for (const m of [mensagem([], { stop_reason: 'refusal' }), mensagem([], { stop_reason: 'max_tokens' }),
+    { content: [{ type: 'text', text: 'não é JSON' }] }]) {
+    const r = lerPareceres(m, 2, EQUIPAMENTOS);
+    assert.deepEqual(r.pareceres.map((x) => x.resultado), ['suspeito', 'suspeito']);
+  }
+});
+
+test('custo: pelo consumo real; outro modelo ou reserva do serviço contam ao maior preço', () => {
+  const haiku = custo(mensagem(BONS), 'claude-haiku-5-5', PRECOS);
+  assert.equal(haiku.usd, (1000 * 0.1 + 2000 * 0.125 + 400 * 0.5) / 1e6);
+  const trocado = custo(mensagem(BONS, { model: 'claude-opus-4-8' }), 'claude-sonnet-5-5', PRECOS);
+  assert.equal(trocado.usd, (1000 * 4 + 2000 * 5 + 400 * 20) / 1e6);
+  const reserva = custo(mensagem(BONS, { model: 'claude-sonnet-5-5', usage: { input_tokens: 10, output_tokens: 10, iterations: [{ type: 'fallback_message', input_tokens: 10, output_tokens: 10 }] } }), 'claude-sonnet-5-5', PRECOS);
+  assert.equal(reserva.usd, (10 * 4 + 10 * 20) / 1e6);
+});
+
+// ---- Banco --------------------------------------------------------------------------------------
+
+test('banco: chave nova só no apikey; chave antiga também em Authorization', async () => {
+  assert.equal(cabecalhos('sb_secret_x').Authorization, undefined);
+  assert.equal(cabecalhos('eyJhbGciOi.x.y').Authorization, 'Bearer eyJhbGciOi.x.y');
+  assert.equal(chaveDeServidor((n) => ({ SUPABASE_SECRET_KEYS: '{"default":"sb_secret_a"}', SUPABASE_SERVICE_ROLE_KEY: 'eyJ' } as Record<string, string>)[n]), 'sb_secret_a');
+  assert.equal(chaveDeServidor((n) => ({ SUPABASE_SERVICE_ROLE_KEY: 'eyJ' } as Record<string, string>)[n]), 'eyJ');
+  let url = '';
+  const banco = criarBanco('https://x.supabase.co/', 'sb_secret_a', (async (u: string) => {
+    url = u;
+    return new Response('{"ok":true}');
+  }) as typeof fetch);
+  assert.deepEqual(await banco.rpc('ia_autorizar', {}), { ok: true });
+  assert.equal(url, 'https://x.supabase.co/rest/v1/rpc/ia_autorizar');
+});
+
+// ---- Função ativar ------------------------------------------------------------------------------
+
+test('ativar: devolve o token uma vez e grava só os hashes', async () => {
+  const { banco, chamadas } = bancoFalso({ ativar_computador: (a) => ({ ok: true, computador_id: 'c1', nome: a.p_nome, rotulo: 'Ana' }) });
+  const r = await tratarAtivacao(req({ codigo: 'abcd-efgh-jk0m', nome: '  PC  Projetos 01 ', versao_app: '0.19.0' }), banco);
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.match(corpo.token, /^qto_/);
+  assert.equal(corpo.nome, 'PC Projetos 01');
+  const args = chamadas[0].args;
+  assert.equal(args.p_codigo_hash, await sha256('ABCDEFGHJK0M'));
+  assert.equal(args.p_token_hash, await sha256(corpo.token));
+  assert.ok(!JSON.stringify(args).includes(corpo.token));
+  assert.equal(args.p_versao, '0.19.0');
+});
+
+test('ativar: código recusado, pedido ruim e banco fora do ar', async () => {
+  const recusado = bancoFalso({ ativar_computador: () => ({ ok: false, erro: 'codigo_invalido' }) });
+  assert.equal((await tratarAtivacao(req({ codigo: 'ABCD-EFGH-JK0M', nome: 'PC' }), recusado.banco)).status, 403);
+  const nenhum = bancoFalso({});
+  assert.equal((await tratarAtivacao(req({ codigo: '123', nome: 'PC' }), nenhum.banco)).status, 400);
+  assert.equal((await tratarAtivacao(req({ codigo: 'ABCD-EFGH-JK0M', nome: '' }), nenhum.banco)).status, 400);
+  assert.equal((await tratarAtivacao(req('não é json'), nenhum.banco)).status, 400);
+  assert.equal((await tratarAtivacao(req(null, undefined, 'GET'), nenhum.banco)).status, 405);
+  assert.equal(nenhum.chamadas.length, 0);
+  const fora = { rpc: async () => { throw new Error('rede'); } };
+  assert.equal((await tratarAtivacao(req({ codigo: 'ABCD-EFGH-JK0M', nome: 'PC' }), fora)).status, 503);
+});
+
+// ---- Função ia ----------------------------------------------------------------------------------
+
+const TOKEN = 'qto_' + 'A'.repeat(43);
+
+function depsIA(autorizar: (a: Json) => Json | null, claude?: (p: Json) => Promise<Json>, temChave = true) {
+  const falso = bancoFalso({ ia_autorizar: autorizar, ia_registrar: () => null });
+  const pedidos: Json[] = [];
+  const deps = {
+    banco: falso.banco, temChave,
+    claude: async (p: Json) => {
+      pedidos.push(p);
+      return claude ? claude(p) : mensagem(BONS);
+    },
+  };
+  return { deps, chamadas: falso.chamadas, pedidos };
+}
+
+const autorizado = (a: Json) => a.p_tokens_entrada == null
+  ? { ok: true, ...SITUACAO }
+  : { ok: true, uso_id: 7, modelo: 'claude-haiku-5-5', esforco: 'medium', reserva: 0.01, precos: PRECOS, ...SITUACAO };
+
+test('ia: sem token ou com token desconhecido, recusa sem chamar o Claude', async () => {
+  const { deps, pedidos } = depsIA(() => ({ ok: false, erro: 'nao_ativado' }));
+  assert.equal((await tratarIA(req(pedidoValidador()), deps)).status, 401);
+  assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), deps)).status, 401);
+  assert.equal(pedidos.length, 0);
+});
+
+test('ia: computador desativado e limites viram avisos claros', async () => {
+  for (const [codigo, status] of [['desativado', 403], ['limite_diario', 429], ['limite_mensal', 429], ['muitas_chamadas', 429], ['ia_desligada', 503]] as const) {
+    const { deps, pedidos } = depsIA(() => ({ ok: false, erro: codigo, ...SITUACAO }));
+    const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
+    assert.equal(r.status, status, codigo);
+    const corpo = await r.json();
+    assert.equal(corpo.erro, codigo);
+    assert.ok(corpo.mensagem);
+    assert.equal(pedidos.length, 0);
+  }
+});
+
+test('ia: status devolve o uso do computador sem chamar o Claude', async () => {
+  const { deps, chamadas, pedidos } = depsIA(autorizado);
+  const r = await tratarIA(req({ etapa: 'status', versao_app: '0.19.0' }, TOKEN), deps);
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.equal(corpo.situacao.gasto_mes_computador, 1);
+  assert.equal(chamadas[0].args.p_token_hash, await sha256(TOKEN));
+  assert.equal(chamadas[0].args.p_tokens_entrada, undefined);
+  assert.equal(pedidos.length, 0);
+});
+
+test('ia: validador completo reserva, chama o modelo configurado e registra o custo real', async () => {
+  const { deps, chamadas, pedidos } = depsIA(autorizado);
+  const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.deepEqual(corpo.pareceres.map((p: Json) => p.resultado), ['valido', 'rejeitado']);
+  assert.equal(pedidos[0].model, 'claude-haiku-5-5');
+  assert.ok((chamadas[0].args.p_tokens_entrada as number) > 0);
+  assert.equal(chamadas[0].args.p_max_saida, 3000);
+  const registro = chamadas.find((c) => c.nome === 'ia_registrar')!.args;
+  assert.equal(registro.p_uso_id, 7);
+  assert.equal(registro.p_situacao, 'ok');
+  assert.equal(registro.p_custo, corpo.uso.custo_usd);
+  assert.equal(corpo.situacao.gasto_dia, Math.round((0.5 + corpo.uso.custo_usd) * 1e4) / 1e4);
+  assert.ok(!JSON.stringify(chamadas).includes(TOKEN));
+});
+
+test('ia: falha do serviço zera a reserva quando há código HTTP e a mantém quando não há', async () => {
+  const comStatus = depsIA(autorizado, async () => { throw Object.assign(new Error('x'), { status: 500 }); });
+  assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), comStatus.deps)).status, 502);
+  assert.equal(comStatus.chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_custo, 0);
+  const semStatus = depsIA(autorizado, async () => { throw new Error('conexão caiu'); });
+  assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), semStatus.deps)).status, 502);
+  assert.equal(semStatus.chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_custo, null);
+});
+
+test('ia: sem a chave da Anthropic, confere o computador e avisa', async () => {
+  const { deps, chamadas, pedidos } = depsIA(autorizado, undefined, false);
+  const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).erro, 'sem_chave');
+  assert.equal(chamadas.length, 1);
+  assert.equal(pedidos.length, 0);
+});
+
+test('ia: pedido inválido, etapa futura e corpo grande', async () => {
+  const { deps, pedidos } = depsIA(autorizado);
+  assert.equal((await tratarIA(req(pedidoValidador({ candidatos: [] }), TOKEN), deps)).status, 400);
+  assert.equal((await tratarIA(req({ etapa: 'legenda' }, TOKEN), deps)).status, 501);
+  assert.equal((await tratarIA(req({ etapa: 'qualquer' }, TOKEN), deps)).status, 400);
+  const grande = new Request('https://x/functions/v1/ia', { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'content-length': String(9 * 1024 * 1024) }, body: '{}' });
+  assert.equal((await tratarIA(grande, deps)).status, 413);
+  assert.equal(pedidos.length, 0);
+});
