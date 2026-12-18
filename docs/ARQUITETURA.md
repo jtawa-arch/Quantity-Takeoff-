@@ -36,6 +36,8 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `exemplos/` | PDF original e CAD de teste sintético |
 | `requirements-agente.txt`, `INSTALAR_AGENTE.bat` | Pacote do agente de IA, opcional e fora da instalação comum |
 | `supabase/` | Servidor: migração das 4 tabelas, funções `ativar` e `ia` e seus testes; ver [a seção dele](#servidor-supabase) |
+| `bauen/servidor.py` | Cliente do servidor no app: ativação, token no Gerenciador de Credenciais do Windows, chamadas à função `ia` e a tela IA e ativação |
+| `bauen/survey/servidor_ia.py` | Inspetor pela IA do servidor: recortes do `agent.py`, lotes de até 20, revisão dos duvidosos e volta às regras |
 | `scripts/admin.py` | Administração do servidor, na máquina do admin: códigos, computadores, uso e limites |
 | `data/` | Gerada em execução; banco, originais e páginas |
 | `logs/` | Diagnósticos da instalação Windows |
@@ -152,6 +154,15 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
 - **Código das funções:** a lógica fica em `supabase/functions/_shared/`, sem dependência externa, e é
   testada no Node com banco e modelos simulados. O Gemini é chamado pela API REST (`gemini.ts`); só
   `ia/index.ts` importa o SDK oficial da Anthropic, usado se houver `ANTHROPIC_API_KEY`.
+- **No app:** `bauen/servidor.py` só usa a biblioteca padrão. O endereço do projeto é público e fica no
+  código (`QTO_SERVIDOR` troca em testes). O token vai para uma credencial genérica do Windows
+  (`BAUEN Quantitativos/servidor-ia`, `CredWriteW` por ctypes), nunca para arquivo, banco ou backup. O
+  Inspetor `servidor` (`survey/servidor_ia.py`) usa os mesmos recortes e a mesma junção com as regras do
+  agente Claude, mas manda só dados (`equipamentos`, `referencias`, `candidatos`); o prompt fica no servidor.
+  Duvidosos (suspeito ou confiança abaixo de 70%) vão de novo, para `validador_revisao`, se sobrarem 30 s.
+  Recusa do servidor (não ativado, desativado, limites, IA ocupada, sem conexão) vira `Indisponivel`, e o
+  Inspetor é refeito por regras com o motivo no resumo. Os pareceres ficam no cache do projeto,
+  por pergunta, e não são pedidos de novo.
 
 ## Gestão, exclusões e dados na v0.11
 

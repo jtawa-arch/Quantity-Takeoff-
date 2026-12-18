@@ -199,9 +199,29 @@ Limites:
   lista os blocos que não deu para identificar.
 - "Válido" não garante a contagem da obra. Confira o resumo antes de usar o número.
 
-### Agente de IA (opcional)
+### IA do servidor BAUEN (opcional, sem custo)
 
-O Inspetor pode ser feito por um agente de IA, o Claude. Ele vem **desligado**: sem ele,
+O Inspetor pode ser feito pela IA do servidor BAUEN. Ela vem **desligada**: sem ela, tudo
+roda neste computador. Não há chave de IA no computador nem login: o acesso é por ativação.
+
+1. Peça ao administrador um código de ativação (12 letras e números, como `ABCD-EFGH-JKMN`).
+2. No programa, abra **Ajustes (BQ) → IA e ativação**, digite o código e o nome do computador
+   e clique em **Ativar**. O código vale uma vez. O acesso fica guardado no Gerenciador de
+   Credenciais do Windows, nunca em arquivo, no banco ou no backup. A mesma janela mostra o uso
+   do mês e permite remover a ativação.
+3. Em **Levantamento automático → Agentes e limites**, escolha **Agente de IA (servidor)** no
+   Inspetor.
+
+Vão para o servidor recortes da planta em volta de cada achado, os textos ao lado e os nomes
+dos equipamentos; a planta inteira, o nome do projeto e o dos arquivos não vão. Hoje a IA é o
+Gemini no plano grátis do Google: nesse plano, o Google pode usar o conteúdo enviado para
+melhorar os produtos dele. Os achados duvidosos vão uma segunda vez, para um modelo mais
+forte. Sem conexão, sem ativação, com o computador desativado pelo administrador ou com a IA
+gratuita sobrecarregada, a etapa é feita por regras e o resumo diz o motivo.
+
+### Agente de IA Claude (opcional, pago)
+
+O Inspetor também pode ser feito pelo Claude, com a credencial no próprio computador. Ele vem **desligado**: sem ele,
 tudo roda neste computador. Com ele, recortes da planta em volta de cada achado, os
 textos ao lado e os nomes dos equipamentos vão para a Anthropic, um serviço externo e
 pago. A planta inteira, o nome do projeto e o dos arquivos não vão.
@@ -443,8 +463,9 @@ uso único, e o admin pode desativá-lo a qualquer momento. A função `ia` usa 
 pode usar os recortes enviados para melhorar os produtos dele. Para publicar e administrar,
 veja [supabase/README.md](supabase/README.md) e `python scripts/admin.py --help`.
 
-O app ainda não usa o servidor: a ligação entra na etapa 6. Até lá, o Inspetor com IA continua
-como na 0.19, com a credencial no próprio computador.
+O app fala com o servidor pela ativação (**Ajustes → IA e ativação**) e pelo Inspetor
+**Agente de IA (servidor)**; veja [IA do servidor BAUEN](#ia-do-servidor-bauen-opcional-sem-custo).
+O Leitor de legenda com IA ainda não passa pelo servidor.
 
 ## Testes e limites
 

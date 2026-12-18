@@ -51,6 +51,10 @@ async function main(){
  // The agent shows its limits and what is sent out. A bad value in the closed section opens it.
  await p.locator('.advanced-settings summary').click();await p.locator('[data-stage=validador]').selectOption('claude');
  assert.match(await text('surveyAgent'),/serviço externo e pago.*sem o nome do projeto/);
+ // The server AI says what leaves the computer on the free plan; activation is on the settings menu.
+ await p.locator('[data-stage=validador]').selectOption('servidor');
+ assert.match(await text('surveyAgent'),/servidor BAUEN recebe recortes.*Gemini no plano grátis.*Google pode usar/);
+ assert.doesNotMatch(await text('surveyAgent'),/serviço externo e pago/);
  await p.locator('#surveyCost').fill('90');await p.locator('.advanced-settings summary').click();await p.locator('#dialogSubmit').click();
  assert.equal(await p.locator('#surveyCost').isVisible(),true);assert.equal(await p.evaluate(()=>$('dialog').open),true);
  await p.locator('[data-stage=validador]').selectOption('regras');await p.locator('#surveyScope').selectOption({label:'Projeto inteiro (2 páginas)'});

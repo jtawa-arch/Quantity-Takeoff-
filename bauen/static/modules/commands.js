@@ -31,6 +31,7 @@ const quickActions=[
  ['Modo foco','Ampliar planta tela painéis','focusBtn'],
  ['Tela cheia de apresentação','Reunião projetor','presentationBtn'],
  ['Dados e backup','ZIP cópia segurança restaurar migrar pasta','dataSettingsBtn'],
+ ['IA e ativação','Inteligência artificial código ativar computador uso servidor','iaSettingsBtn'],
  ['Ajuda e atalhos','Como usar instruções','railHelp']
 ];
 const quickMenus=[...document.querySelectorAll('.quick-menu')];

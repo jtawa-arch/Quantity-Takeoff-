@@ -154,8 +154,10 @@ def _quadro(candidato, planta):
     return candidato['x']*planta['largura'], candidato['y']*planta['altura'], min(260., max(48., 3.2*tamanho))
 
 
-def _perguntas(candidatos, contexto):
-    """[(chave, blocos, tokens, [candidatos])]: perguntas iguais, como blocos do CAD repetidos, vão uma vez só."""
+def _perguntas(candidatos, contexto, quem=(VERSAO, ESFORCO)):
+    """[(marca, blocos, tokens, [candidatos])]: perguntas iguais, como blocos do CAD repetidos, vão uma vez só.
+
+    ``quem`` entra na marca: quem responde e como. Outro ``quem``, outra resposta guardada."""
     folhas, saida = defaultdict(list), {}
     for c in candidatos:
         folhas[contracts.folha(c)].append(c)
@@ -166,7 +168,7 @@ def _perguntas(candidatos, contexto):
             imagens = graphics.crops(planta['arquivo'][0], planta['pagina'], [_quadro(c, planta) for c in grupo], RECORTE)
         for c, png in zip(grupo, imagens):
             texto = _descricao(c, contexto, folha)
-            marca = hashlib.sha256('\0'.join([VERSAO, ESFORCO, texto]).encode()+b'\0'+(png or b'')).hexdigest()
+            marca = hashlib.sha256('\0'.join([*quem, texto]).encode()+b'\0'+(png or b'')).hexdigest()
             if marca in saida:
                 saida[marca][3].append(c)
             else:
@@ -357,7 +359,7 @@ def validar(candidatos, contexto, limites, cliente=None):
     return _compor(candidatos, contexto, regras, vistos)
 
 
-def _compor(candidatos, contexto, regras, vistos):
+def _compor(candidatos, contexto, regras, vistos, nome=NOME, versao=VERSAO):
     """Parecer final: o olhar do agente e, por cima, as regras que dependem do projeto inteiro."""
     pareceres, folhas = {}, defaultdict(list)
     for c in candidatos:
@@ -382,7 +384,7 @@ def _compor(candidatos, contexto, regras, vistos):
     saida = Pareceres()
     for c in candidatos:
         p = pareceres[c['id']]
-        saida.append(dict(p.registro(), origem=NOME, versao_do_agente=VERSAO) if c['id'] in vistos else regras[c['id']])
+        saida.append(dict(p.registro(), origem=nome, versao_do_agente=versao) if c['id'] in vistos else regras[c['id']])
     saida.relatorio = _comparar(saida, regras, vistos, contexto, {c['id']: c for c in candidatos})
     return saida
 

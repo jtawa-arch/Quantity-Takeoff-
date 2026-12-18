@@ -12,7 +12,7 @@ import zipfile
 from functools import wraps
 from pathlib import Path
 from flask import Flask, request, jsonify, send_file, render_template, g
-from . import __version__, cad_search, floors, settings, storage, zones
+from . import __version__, cad_search, floors, servidor, settings, storage, zones
 from .management import register as register_management
 from .cad_review import register as register_cad
 from .symbol_text import register as register_symbol_text
@@ -58,7 +58,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     def guard():
         if request.method in ('POST','PUT','PATCH','DELETE') and request.headers.get('X-Bauen-Client')!='1':
             raise Problem('Requisição recusada. Utilize a interface local.',403)
-        if request.path.startswith('/api/') and not ('/tasks' in request.path or request.path.endswith(('/detail','/drawing','/health'))):
+        # A tela de IA espera o servidor pela rede: não segura as outras requisições enquanto isso.
+        if request.path.startswith('/api/') and not ('/tasks' in request.path or request.path.startswith('/api/v1/ia') or request.path.endswith(('/detail','/drawing','/health'))):
 
             data_gate.acquire();g.data_gate_held=True
 
@@ -867,6 +868,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     register_management(app,root,Problem,data,text,file_row,project_row,parsed_file)
     register_cad(app,root,Problem,data,file_row,project_row,nomenclature_rules)
     settings.register(app,Problem,data,project_row)
+    servidor.register(app,Problem,data,dbpath)
     from .reading_agents import register as register_reading_agents
     register_reading_agents(app,Problem,data,file_row,nomenclature_rules)
     register_symbol_text(app,root,Problem,data,file_row,nomenclature_rules)

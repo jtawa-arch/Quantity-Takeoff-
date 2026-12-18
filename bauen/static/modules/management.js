@@ -2,7 +2,7 @@ import { $, state, ns, esc, count, percent, settings } from './context.js';
 import {register,useActions} from './registry.js';
 const {api,awaitManualWrites,loadFile,loadPage,loadProject,modal,mode,normalize,projectOptions,renderFile,renderFiles,renderMarkers,renderRows,renderSummary,requestPlant,reviewPending,run,searchFields,setFocus,toast}=useActions(["api", "awaitManualWrites", "loadFile", "loadPage", "loadProject", "modal", "mode", "normalize", "projectOptions", "renderFile", "renderFiles", "renderMarkers", "renderRows", "renderSummary", "requestPlant", "reviewPending", "run", "searchFields", "setFocus", "toast"]);
 export function initialize(){
-register({backupLink,finishZoneDrawing,later,openCadReview,openDataSettings,openFileManager,openProjectManager,openZones,refreshActiveFile,refreshProjects,renderZones,showCadPreview,startZoneDrawing});
+register({backupLink,finishZoneDrawing,later,openCadReview,openDataSettings,openIASettings,openFileManager,openProjectManager,openZones,refreshActiveFile,refreshProjects,renderZones,showCadPreview,startZoneDrawing});
 'use strict';
 let zoneJob=null,cadReviewJob=null;
 function later(fn){return setTimeout(fn,0);}
@@ -204,6 +204,25 @@ async function openDataSettings(){
  },'Verificando base e arquivos…');
 }
 
+// AI goes through the BAUEN server: this computer is activated once with a code from the administrator.
+async function openIASettings(){
+ const info=await api('/ia'),s=info.situacao,usd=v=>`US$ ${Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+ const use=`<h3>Uso neste mês</h3><p>Neste computador: ${count(info.uso.levantamentos,'levantamento','levantamentos')} com a IA do servidor, ${count(info.uso.chamadas,'chamada','chamadas')}.${s?` No servidor: hoje ${usd(s.gasto_dia)} de ${usd(s.limite_dia)} por computador; no mês, ${usd(s.gasto_mes_computador)} deste computador e ${usd(s.gasto_mes_total)} de ${usd(s.limite_mes_total)} no total.`:''}</p>`;
+ const privacy='<p class="muted">O programa roda neste computador. Só a IA passa pelo servidor BAUEN, que recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Hoje a IA é o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Sem conexão ou sem ativação, tudo continua funcionando sem IA.</p>';
+ if(info.ativado){
+  const off=info.codigo==='desativado'||info.codigo==='nao_ativado';
+  modal('IA e ativação',`<p>Este computador está ativado como <b>${esc(info.nome||'')}</b>.${s&&s.ia_habilitada===false?' <span class="badge warning">IA desligada pelo administrador</span>':''}</p>${info.aviso?`<p><span class="badge warning">${off?'Sem acesso à IA':'Servidor indisponível'}</span> ${esc(info.aviso)}</p>`:''}${use}${privacy}<p><button type="button" id="iaForget">Remover a ativação deste computador</button></p>`);
+  $('iaForget').onclick=()=>{if(confirm('Remover a ativação deste computador? Para usar a IA de novo, será preciso um novo código do administrador.'))run(async()=>{await api('/ia/ativacao',{method:'DELETE'});toast('Ativação removida. O programa continua sem IA.');await openIASettings();},'Removendo a ativação…');};
+  return;
+ }
+ modal('IA e ativação',`<p>Este computador ainda não está ativado para a IA. Peça um código ao administrador. O código vale uma vez; depois, o acesso fica guardado no Gerenciador de Credenciais do Windows, nunca em arquivo.</p><label>Código de ativação<input id="iaCode" required autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKMN" maxlength="20"></label><label>Nome deste computador<input id="iaName" required maxlength="80" value="${esc(info.nome_padrao||'')}"></label>${privacy}`,async()=>{
+  await api('/ia/ativar',{method:'POST',body:JSON.stringify({codigo:$('iaCode').value,nome:$('iaName').value})});
+  toast('Computador ativado. A IA do servidor já pode ser usada no Levantamento automático.');
+  await openIASettings();
+ },'Ativar');
+}
+
+$('iaSettingsBtn').onclick=()=>run(openIASettings,'Consultando o servidor…');
 $('manageFilesBtn').onclick=()=>run(openFileManager,'Carregando plantas e projetos…');
 $('zonesBtn').onclick=()=>run(openZones,'Carregando áreas excluídas…');
 $('dataSettingsBtn').onclick=()=>run(openDataSettings,'Carregando dados e backups…');
