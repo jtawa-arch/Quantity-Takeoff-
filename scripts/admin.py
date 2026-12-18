@@ -10,7 +10,7 @@
     python scripts/admin.py config definir CHAVE VALOR
 
 Chaves de ``config definir``: ia_habilitada (sim/nao), limite_custo_mensal_total,
-limite_diario_por_computador, limite_por_minuto, modelo.ETAPA, esforco.ETAPA e
+limite_diario_por_computador, limite_por_minuto, modelo.ETAPA, reserva.ETAPA, esforco.ETAPA e
 preco.MODELO ("entrada,cache_escrita,cache_leitura,saida", em US$ por milhão de tokens).
 
 Lê SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY do ambiente ou do arquivo .env na raiz do projeto.
@@ -180,18 +180,18 @@ def definir(db, chave, valor):
         if numero < 0:
             raise ErroAdmin(f'{chave} não pode ser negativo.')
         mudanca = {chave: numero}
-    elif chave.startswith(('modelo.', 'esforco.')):
+    elif chave.startswith(('modelo.', 'reserva.', 'esforco.')):
         campo, etapa = chave.split('.', 1)
         if etapa not in ETAPAS:
             raise ErroAdmin(f'Etapa desconhecida: {etapa}. Use uma destas: {", ".join(ETAPAS)}.')
-        if campo == 'modelo' and not re.fullmatch(r'claude-[a-z0-9-]{3,60}', valor):
-            raise ErroAdmin('Modelo fora do formato, como claude-haiku-5-5.')
+        if campo in ('modelo', 'reserva') and not re.fullmatch(r'(gemini|claude)-[a-z0-9.-]{3,60}', valor):
+            raise ErroAdmin('Modelo fora do formato, como gemini-3.6-flash ou claude-haiku-5-5.')
         if campo == 'esforco' and valor not in ESFORCOS:
             raise ErroAdmin(f'Esforço deve ser um destes: {", ".join(ESFORCOS)}.')
         modelos = dict(atual['modelos'])
         modelos[etapa] = {**modelos.get(etapa, {}), campo: valor}
         mudanca = {'modelos': modelos}
-        if campo == 'modelo' and valor not in atual['precos']:
+        if campo in ('modelo', 'reserva') and valor not in atual['precos']:
             print(f'Aviso: {valor} não está na tabela de preços; a reserva usa o maior preço até você definir preco.{valor}.')
     elif chave.startswith('preco.'):
         modelo = chave.split('.', 1)[1]
@@ -240,7 +240,8 @@ def mostrar_config(cfg):
     print(f"Chamadas por minuto por computador: {cfg['limite_por_minuto']}")
     print('Modelos por etapa:')
     for etapa, m in sorted(cfg['modelos'].items()):
-        print(f"  {etapa}: {m.get('modelo')} (esforço {m.get('esforco', 'medium')})")
+        reserva = f", reserva {m['reserva']}" if m.get('reserva') else ''
+        print(f"  {etapa}: {m.get('modelo')}{reserva} (esforço {m.get('esforco', 'medium')})")
     print('Preços (US$ por milhão de tokens: entrada / gravação no cache / leitura do cache / saída):')
     for modelo, p in sorted(cfg['precos'].items()):
         print(f"  {modelo}: {p['entrada']} / {p['cache_escrita']} / {p['cache_leitura']} / {p['saida']}")

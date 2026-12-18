@@ -26,7 +26,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 LIMITE = 200*1024*1024          # Arquivos maiores não são lidos: avisa e reprova, para não passar sem olhar.
 
 CHAVES = [(re.compile(rb'sk-ant-[A-Za-z0-9_\-]{16,}'), 'chave da Anthropic'),
-          (re.compile(rb'sb_secret_[A-Za-z0-9_\-]{16,}'), 'chave secreta do Supabase')]
+          (re.compile(rb'sb_secret_[A-Za-z0-9_\-]{16,}'), 'chave secreta do Supabase'),
+          (re.compile(rb'AIza[0-9A-Za-z_\-]{35}'), 'chave de API do Google (Gemini)'),
+          (re.compile(rb'(?<![A-Za-z0-9])AQ\.[A-Za-z0-9_\-]{40,}'), 'chave de API do Google (formato AQ.)')]
 JWT = re.compile(rb'eyJ[A-Za-z0-9_\-]{8,}\.(eyJ[A-Za-z0-9_\-]{8,})\.[A-Za-z0-9_\-]{8,}')
 # No instalador, qualquer menção reprova.
 PALAVRAS = [(re.compile(rb'sk-ant-'), 'prefixo de chave da Anthropic'),

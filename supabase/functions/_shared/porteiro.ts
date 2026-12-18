@@ -192,36 +192,72 @@ export function esquemaValidador(equipamentos: Record<string, string>): Json {
   };
 }
 
-const blocoImagem = (img: Imagem) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: img.base64 } });
+// ---- Pergunta, independente do fornecedor --------------------------------------------------------
 
-// Monta os parâmetros da chamada. Instruções, lista e referências vêm antes e ficam no cache;
-// os candidatos mudam a cada lote e vêm depois do ponto de cache.
-export function montarValidador(p: PedidoValidador, modelo: string, esforco: string): { params: Json; tokens: number } {
+export type Parte = { texto: string } | { png: string };
+export type Pergunta = { sistema: string; partes: Parte[]; fixas: number; esquema: Json; candidatos: number; tokens: number };
+
+// Instruções, lista e referências vêm antes (iguais em todos os lotes, boas para cache);
+// os candidatos mudam a cada lote e vêm depois.
+export function perguntaValidador(p: PedidoValidador): Pergunta {
   const lista = 'Equipamentos possíveis (código: nome):\n' +
     Object.entries(p.equipamentos).sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => `${c}: ${n}`).join('\n');
-  const fixos: Json[] = [{ type: 'text', text: lista }];
+  const partes: Parte[] = [{ texto: lista }];
   for (const r of p.referencias) {
-    fixos.push({ type: 'text', text: r.texto });
-    if (r.imagem) fixos.push(blocoImagem(r.imagem));
+    partes.push({ texto: r.texto });
+    if (r.imagem) partes.push({ png: r.imagem.base64 });
   }
-  fixos[fixos.length - 1] = { ...fixos[fixos.length - 1], cache_control: { type: 'ephemeral' } };
-  const variaveis: Json[] = [];
+  const fixas = partes.length;
   p.candidatos.forEach((c, n) => {
-    variaveis.push({ type: 'text', text: `Candidato ${n + 1}\n${c.texto}` });
-    if (c.imagem) variaveis.push(blocoImagem(c.imagem));
+    partes.push({ texto: `Candidato ${n + 1}\n${c.texto}` });
+    if (c.imagem) partes.push({ png: c.imagem.base64 });
   });
-  variaveis.push({ type: 'text', text: `Dê um parecer para cada candidato, de 1 a ${p.candidatos.length}.` });
-
+  partes.push({ texto: `Dê um parecer para cada candidato, de 1 a ${p.candidatos.length}.` });
   const esquema = esquemaValidador(p.equipamentos);
   const todos = [...p.referencias, ...p.candidatos];
   const tokens = estimarTokens(INSTRUCOES_VALIDADOR) + estimarTokens(JSON.stringify(esquema)) + estimarTokens(lista) +
     todos.reduce((s, i) => s + estimarTokens(i.texto) + 16 + (i.imagem ? i.imagem.tokens : 0), 0) + 64;
+  return { sistema: INSTRUCOES_VALIDADOR, partes, fixas, esquema, candidatos: p.candidatos.length, tokens };
+}
+
+export type Provedor = 'gemini' | 'claude';
+
+export function provedor(modelo: string): Provedor | null {
+  return modelo.startsWith('gemini-') ? 'gemini' : modelo.startsWith('claude-') ? 'claude' : null;
+}
+
+// Teto de saída para a reserva de custo. O Gemini conta o raciocínio dentro da saída.
+export function maxSaidaDo(modelo: string, candidatos: number): number {
+  return provedor(modelo) === 'gemini' ? Math.min(65536, 8192 + 400 * candidatos) : maxSaida(candidatos);
+}
+
+// Gemini (generateContent): imagens em inlineData e resposta em JSON Schema.
+export function paraGemini(q: Pergunta, modelo: string): Json {
+  return {
+    systemInstruction: { parts: [{ text: q.sistema }] },
+    contents: [{
+      role: 'user',
+      parts: q.partes.map((p) => 'png' in p ? { inlineData: { mimeType: 'image/png', data: p.png } } : { text: p.texto }),
+    }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseJsonSchema: q.esquema,
+      maxOutputTokens: maxSaidaDo(modelo, q.candidatos),
+    },
+  };
+}
+
+// Claude (Messages API): mantido para quem quiser trocar o modelo na tabela config.
+export function paraClaude(q: Pergunta, modelo: string, esforco: string): Json {
+  const blocos: Json[] = q.partes.map((p) =>
+    'png' in p ? { type: 'image', source: { type: 'base64', media_type: 'image/png', data: p.png } } : { type: 'text', text: p.texto });
+  blocos[q.fixas - 1] = { ...blocos[q.fixas - 1], cache_control: { type: 'ephemeral' } };
   const params: Json = {
     model: modelo,
-    max_tokens: maxSaida(p.candidatos.length),
-    system: INSTRUCOES_VALIDADOR,
-    messages: [{ role: 'user', content: [...fixos, ...variaveis] }],
-    output_config: { effort: esforco, format: { type: 'json_schema', schema: esquema } },
+    max_tokens: maxSaida(q.candidatos),
+    system: q.sistema,
+    messages: [{ role: 'user', content: blocos }],
+    output_config: { effort: esforco, format: { type: 'json_schema', schema: q.esquema } },
   };
   // Se o modelo recusar por engano, o próprio serviço repete o pedido em outro modelo.
   // O Haiku não tem essa reserva no servidor.
@@ -229,25 +265,66 @@ export function montarValidador(p: PedidoValidador, modelo: string, esforco: str
     params.betas = ['server-side-fallback-2026-07-01'];
     params.fallbacks = 'default';
   }
-  return { params, tokens };
+  return params;
 }
 
-// ---- Resposta do modelo -------------------------------------------------------------------------
+// ---- Resposta, no mesmo formato para os dois fornecedores ----------------------------------------
+
+export type Uso = { entrada: number; saida: number; cache_escrita: number; cache_leitura: number };
+export type Resultado = { texto: string; parada: 'ok' | 'recusa' | 'cortada'; modelo: string; uso: Uso; trocado: boolean; passos: Uso[] };
+
+const inteiro = (v: unknown) => Math.max(0, Math.round(Number(v) || 0));
+
+function usoDoClaude(u: Json): Uso {
+  return { entrada: inteiro(u.input_tokens), saida: inteiro(u.output_tokens), cache_escrita: inteiro(u.cache_creation_input_tokens), cache_leitura: inteiro(u.cache_read_input_tokens) };
+}
+
+export function resultadoDoClaude(m: Json, modeloPedido: string): Resultado {
+  const blocos = Array.isArray(m.content) ? m.content as Json[] : [];
+  const texto = String([...blocos].reverse().find((b) => b.type === 'text')?.text ?? '');
+  const u = (m.usage ?? {}) as Json;
+  const passos = Array.isArray(u.iterations) ? u.iterations as Json[] : [];
+  const modelo = typeof m.model === 'string' && m.model ? m.model : modeloPedido;
+  return {
+    texto, modelo, uso: usoDoClaude(u),
+    parada: m.stop_reason === 'refusal' ? 'recusa' : m.stop_reason === 'max_tokens' ? 'cortada' : 'ok',
+    trocado: modelo !== modeloPedido || passos.some((p) => p?.type === 'fallback_message'),
+    passos: passos.map(usoDoClaude),
+  };
+}
+
+const RECUSAS_GEMINI = ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'IMAGE_SAFETY', 'IMAGE_PROHIBITED_CONTENT'];
+
+export function resultadoDoGemini(r: Json, modeloPedido: string): Resultado {
+  const candidato = (Array.isArray(r.candidates) ? r.candidates[0] : null) as Json | null;
+  const partes = (((candidato?.content as Json | undefined)?.parts) ?? []) as Json[];
+  const texto = partes.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
+  const motivo = String(candidato?.finishReason ?? '');
+  const bloqueado = !candidato && !!(r.promptFeedback as Json | undefined)?.blockReason;
+  const u = (r.usageMetadata ?? {}) as Json;
+  const cache = inteiro(u.cachedContentTokenCount);
+  return {
+    texto, modelo: typeof r.modelVersion === 'string' && r.modelVersion ? r.modelVersion : modeloPedido,
+    parada: bloqueado || RECUSAS_GEMINI.includes(motivo) ? 'recusa' : motivo === 'MAX_TOKENS' ? 'cortada' : 'ok',
+    uso: { entrada: Math.max(0, inteiro(u.promptTokenCount) - cache), cache_leitura: cache, cache_escrita: 0, saida: inteiro(u.candidatesTokenCount) + inteiro(u.thoughtsTokenCount) },
+    trocado: false, passos: [],
+  };
+}
+
+// ---- Pareceres ----------------------------------------------------------------------------------
 
 export type Parecer = { candidato: number; equipamento: string; resultado: string; confianca: number; motivo: string };
 
 const suspeito = (n: number, motivo: string): Parecer => ({ candidato: n, equipamento: 'nenhum', resultado: 'suspeito', confianca: 0, motivo });
 
 // Confere a resposta. Nunca falha: o que vier fora do combinado conta como "suspeito".
-export function lerPareceres(mensagem: Json, quantos: number, equipamentos: Record<string, string>): { pareceres: Parecer[]; aviso: string | null } {
+export function lerPareceres(r: Resultado, quantos: number, equipamentos: Record<string, string>): { pareceres: Parecer[]; aviso: string | null } {
   const todos = (motivo: string) => ({ pareceres: Array.from({ length: quantos }, (_, i) => suspeito(i + 1, motivo)), aviso: motivo });
-  if (mensagem.stop_reason === 'refusal') return todos('A IA recusou analisar este recorte. Revise manualmente.');
-  if (mensagem.stop_reason === 'max_tokens') return todos('A resposta da IA veio cortada. Revise manualmente.');
-  const blocos = Array.isArray(mensagem.content) ? mensagem.content as Json[] : [];
-  const textoFinal = [...blocos].reverse().find((b) => b.type === 'text')?.text;
+  if (r.parada === 'recusa') return todos('A IA recusou analisar este recorte. Revise manualmente.');
+  if (r.parada === 'cortada') return todos('A resposta da IA veio cortada. Revise manualmente.');
   let itens: unknown;
   try {
-    itens = (JSON.parse(String(textoFinal)) as Json).pareceres;
+    itens = (JSON.parse(r.texto) as Json).pareceres;
   } catch {
     return todos('A resposta da IA veio fora do formato. Revise manualmente.');
   }
@@ -283,27 +360,17 @@ export function precoDoModelo(modelo: string, precos: Record<string, Preco>): Pr
   return { entrada: maior('entrada'), cache_escrita: maior('cache_escrita'), cache_leitura: maior('cache_leitura'), saida: maior('saida') };
 }
 
-export type Uso = { entrada: number; saida: number; cache_escrita: number; cache_leitura: number };
-
-export function usoDaMensagem(mensagem: Json): Uso {
-  const u = (mensagem.usage ?? {}) as Json;
-  const n = (k: string) => Math.max(0, Math.round(Number(u[k]) || 0));
-  return { entrada: n('input_tokens'), saida: n('output_tokens'), cache_escrita: n('cache_creation_input_tokens'), cache_leitura: n('cache_read_input_tokens') };
-}
-
 const valor = (uso: Uso, p: Preco) =>
   (uso.entrada * p.entrada + uso.cache_escrita * p.cache_escrita + uso.cache_leitura * p.cache_leitura + uso.saida * p.saida) / 1e6;
 
-// Custo pelo consumo real. Se o serviço passou a resposta para outro modelo (recusa por engano),
-// conta cada passo ao maior preço da tabela, que é o mais seguro para os limites.
-export function custo(mensagem: Json, modeloPedido: string, precos: Record<string, Preco>): { modelo: string; uso: Uso; usd: number } {
-  const modelo = typeof mensagem.model === 'string' && mensagem.model ? mensagem.model : modeloPedido;
-  const uso = usoDaMensagem(mensagem);
-  const passos = Array.isArray((mensagem.usage as Json | undefined)?.iterations) ? (mensagem.usage as Json).iterations as Json[] : [];
-  let usd = valor(uso, precoDoModelo(modelo, precos));
-  if (modelo !== modeloPedido || passos.some((p) => p?.type === 'fallback_message')) {
+// Custo pelo consumo real, em US$. No plano grátis do Gemini o preço na tabela é zero.
+// Se o serviço passou a resposta para outro modelo, conta ao maior preço da tabela.
+export function custo(r: Resultado, modeloPedido: string, precos: Record<string, Preco>): number {
+  // A versão devolvida pode trazer sufixo (gemini-3.6-flash-001): vale o preço do modelo pedido.
+  let usd = valor(r.uso, precoDoModelo(r.modelo.startsWith(modeloPedido) ? modeloPedido : r.modelo, precos));
+  if (r.trocado) {
     const maior = precoDoModelo('', precos);
-    usd = Math.max(valor(uso, maior), passos.reduce((s, p) => s + valor(usoDaMensagem({ usage: p }), maior), 0));
+    usd = Math.max(valor(r.uso, maior), r.passos.reduce((s, p) => s + valor(p, maior), 0));
   }
-  return { modelo, uso, usd: Math.round(usd * 1e6) / 1e6 };
+  return Math.round(usd * 1e6) / 1e6;
 }

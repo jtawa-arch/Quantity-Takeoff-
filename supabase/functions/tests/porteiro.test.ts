@@ -5,9 +5,10 @@ import { test } from 'node:test';
 import { tratarAtivacao } from '../_shared/ativar.ts';
 import { cabecalhos, chaveDeServidor, criarBanco } from '../_shared/banco.ts';
 import { tratarIA } from '../_shared/ia.ts';
+import { criarGemini } from '../_shared/gemini.ts';
 import {
-  custo, imagemPng, INSTRUCOES_VALIDADOR, type Json, lerPareceres, lerPedidoValidador, montarValidador, normalizarCodigo,
-  novoToken, sha256, tokenDoPedido,
+  custo, imagemPng, INSTRUCOES_VALIDADOR, type Json, lerPareceres, lerPedidoValidador, normalizarCodigo, novoToken,
+  paraClaude, paraGemini, perguntaValidador, provedor, resultadoDoClaude, resultadoDoGemini, sha256, tokenDoPedido,
 } from '../_shared/porteiro.ts';
 
 // ---- Ajudantes ----------------------------------------------------------------------------------
@@ -21,6 +22,8 @@ function png(largura: number, altura: number): string {
 }
 
 const PRECOS = {
+  'gemini-3.6-flash': { entrada: 0, cache_escrita: 0, cache_leitura: 0, saida: 0 },
+  'gemini-3.5-flash-lite': { entrada: 0, cache_escrita: 0, cache_leitura: 0, saida: 0 },
   'claude-haiku-5-5': { entrada: 0.1, cache_escrita: 0.125, cache_leitura: 0.01, saida: 0.5 },
   'claude-sonnet-5-5': { entrada: 2, cache_escrita: 2.5, cache_leitura: 0.1, saida: 10 },
   'claude-opus-5-5': { entrada: 4, cache_escrita: 5, cache_leitura: 0.2, saida: 20 },
@@ -79,6 +82,15 @@ function mensagem(pareceres: unknown, extra: Json = {}): Json {
   };
 }
 
+function respostaGemini(pareceres: unknown, extra: Json = {}): Json {
+  return {
+    modelVersion: 'gemini-3.6-flash',
+    candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'pensando', thought: true }, { text: JSON.stringify({ pareceres }) }] } }],
+    usageMetadata: { promptTokenCount: 3000, cachedContentTokenCount: 1000, candidatesTokenCount: 300, thoughtsTokenCount: 700, totalTokenCount: 4000 },
+    ...extra,
+  };
+}
+
 const BONS = [
   { candidato: 1, equipamento: 'SDAI-001', resultado: 'valido', confianca: 96, motivo: 'Círculo com S, igual à legenda.' },
   { candidato: 2, equipamento: 'nenhum', resultado: 'rejeitado', confianca: 5, motivo: 'É uma porta.' },
@@ -126,52 +138,89 @@ test('pedido do validador: limites e campos obrigatórios', () => {
   assert.match(lerPedidoValidador(pedidoValidador({ equipamentos: { nenhum: 'x' } })) as string, /inválido/);
 });
 
-test('pergunta: prompt do servidor, cache nas referências, reserva de modelo só fora do Haiku', () => {
-  const p = lerPedidoValidador(pedidoValidador()) as never;
-  const { params, tokens } = montarValidador(p, 'claude-haiku-5-5', 'medium');
-  assert.equal(params.system, INSTRUCOES_VALIDADOR);
-  assert.ok(tokens > 400);
-  const conteudo = (params.messages as Json[])[0].content as Json[];
-  const marcado = conteudo.findIndex((b) => b.cache_control);
-  assert.equal(conteudo[marcado].type, 'image'); // Último bloco fixo: a imagem da referência.
-  assert.ok(conteudo.slice(marcado + 1).some((b) => String(b.text).startsWith('Candidato 1')));
-  assert.equal(conteudo.filter((b) => b.cache_control).length, 1);
-  assert.deepEqual((params.output_config as Json).effort, 'medium');
-  assert.equal(params.fallbacks, undefined);
-  const sonnet = montarValidador(p, 'claude-sonnet-5-5', 'medium').params;
-  assert.equal(sonnet.fallbacks, 'default');
-  assert.deepEqual(sonnet.betas, ['server-side-fallback-2026-07-01']);
+test('pergunta: prompt do servidor; formato do Gemini e do Claude', () => {
+  const q = perguntaValidador(lerPedidoValidador(pedidoValidador()) as never);
+  assert.equal(q.sistema, INSTRUCOES_VALIDADOR);
+  assert.ok(q.tokens > 400);
+  assert.equal(provedor('gemini-3.6-flash'), 'gemini');
+  assert.equal(provedor('claude-haiku-5-5'), 'claude');
+  assert.equal(provedor('gpt-x'), null);
+
+  const g = paraGemini(q, 'gemini-3.6-flash');
+  assert.deepEqual(g.systemInstruction, { parts: [{ text: INSTRUCOES_VALIDADOR }] });
+  const partes = (g.contents as Json[])[0].parts as Json[];
+  assert.equal((partes[2].inlineData as Json).mimeType, 'image/png'); // lista, texto da referência, imagem
+  assert.ok(partes.some((p) => String(p.text).startsWith('Candidato 2')));
+  const cfg = g.generationConfig as Json;
+  assert.equal(cfg.responseMimeType, 'application/json');
+  assert.deepEqual(((cfg.responseJsonSchema as Json).properties as Json).pareceres !== undefined, true);
+  assert.equal(cfg.maxOutputTokens, 8192 + 800);
+
+  const c = paraClaude(q, 'claude-haiku-5-5', 'medium');
+  const blocos = (c.messages as Json[])[0].content as Json[];
+  const marcado = blocos.findIndex((b) => b.cache_control);
+  assert.equal(blocos[marcado].type, 'image'); // Último bloco fixo: a imagem da referência.
+  assert.equal(blocos.filter((b) => b.cache_control).length, 1);
+  assert.equal(c.fallbacks, undefined);
+  assert.equal(paraClaude(q, 'claude-sonnet-5-5', 'medium').fallbacks, 'default');
 });
 
 // ---- Resposta do modelo e custo -----------------------------------------------------------------
 
-test('pareceres: resposta boa passa; fora do formato vira suspeito', () => {
-  const ok = lerPareceres(mensagem(BONS), 2, EQUIPAMENTOS);
-  assert.equal(ok.aviso, null);
-  assert.equal(ok.pareceres[0].resultado, 'valido');
+test('pareceres: resposta boa passa; fora do formato vira suspeito (Gemini e Claude)', () => {
+  const gemini = lerPareceres(resultadoDoGemini(respostaGemini(BONS), 'gemini-3.6-flash'), 2, EQUIPAMENTOS);
+  assert.equal(gemini.aviso, null);
+  assert.deepEqual(gemini.pareceres.map((p) => p.resultado), ['valido', 'rejeitado']);
+  const claude = lerPareceres(resultadoDoClaude(mensagem(BONS), 'claude-haiku-5-5'), 2, EQUIPAMENTOS);
+  assert.equal(claude.pareceres[0].resultado, 'valido');
 
-  const ruim = lerPareceres(mensagem([BONS[0], { ...BONS[1], equipamento: 'SDAI-999' }]), 2, EQUIPAMENTOS);
+  const ruim = lerPareceres(resultadoDoGemini(respostaGemini([BONS[0], { ...BONS[1], equipamento: 'SDAI-999' }]), 'g'), 2, EQUIPAMENTOS);
   assert.ok(ruim.aviso);
-  assert.equal(ruim.pareceres[0].resultado, 'valido');
-  assert.equal(ruim.pareceres[1].resultado, 'suspeito');
-
-  const repetido = lerPareceres(mensagem([BONS[0], BONS[0]]), 2, EQUIPAMENTOS);
+  assert.deepEqual(ruim.pareceres.map((p) => p.resultado), ['valido', 'suspeito']);
+  const repetido = lerPareceres(resultadoDoGemini(respostaGemini([BONS[0], BONS[0]]), 'g'), 2, EQUIPAMENTOS);
   assert.equal(repetido.pareceres[1].resultado, 'suspeito');
 
-  for (const m of [mensagem([], { stop_reason: 'refusal' }), mensagem([], { stop_reason: 'max_tokens' }),
-    { content: [{ type: 'text', text: 'não é JSON' }] }]) {
-    const r = lerPareceres(m, 2, EQUIPAMENTOS);
-    assert.deepEqual(r.pareceres.map((x) => x.resultado), ['suspeito', 'suspeito']);
+  const casos = [
+    resultadoDoGemini(respostaGemini([], { candidates: [{ finishReason: 'SAFETY' }] }), 'g'),
+    resultadoDoGemini({ promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } }, 'g'),
+    resultadoDoGemini(respostaGemini([], { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"parec' }] } }] }), 'g'),
+    resultadoDoClaude(mensagem([], { stop_reason: 'refusal' }), 'c'),
+    resultadoDoClaude({ content: [{ type: 'text', text: 'não é JSON' }] }, 'c'),
+  ];
+  for (const r of casos) {
+    assert.deepEqual(lerPareceres(r, 2, EQUIPAMENTOS).pareceres.map((x) => x.resultado), ['suspeito', 'suspeito']);
   }
 });
 
-test('custo: pelo consumo real; outro modelo ou reserva do serviço contam ao maior preço', () => {
-  const haiku = custo(mensagem(BONS), 'claude-haiku-5-5', PRECOS);
-  assert.equal(haiku.usd, (1000 * 0.1 + 2000 * 0.125 + 400 * 0.5) / 1e6);
-  const trocado = custo(mensagem(BONS, { model: 'claude-opus-4-8' }), 'claude-sonnet-5-5', PRECOS);
-  assert.equal(trocado.usd, (1000 * 4 + 2000 * 5 + 400 * 20) / 1e6);
-  const reserva = custo(mensagem(BONS, { model: 'claude-sonnet-5-5', usage: { input_tokens: 10, output_tokens: 10, iterations: [{ type: 'fallback_message', input_tokens: 10, output_tokens: 10 }] } }), 'claude-sonnet-5-5', PRECOS);
-  assert.equal(reserva.usd, (10 * 4 + 10 * 20) / 1e6);
+test('uso do Gemini: cache separado e raciocínio contado como saída; custo zero no plano grátis', () => {
+  const r = resultadoDoGemini(respostaGemini(BONS), 'gemini-3.6-flash');
+  assert.deepEqual(r.uso, { entrada: 2000, cache_leitura: 1000, cache_escrita: 0, saida: 1000 });
+  assert.equal(custo(r, 'gemini-3.6-flash', PRECOS), 0);
+  // Versão com sufixo usa o preço do modelo pedido, não o maior da tabela.
+  assert.equal(custo(resultadoDoGemini(respostaGemini(BONS, { modelVersion: 'gemini-3.6-flash-001' }), 'gemini-3.6-flash'), 'gemini-3.6-flash', PRECOS), 0);
+});
+
+test('custo do Claude: consumo real; outro modelo ou reserva do serviço contam ao maior preço', () => {
+  const haiku = custo(resultadoDoClaude(mensagem(BONS), 'claude-haiku-5-5'), 'claude-haiku-5-5', PRECOS);
+  assert.equal(haiku, (1000 * 0.1 + 2000 * 0.125 + 400 * 0.5) / 1e6);
+  const trocado = custo(resultadoDoClaude(mensagem(BONS, { model: 'claude-opus-4-8' }), 'claude-sonnet-5-5'), 'claude-sonnet-5-5', PRECOS);
+  assert.equal(trocado, (1000 * 4 + 2000 * 5 + 400 * 20) / 1e6);
+  const reserva = custo(resultadoDoClaude(mensagem(BONS, { model: 'claude-sonnet-5-5', usage: { input_tokens: 10, output_tokens: 10, iterations: [{ type: 'fallback_message', input_tokens: 10, output_tokens: 10 }] } }), 'claude-sonnet-5-5'), 'claude-sonnet-5-5', PRECOS);
+  assert.equal(reserva, (10 * 4 + 10 * 20) / 1e6);
+});
+
+test('cliente Gemini: endereço, chave no cabeçalho e erro com o código HTTP', async () => {
+  let pedido: { url: string; init: RequestInit } | null = null;
+  const ok = criarGemini('chave-teste', (async (url: string, init: RequestInit) => {
+    pedido = { url, init };
+    return new Response(JSON.stringify(respostaGemini(BONS)));
+  }) as typeof fetch);
+  await ok({ contents: [] }, 'gemini-3.6-flash');
+  assert.equal(pedido!.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent');
+  assert.equal((pedido!.init.headers as Record<string, string>)['x-goog-api-key'], 'chave-teste');
+  const cota = criarGemini('k', (async () => new Response('{"error":{"message":"Quota exceeded"}}', { status: 429 })) as typeof fetch);
+  await assert.rejects(cota({}, 'gemini-3.6-flash'), (e: { status: number }) => e.status === 429);
+  await assert.rejects(ok({}, 'gemini/../x'), /inválido/);
 });
 
 // ---- Banco --------------------------------------------------------------------------------------
@@ -223,24 +272,31 @@ test('ativar: código recusado, pedido ruim e banco fora do ar', async () => {
 
 const TOKEN = 'qto_' + 'A'.repeat(43);
 
-function depsIA(autorizar: (a: Json) => Json | null, claude?: (p: Json) => Promise<Json>, temChave = true) {
+type Opcoes = { gemini?: (p: Json, m: string) => Promise<Json>; claude?: (p: Json) => Promise<Json>; semChaves?: boolean };
+
+function depsIA(autorizar: (a: Json) => Json | null, opcoes: Opcoes = {}) {
   const falso = bancoFalso({ ia_autorizar: autorizar, ia_registrar: () => null });
   const pedidos: Json[] = [];
   const deps = {
-    banco: falso.banco, temChave,
-    claude: async (p: Json) => {
+    banco: falso.banco,
+    gemini: opcoes.semChaves ? undefined : async (p: Json, m: string) => {
+      pedidos.push({ ...p, modelo: m });
+      return opcoes.gemini ? opcoes.gemini(p, m) : respostaGemini(BONS);
+    },
+    claude: opcoes.semChaves ? undefined : async (p: Json) => {
       pedidos.push(p);
-      return claude ? claude(p) : mensagem(BONS);
+      return opcoes.claude ? opcoes.claude(p) : mensagem(BONS);
     },
   };
   return { deps, chamadas: falso.chamadas, pedidos };
 }
 
-const autorizado = (a: Json) => a.p_tokens_entrada == null
+const autorizadoCom = (modelo: string, modelo_reserva: string | null = null) => (a: Json) => a.p_tokens_entrada == null
   ? { ok: true, ...SITUACAO }
-  : { ok: true, uso_id: 7, modelo: 'claude-haiku-5-5', esforco: 'medium', reserva: 0.01, precos: PRECOS, ...SITUACAO };
+  : { ok: true, uso_id: 7, modelo, modelo_reserva, esforco: 'medium', reserva: 0, precos: PRECOS, ...SITUACAO };
+const autorizado = autorizadoCom('gemini-3.6-flash');
 
-test('ia: sem token ou com token desconhecido, recusa sem chamar o Claude', async () => {
+test('ia: sem token ou com token desconhecido, recusa sem chamar a IA', async () => {
   const { deps, pedidos } = depsIA(() => ({ ok: false, erro: 'nao_ativado' }));
   assert.equal((await tratarIA(req(pedidoValidador()), deps)).status, 401);
   assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), deps)).status, 401);
@@ -259,7 +315,7 @@ test('ia: computador desativado e limites viram avisos claros', async () => {
   }
 });
 
-test('ia: status devolve o uso do computador sem chamar o Claude', async () => {
+test('ia: status devolve o uso do computador sem chamar a IA', async () => {
   const { deps, chamadas, pedidos } = depsIA(autorizado);
   const r = await tratarIA(req({ etapa: 'status', versao_app: '0.19.0' }, TOKEN), deps);
   assert.equal(r.status, 200);
@@ -270,38 +326,74 @@ test('ia: status devolve o uso do computador sem chamar o Claude', async () => {
   assert.equal(pedidos.length, 0);
 });
 
-test('ia: validador completo reserva, chama o modelo configurado e registra o custo real', async () => {
+test('ia: validador pelo Gemini grátis reserva, chama o modelo da config e registra custo zero', async () => {
   const { deps, chamadas, pedidos } = depsIA(autorizado);
   const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
   assert.equal(r.status, 200);
   const corpo = await r.json();
   assert.deepEqual(corpo.pareceres.map((p: Json) => p.resultado), ['valido', 'rejeitado']);
-  assert.equal(pedidos[0].model, 'claude-haiku-5-5');
+  assert.equal(pedidos[0].modelo, 'gemini-3.6-flash');
+  assert.ok(pedidos[0].generationConfig);
   assert.ok((chamadas[0].args.p_tokens_entrada as number) > 0);
-  assert.equal(chamadas[0].args.p_max_saida, 3000);
   const registro = chamadas.find((c) => c.nome === 'ia_registrar')!.args;
   assert.equal(registro.p_uso_id, 7);
   assert.equal(registro.p_situacao, 'ok');
-  assert.equal(registro.p_custo, corpo.uso.custo_usd);
-  assert.equal(corpo.situacao.gasto_dia, Math.round((0.5 + corpo.uso.custo_usd) * 1e4) / 1e4);
+  assert.equal(registro.p_custo, 0);
+  assert.equal(registro.p_tokens_entrada, 2000);
+  assert.equal(corpo.uso.custo_usd, 0);
   assert.ok(!JSON.stringify(chamadas).includes(TOKEN));
 });
 
+test('ia: com um modelo Claude na config, usa o Claude e cobra pelo consumo', async () => {
+  const { deps, chamadas, pedidos } = depsIA(autorizadoCom('claude-haiku-5-5'));
+  const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
+  assert.equal(r.status, 200);
+  assert.equal(pedidos[0].model, 'claude-haiku-5-5');
+  const registro = chamadas.find((c) => c.nome === 'ia_registrar')!.args;
+  assert.equal(registro.p_custo, (1000 * 0.1 + 2000 * 0.125 + 400 * 0.5) / 1e6);
+});
+
 test('ia: falha do serviço zera a reserva quando há código HTTP e a mantém quando não há', async () => {
-  const comStatus = depsIA(autorizado, async () => { throw Object.assign(new Error('x'), { status: 500 }); });
-  assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), comStatus.deps)).status, 502);
-  assert.equal(comStatus.chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_custo, 0);
-  const semStatus = depsIA(autorizado, async () => { throw new Error('conexão caiu'); });
+  const cota = depsIA(autorizado, { gemini: async () => { throw Object.assign(new Error('x'), { status: 429 }); } });
+  const r = await tratarIA(req(pedidoValidador(), TOKEN), cota.deps);
+  assert.equal(r.status, 502);
+  assert.equal((await r.json()).erro, 'servico_ocupado');
+  assert.equal(cota.chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_custo, 0);
+  const semStatus = depsIA(autorizado, { gemini: async () => { throw new Error('conexão caiu'); } });
   assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), semStatus.deps)).status, 502);
   assert.equal(semStatus.chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_custo, null);
 });
 
-test('ia: sem a chave da Anthropic, confere o computador e avisa', async () => {
-  const { deps, chamadas, pedidos } = depsIA(autorizado, undefined, false);
+test('ia: modelo sobrecarregado ou sem cota passa para o reserva; erro de pedido não', async () => {
+  const sobrecarga = async (_p: Json, m: string) => {
+    if (m === 'gemini-3.6-flash') throw Object.assign(new Error('alta demanda'), { status: 503 });
+    return respostaGemini(BONS, { modelVersion: m });
+  };
+  const { deps, chamadas, pedidos } = depsIA(autorizadoCom('gemini-3.6-flash', 'gemini-3.5-flash-lite'), { gemini: sobrecarga });
+  const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
+  assert.equal(r.status, 200);
+  assert.deepEqual(pedidos.map((p) => p.modelo), ['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
+  assert.equal((await r.json()).uso.modelo, 'gemini-3.5-flash-lite');
+  assert.equal(chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_modelo, 'gemini-3.5-flash-lite');
+
+  const ruim = depsIA(autorizadoCom('gemini-3.6-flash', 'gemini-3.5-flash-lite'), { gemini: async () => { throw Object.assign(new Error('x'), { status: 400 }); } });
+  assert.equal((await tratarIA(req(pedidoValidador(), TOKEN), ruim.deps)).status, 502);
+  assert.equal(ruim.pedidos.length, 1);
+
+  // Reserva mais cara que o principal (Claude pago atrás de um Gemini grátis): não usa.
+  const caro = depsIA(autorizadoCom('gemini-3.6-flash', 'claude-sonnet-5-5'), { gemini: async () => { throw Object.assign(new Error('x'), { status: 503 }); } });
+  const rc = await tratarIA(req(pedidoValidador(), TOKEN), caro.deps);
+  assert.equal(rc.status, 502);
+  assert.equal((await rc.json()).erro, 'servico_ocupado');
+  assert.equal(caro.pedidos.length, 1);
+});
+
+test('ia: sem a chave do fornecedor, libera a reserva e avisa', async () => {
+  const { deps, chamadas, pedidos } = depsIA(autorizado, { semChaves: true });
   const r = await tratarIA(req(pedidoValidador(), TOKEN), deps);
   assert.equal(r.status, 503);
   assert.equal((await r.json()).erro, 'sem_chave');
-  assert.equal(chamadas.length, 1);
+  assert.equal(chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_custo, 0);
   assert.equal(pedidos.length, 0);
 });
 

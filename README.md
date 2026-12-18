@@ -438,8 +438,9 @@ revogue-a no painel do serviço antes de apagar o arquivo: o histórico do Git g
 
 O Supabase guarda só o porteiro da IA e os arquivos de atualização: 4 tabelas pequenas, as funções
 `ativar` e `ia` e o bucket `atualizacoes`. Não há login. Cada computador é ativado com um código de
-uso único, e o admin pode desativá-lo a qualquer momento. A função `ia` confere os limites de custo
-por dia e por mês antes de chamar o Claude e registra o gasto real. Para publicar e administrar,
+uso único, e o admin pode desativá-lo a qualquer momento. A função `ia` usa o plano grátis do Gemini
+(Google AI Studio), sem custo, e confere os limites antes de cada chamada. No plano grátis, o Google
+pode usar os recortes enviados para melhorar os produtos dele. Para publicar e administrar,
 veja [supabase/README.md](supabase/README.md) e `python scripts/admin.py --help`.
 
 O app ainda não usa o servidor: a ligação entra na etapa 6. Até lá, o Inspetor com IA continua

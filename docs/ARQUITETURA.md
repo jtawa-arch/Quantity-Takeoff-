@@ -145,10 +145,13 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   um token de 32 bytes e devolve uma vez. O banco guarda só o SHA-256 do código e do token.
 - **Chamada de IA:** `ia_autorizar` confere o token, o `ativo`, a IA ligada, as chamadas por minuto e os
   limites de dia e de mês. Ela roda sob uma trava única (advisory lock) e grava a reserva do pior custo. A
-  função monta o prompt no servidor, chama o Claude com saída em JSON Schema e confere cada parecer. O que
-  vier fora do formato vira `suspeito`. Depois, `ia_registrar` troca a reserva pelo custo real.
+  função monta o prompt no servidor e chama o modelo da etapa, com saída em JSON Schema. O fornecedor vem do
+  nome do modelo na `config`: `gemini-…` (padrão, plano grátis, preço zero) ou `claude-…` (pago). Cada
+  parecer é conferido, e o que vier fora do formato vira `suspeito`. Depois, `ia_registrar` troca a reserva
+  pelo custo real.
 - **Código das funções:** a lógica fica em `supabase/functions/_shared/`, sem dependência externa, e é
-  testada no Node com banco e Claude simulados. Só `ia/index.ts` importa o SDK oficial da Anthropic.
+  testada no Node com banco e modelos simulados. O Gemini é chamado pela API REST (`gemini.ts`); só
+  `ia/index.ts` importa o SDK oficial da Anthropic, usado se houver `ANTHROPIC_API_KEY`.
 
 ## Gestão, exclusões e dados na v0.11
 

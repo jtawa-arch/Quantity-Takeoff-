@@ -1,19 +1,22 @@
 // Edge Function `ia`. Sem JWT do Supabase: quem prova o acesso é o token do computador.
-// A chave da Anthropic vem dos secrets do projeto (supabase secrets set ANTHROPIC_API_KEY=…).
+// Chaves nos secrets do projeto: GEMINI_API_KEY (plano grátis do Google AI Studio) e,
+// opcionalmente, ANTHROPIC_API_KEY. A tabela config diz qual modelo cada etapa usa.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.22.0';
 import { chaveDeServidor, criarBanco } from '../_shared/banco.ts';
+import { criarGemini } from '../_shared/gemini.ts';
 import { tratarIA } from '../_shared/ia.ts';
 import type { Json } from '../_shared/porteiro.ts';
 
+const chaveGemini = Deno.env.get('GEMINI_API_KEY') ?? '';
 const chaveAnthropic = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
 const banco = criarBanco(Deno.env.get('SUPABASE_URL') ?? '', chaveDeServidor((n) => Deno.env.get(n)) ?? '');
 // Uma nova tentativa no máximo, e menos de 2 minutos por chamada: a função tem limite de tempo.
-const cliente = chaveAnthropic ? new Anthropic({ apiKey: chaveAnthropic, maxRetries: 1, timeout: 110_000 }) : null;
+const anthropic = chaveAnthropic ? new Anthropic({ apiKey: chaveAnthropic, maxRetries: 1, timeout: 110_000 }) : null;
 
-async function claude(params: Json): Promise<Json> {
+const gemini = chaveGemini ? criarGemini(chaveGemini) : undefined;
+const claude = anthropic
   // Pelo endpoint beta, que aceita a reserva em outro modelo quando ela está nos parâmetros.
-  const mensagem = await cliente!.beta.messages.create(params as never);
-  return mensagem as unknown as Json;
-}
+  ? async (params: Json) => (await anthropic.beta.messages.create(params as never)) as unknown as Json
+  : undefined;
 
-Deno.serve((req) => tratarIA(req, { banco, claude, temChave: cliente !== null }));
+Deno.serve((req) => tratarIA(req, { banco, gemini, claude }));

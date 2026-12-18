@@ -1,18 +1,21 @@
-// Função `ia`: o porteiro entre o app e o Claude.
+// Função `ia`: o porteiro entre o app e o modelo de IA.
 // 1. confere o token do computador; 2. confere os limites e reserva o pior custo;
 // 3. monta a pergunta aqui no servidor (o app manda só dados, nunca o prompt);
-// 4. chama o Claude; 5. confere o JSON; 6. troca a reserva pelo custo real.
+// 4. chama o modelo da etapa (Gemini ou Claude, conforme a tabela config); 5. confere o JSON;
+// 6. troca a reserva pelo custo real.
 
 import type { Banco } from './banco.ts';
 import {
-  custo, erro, ETAPAS_VALIDADOR, type Json, LIMITES, lerCorpo, lerPareceres, lerPedidoValidador, maxSaida, montarValidador,
-  resposta, sha256, tokenDoPedido, versaoDoApp,
+  custo, erro, ETAPAS_VALIDADOR, type Json, LIMITES, lerCorpo, lerPareceres, lerPedidoValidador, maxSaidaDo, paraClaude,
+  paraGemini, perguntaValidador, precoDoModelo, provedor, resposta, type Resultado, resultadoDoClaude, resultadoDoGemini, sha256,
+  tokenDoPedido, versaoDoApp,
 } from './porteiro.ts';
 
 export type Dependencias = {
   banco: Banco;
-  claude: (params: Json) => Promise<Json>;
-  temChave: boolean;
+  // Só existe o fornecedor cuja chave está nos secrets do projeto.
+  gemini?: (params: Json, modelo: string) => Promise<Json>;
+  claude?: (params: Json) => Promise<Json>;
 };
 
 const RECUSAS: Record<string, [number, string]> = {
@@ -26,6 +29,8 @@ const RECUSAS: Record<string, [number, string]> = {
 };
 
 const ETAPAS_FUTURAS = ['legenda', 'coerencia'];
+// Sobrecarga, cota esgotada ou falha passageira do fornecedor: vale tentar o modelo reserva.
+const TENTAR_RESERVA = [429, 500, 503, 504];
 
 function situacao(r: Json): Json {
   const { computador, ia_habilitada, gasto_dia, limite_dia, gasto_mes_computador, gasto_mes_total, limite_mes_total } = r;
@@ -65,44 +70,67 @@ export async function tratarIA(req: Request, deps: Dependencias): Promise<Respon
 
   const pedido = lerPedidoValidador(corpo);
   if (typeof pedido === 'string') return erro(400, 'pedido_invalido', pedido);
+  const pergunta = perguntaValidador(pedido);
 
-  if (!deps.temChave) {
-    const r = await autorizar(); // Confere o computador antes, para não contar nada a quem não é ativado.
-    return r?.ok ? erro(503, 'sem_chave', 'A IA ainda não foi configurada no servidor.') : recusa(r);
-  }
-
-  const { tokens } = montarValidador(pedido, '', 'medium');
-  const r = await autorizar({ p_tokens_entrada: tokens, p_max_saida: maxSaida(pedido.candidatos.length) });
+  // O teto de saída depende do modelo, que só se sabe na autorização: reserva pelo maior dos dois.
+  const teto = Math.max(maxSaidaDo('gemini-', pedido.candidatos.length), maxSaidaDo('claude-', pedido.candidatos.length));
+  const r = await autorizar({ p_tokens_entrada: pergunta.tokens, p_max_saida: teto });
   if (!r?.ok) return recusa(r);
   const usoId = r.uso_id, modelo = String(r.modelo), precos = (r.precos ?? {}) as Record<string, never>;
-  const { params } = montarValidador(pedido, modelo, String(r.esforco || 'medium'));
 
-  const registrar = (args: Json) => deps.banco.rpc('ia_registrar', { p_uso_id: usoId, p_modelo: null, p_tokens_entrada: 0, p_tokens_saida: 0, p_tokens_cache_escrita: 0, p_tokens_cache_leitura: 0, ...args }).catch(() => null);
+  const registrar = (args: Json) => deps.banco.rpc('ia_registrar', {
+    p_uso_id: usoId, p_modelo: null, p_tokens_entrada: 0, p_tokens_saida: 0, p_tokens_cache_escrita: 0, p_tokens_cache_leitura: 0, ...args,
+  }).catch(() => null);
 
-  let mensagem: Json;
+  const chamarCom = (m: string): (() => Promise<Resultado>) | null => {
+    const qual = provedor(m);
+    if (qual === 'gemini' && deps.gemini) return async () => resultadoDoGemini(await deps.gemini!(paraGemini(pergunta, m), m), m);
+    if (qual === 'claude' && deps.claude) return async () => resultadoDoClaude(await deps.claude!(paraClaude(pergunta, m, String(r.esforco || 'medium'))), m);
+    return null;
+  };
+  const principal = chamarCom(modelo);
+  if (!principal) {
+    await registrar({ p_situacao: 'erro', p_custo: 0 });
+    return erro(503, 'sem_chave', `A IA ainda não foi configurada no servidor (falta a chave para ${modelo}).`);
+  }
+  // O reserva só entra se não for mais caro que o principal: a reserva de custo foi feita pelo principal.
+  const nomeReserva = typeof r.modelo_reserva === 'string' && r.modelo_reserva && r.modelo_reserva !== modelo ? r.modelo_reserva : '';
+  const caro = (m: string) => { const p = precoDoModelo(m, precos); return Math.max(p.entrada, p.cache_escrita, p.saida); };
+  const reserva = nomeReserva && caro(nomeReserva) <= caro(modelo) ? chamarCom(nomeReserva) : null;
+
+  let resultado: Resultado;
+  let usado = modelo;
+  const statusDe = (e: unknown) => Number((e as { status?: unknown })?.status);
   try {
-    mensagem = await deps.claude(params);
+    try {
+      resultado = await principal();
+    } catch (e) {
+      if (!reserva || !TENTAR_RESERVA.includes(statusDe(e))) throw e;
+      usado = nomeReserva;
+      resultado = await reserva();
+    }
   } catch (e) {
-    // Erro com código HTTP não é cobrado pela API: a reserva zera. Sem código (conexão caiu,
-    // tempo esgotado), não dá para saber se houve cobrança: a reserva fica como custo.
-    const status = Number((e as { status?: unknown })?.status);
+    // Erro com código HTTP não é cobrado: a reserva zera. Sem código (conexão caiu, tempo
+    // esgotado), não dá para saber se houve cobrança: a reserva fica como custo.
+    const status = statusDe(e);
     await registrar({ p_situacao: 'erro', p_custo: Number.isFinite(status) && status > 0 ? 0 : null });
-    const [codigo, mensagemErro] = status === 429 ? ['servico_ocupado', 'O serviço de IA está ocupado. Tente de novo em alguns minutos.']
+    const [codigo, mensagem] = status === 429 || status === 503
+      ? ['servico_ocupado', 'A IA gratuita está sobrecarregada ou sem cota agora. Os candidatos ficam pendentes; tente mais tarde.']
       : ['falha_servico', 'O serviço de IA não respondeu. Os candidatos ficam pendentes, aguardando validação.'];
-    return erro(502, codigo, mensagemErro);
+    return erro(502, codigo, mensagem);
   }
 
-  const gasto = custo(mensagem, modelo, precos);
+  const usd = custo(resultado, usado, precos);
   await registrar({
-    p_situacao: 'ok', p_modelo: gasto.modelo, p_tokens_entrada: gasto.uso.entrada, p_tokens_saida: gasto.uso.saida,
-    p_tokens_cache_escrita: gasto.uso.cache_escrita, p_tokens_cache_leitura: gasto.uso.cache_leitura, p_custo: gasto.usd,
+    p_situacao: 'ok', p_modelo: resultado.modelo, p_tokens_entrada: resultado.uso.entrada, p_tokens_saida: resultado.uso.saida,
+    p_tokens_cache_escrita: resultado.uso.cache_escrita, p_tokens_cache_leitura: resultado.uso.cache_leitura, p_custo: usd,
   });
-  const { pareceres, aviso } = lerPareceres(mensagem, pedido.candidatos.length, pedido.equipamentos);
+  const { pareceres, aviso } = lerPareceres(resultado, pedido.candidatos.length, pedido.equipamentos);
   const s = situacao(r); // Lida antes desta chamada: soma o custo dela.
-  const mais = (k: string) => Math.round((Number(s[k]) + gasto.usd) * 1e4) / 1e4;
+  const mais = (k: string) => Math.round((Number(s[k]) + usd) * 1e4) / 1e4;
   return resposta(200, {
     ok: true, etapa, pareceres, aviso,
-    uso: { modelo: gasto.modelo, ...gasto.uso, custo_usd: gasto.usd },
+    uso: { modelo: resultado.modelo, ...resultado.uso, custo_usd: usd },
     situacao: { ...s, gasto_dia: mais('gasto_dia'), gasto_mes_computador: mais('gasto_mes_computador'), gasto_mes_total: mais('gasto_mes_total') },
   });
 }

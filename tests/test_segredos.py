@@ -17,6 +17,8 @@ _spec.loader.exec_module(segredos)
 # Montadas aqui, para o próprio teste não conter uma chave que reprove o repositório.
 CHAVE_ANTHROPIC = 'sk-'+'ant-'+'api03-'+'A'*40
 CHAVE_SUPABASE = 'sb_'+'secret_'+'B'*32
+CHAVE_GOOGLE = 'AI'+'za'+'C'*35
+CHAVE_GOOGLE_NOVA = 'AQ'+'.'+'Ab'+'D'*48
 PAPEL = 'service'+'_role'
 
 
@@ -27,7 +29,7 @@ def _jwt(papel):
 
 class ProcurarTests(unittest.TestCase):
     def test_reprova_chaves_em_qualquer_modo(self):
-        for valor in (CHAVE_ANTHROPIC, CHAVE_SUPABASE, _jwt(PAPEL)):
+        for valor in (CHAVE_ANTHROPIC, CHAVE_SUPABASE, CHAVE_GOOGLE, CHAVE_GOOGLE_NOVA, _jwt(PAPEL)):
             with self.subTest(valor=valor[:12]):
                 achados = segredos.procurar(f'linha 1\nKEY = "{valor}"\n'.encode())
                 self.assertEqual(len(achados), 1)

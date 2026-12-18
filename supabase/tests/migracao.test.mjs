@@ -3,14 +3,15 @@
 //   npm install --no-save @electric-sql/pglite
 //   node supabase/tests/migracao.test.mjs
 import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 const db = new PGlite();
-const padrao = new URL('../migrations/20261218120000_porteiro_ia.sql', import.meta.url);
-const migracao = readFileSync(process.argv[2] || padrao, 'utf8');
+// Todas as migrações da pasta, em ordem, como o `supabase db push` faz.
+const pasta = new URL('../migrations/', import.meta.url);
+const migracoes = readdirSync(pasta).filter((n) => n.endsWith('.sql')).sort().map((n) => readFileSync(new URL(n, pasta), 'utf8'));
 
 // O que o Supabase já tem: os papéis e o schema storage.
 await db.exec(`
@@ -21,8 +22,8 @@ await db.exec(`
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 `);
-await db.exec(migracao);
-console.log('migração aplicada');
+for (const m of migracoes) await db.exec(m);
+console.log(`${migracoes.length} migrações aplicadas`);
 
 const como = async (papel, sql, params = []) => {
   await db.exec(`set role ${papel}`);
@@ -86,6 +87,21 @@ await teste('token desconhecido e etapa sem modelo', async () => {
   assert.equal((await autorizar(token, 100, 100, 'inventada')).erro, 'etapa_desconhecida');
 });
 
+await teste('configuração inicial: Gemini grátis, modelo principal e reserva por etapa, preço zero', async () => {
+  const r = await autorizar(token, 10000, 9000);
+  assert.equal(r.ok, true);
+  assert.equal(r.modelo, 'gemini-3.5-flash-lite');
+  assert.equal(r.modelo_reserva, 'gemini-3.6-flash');
+  assert.equal(Number(r.reserva), 0);
+  const cfg = (await como('service_role', `select modelos, precos from config`))[0];
+  assert.equal(cfg.modelos.validador_revisao.modelo, 'gemini-3.8-flash');
+  assert.equal(cfg.precos['gemini-3.8-flash'].saida, 0);
+  assert.ok(cfg.precos['claude-haiku-5-5']); // Preços do Claude continuam, para uma troca futura.
+  await rpc(`select ia_registrar($1, 'ok', 'gemini-3.5-flash-lite', 2000, 1000, 0, 1000, 0)`, [r.uso_id]);
+  // Daqui em diante, os testes de custo usam um modelo pago.
+  await como('service_role', `update config set modelos = jsonb_set(modelos, '{validador,modelo}', '"claude-haiku-5-5"')`);
+});
+
 await teste('reserva pelo pior caso e troca pelo custo real', async () => {
   const r = await autorizar(token, 10000, 3000); // Haiku: 10000 × 0,125 + 3000 × 0,5 = 2750 / 1e6
   assert.equal(r.ok, true);
@@ -121,8 +137,8 @@ await teste('limite mensal vale para todos os computadores', async () => {
 });
 
 await teste('limite por minuto', async () => {
-  await como('service_role', `update config set limite_por_minuto = 3`);
-  assert.equal((await autorizar(token, 10, 10)).erro, 'muitas_chamadas'); // já há 3 chamadas neste minuto
+  await como('service_role', `update config set limite_por_minuto = 4`);
+  assert.equal((await autorizar(token, 10, 10)).erro, 'muitas_chamadas'); // já há 4 chamadas neste minuto
   await como('service_role', `update config set limite_por_minuto = 30`);
 });
 
