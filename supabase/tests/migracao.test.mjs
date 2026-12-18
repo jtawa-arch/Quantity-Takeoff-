@@ -94,8 +94,9 @@ await teste('configuração inicial: Gemini grátis, modelo principal e reserva 
   assert.equal(r.modelo_reserva, 'gemini-3.6-flash');
   assert.equal(Number(r.reserva), 0);
   const cfg = (await como('service_role', `select modelos, precos from config`))[0];
-  assert.equal(cfg.modelos.validador_revisao.modelo, 'gemini-3.8-flash');
-  assert.equal(cfg.precos['gemini-3.8-flash'].saida, 0);
+  assert.equal(cfg.modelos.validador_revisao.modelo, 'gemini-3.6-flash');
+  assert.equal(cfg.modelos.validador_revisao.reserva, 'gemini-3.5-flash-lite');
+  assert.equal(cfg.precos['gemini-3-flash-preview'].saida, 0);
   assert.ok(cfg.precos['claude-haiku-5-5']); // Preços do Claude continuam, para uma troca futura.
   await rpc(`select ia_registrar($1, 'ok', 'gemini-3.5-flash-lite', 2000, 1000, 0, 1000, 0)`, [r.uso_id]);
   // Daqui em diante, os testes de custo usam um modelo pago.

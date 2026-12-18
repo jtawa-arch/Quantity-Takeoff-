@@ -11,16 +11,25 @@ export class FalhaGemini extends Error {
   }
 }
 
-export function criarGemini(chave: string, buscar: typeof fetch = fetch, segundos = 110) {
-  return async (params: Json, modelo: string): Promise<Json> => {
+// Prazo por chamada: a função inteira tem cerca de 150 s no Supabase, e o reserva precisa de tempo.
+export function criarGemini(chave: string, buscar: typeof fetch = fetch) {
+  return async (params: Json, modelo: string, segundos = 60): Promise<Json> => {
     if (!/^gemini-[a-z0-9.-]{1,60}$/.test(modelo)) throw new FalhaGemini(400, 'Nome de modelo inválido.');
-    const r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-      body: JSON.stringify(params),
-      signal: AbortSignal.timeout(segundos * 1000),
-    });
-    const texto = await r.text();
+    let r: Response, texto: string;
+    try {
+      r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(segundos * 1000),
+      });
+      texto = await r.text();
+    } catch (e) {
+      // Tempo esgotado conta como 504: o modelo está lento, vale tentar o reserva.
+      const nome = (e as { name?: string })?.name;
+      if (nome === 'TimeoutError' || nome === 'AbortError') throw new FalhaGemini(504, `Gemini não respondeu em ${segundos} s.`);
+      throw e;
+    }
     if (!r.ok) {
       let detalhe = '';
       try {

@@ -23,7 +23,7 @@ Pedido: `POST https://ezrseogtydtjxfawtvxw.supabase.co/functions/v1/ia`, com `Au
 |---|---|
 | `status` | Devolve o computador, o gasto do dia e do mês e os limites. Não chama a IA |
 | `validador` | Parecer sobre até 20 candidatos por chamada, com o modelo da etapa na tabela `config` (de início, `gemini-3.5-flash-lite`, com `gemini-3.6-flash` de reserva) |
-| `validador_revisao` | Igual ao `validador`, com o modelo de revisão (de início, `gemini-3.8-flash`, com `gemini-3.5-flash` de reserva), para os suspeitos e os de confiança baixa |
+| `validador_revisao` | Igual ao `validador`, com o modelo de revisão (de início, `gemini-3.6-flash`, com `gemini-3.5-flash-lite` de reserva), para os suspeitos e os de confiança baixa |
 | `legenda`, `coerencia` | Respondem 501 por enquanto. Entram nas etapas 6 e 8 |
 
 Corpo do `validador`:

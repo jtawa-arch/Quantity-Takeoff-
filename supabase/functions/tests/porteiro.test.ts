@@ -221,6 +221,26 @@ test('cliente Gemini: endereço, chave no cabeçalho e erro com o código HTTP',
   const cota = criarGemini('k', (async () => new Response('{"error":{"message":"Quota exceeded"}}', { status: 429 })) as typeof fetch);
   await assert.rejects(cota({}, 'gemini-3.6-flash'), (e: { status: number }) => e.status === 429);
   await assert.rejects(ok({}, 'gemini/../x'), /inválido/);
+  const lento = criarGemini('k', ((_u: string, init: RequestInit) => new Promise((_ok, falha) => {
+    init.signal!.addEventListener('abort', () => falha(init.signal!.reason));
+  })) as typeof fetch);
+  await assert.rejects(lento({}, 'gemini-3.8-flash', 0.05), (e: { status: number }) => e.status === 504);
+});
+
+test('ia: principal lento estoura o prazo e o reserva responde dentro do tempo', async () => {
+  const prazos: Record<string, number> = {};
+  const { deps } = depsIA(autorizadoCom('gemini-3.8-flash', 'gemini-3.5-flash-lite'), {
+    gemini: async (_p: Json, m: string) => {
+      if (m === 'gemini-3.8-flash') throw Object.assign(new Error('lento'), { status: 504 });
+      return respostaGemini(BONS, { modelVersion: m });
+    },
+  });
+  const original = deps.gemini!;
+  deps.gemini = async (p: Json, m: string, segundos?: number) => { prazos[m] = segundos!; return original(p, m); };
+  const r = await tratarIA(req(pedidoValidador(), TOKEN), deps as never);
+  assert.equal(r.status, 200);
+  assert.equal(prazos['gemini-3.8-flash'], 60);
+  assert.ok(prazos['gemini-3.5-flash-lite'] >= 70 && prazos['gemini-3.5-flash-lite'] <= 135);
 });
 
 // ---- Banco --------------------------------------------------------------------------------------

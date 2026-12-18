@@ -10,8 +10,8 @@ import type { Json } from '../_shared/porteiro.ts';
 const chaveGemini = Deno.env.get('GEMINI_API_KEY') ?? '';
 const chaveAnthropic = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
 const banco = criarBanco(Deno.env.get('SUPABASE_URL') ?? '', chaveDeServidor((n) => Deno.env.get(n)) ?? '');
-// Uma nova tentativa no máximo, e menos de 2 minutos por chamada: a função tem limite de tempo.
-const anthropic = chaveAnthropic ? new Anthropic({ apiKey: chaveAnthropic, maxRetries: 1, timeout: 110_000 }) : null;
+// Sem nova tentativa e até 60 s por chamada: a função tem cerca de 150 s no total, e o reserva precisa de tempo.
+const anthropic = chaveAnthropic ? new Anthropic({ apiKey: chaveAnthropic, maxRetries: 0, timeout: 60_000 }) : null;
 
 const gemini = chaveGemini ? criarGemini(chaveGemini) : undefined;
 const claude = anthropic

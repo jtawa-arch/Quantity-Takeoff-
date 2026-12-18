@@ -14,7 +14,7 @@ import {
 export type Dependencias = {
   banco: Banco;
   // Só existe o fornecedor cuja chave está nos secrets do projeto.
-  gemini?: (params: Json, modelo: string) => Promise<Json>;
+  gemini?: (params: Json, modelo: string, segundos?: number) => Promise<Json>;
   claude?: (params: Json) => Promise<Json>;
 };
 
@@ -31,6 +31,8 @@ const RECUSAS: Record<string, [number, string]> = {
 const ETAPAS_FUTURAS = ['legenda', 'coerencia'];
 // Sobrecarga, cota esgotada ou falha passageira do fornecedor: vale tentar o modelo reserva.
 const TENTAR_RESERVA = [429, 500, 503, 504];
+// O Supabase encerra a função perto de 150 s. O principal tem até 60 s; o reserva, o que sobrar até 135 s.
+const PRAZO_PRINCIPAL = 60, PRAZO_TOTAL = 135;
 
 function situacao(r: Json): Json {
   const { computador, ia_habilitada, gasto_dia, limite_dia, gasto_mes_computador, gasto_mes_total, limite_mes_total } = r;
@@ -82,9 +84,10 @@ export async function tratarIA(req: Request, deps: Dependencias): Promise<Respon
     p_uso_id: usoId, p_modelo: null, p_tokens_entrada: 0, p_tokens_saida: 0, p_tokens_cache_escrita: 0, p_tokens_cache_leitura: 0, ...args,
   }).catch(() => null);
 
-  const chamarCom = (m: string): (() => Promise<Resultado>) | null => {
+  const inicio = Date.now();
+  const chamarCom = (m: string): ((segundos: number) => Promise<Resultado>) | null => {
     const qual = provedor(m);
-    if (qual === 'gemini' && deps.gemini) return async () => resultadoDoGemini(await deps.gemini!(paraGemini(pergunta, m), m), m);
+    if (qual === 'gemini' && deps.gemini) return async (segundos) => resultadoDoGemini(await deps.gemini!(paraGemini(pergunta, m), m, segundos), m);
     if (qual === 'claude' && deps.claude) return async () => resultadoDoClaude(await deps.claude!(paraClaude(pergunta, m, String(r.esforco || 'medium'))), m);
     return null;
   };
@@ -103,18 +106,19 @@ export async function tratarIA(req: Request, deps: Dependencias): Promise<Respon
   const statusDe = (e: unknown) => Number((e as { status?: unknown })?.status);
   try {
     try {
-      resultado = await principal();
+      resultado = await principal(PRAZO_PRINCIPAL);
     } catch (e) {
-      if (!reserva || !TENTAR_RESERVA.includes(statusDe(e))) throw e;
+      const sobra = PRAZO_TOTAL - (Date.now() - inicio) / 1000;
+      if (!reserva || !TENTAR_RESERVA.includes(statusDe(e)) || sobra < 15) throw e;
       usado = nomeReserva;
-      resultado = await reserva();
+      resultado = await reserva(Math.floor(sobra));
     }
   } catch (e) {
     // Erro com código HTTP não é cobrado: a reserva zera. Sem código (conexão caiu, tempo
     // esgotado), não dá para saber se houve cobrança: a reserva fica como custo.
     const status = statusDe(e);
     await registrar({ p_situacao: 'erro', p_custo: Number.isFinite(status) && status > 0 ? 0 : null });
-    const [codigo, mensagem] = status === 429 || status === 503
+    const [codigo, mensagem] = status === 429 || status === 503 || status === 504
       ? ['servico_ocupado', 'A IA gratuita está sobrecarregada ou sem cota agora. Os candidatos ficam pendentes; tente mais tarde.']
       : ['falha_servico', 'O serviço de IA não respondeu. Os candidatos ficam pendentes, aguardando validação.'];
     return erro(502, codigo, mensagem);

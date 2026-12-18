@@ -322,8 +322,9 @@ def executar(args, db):
 
 
 def main(argv=None):
-    if hasattr(sys.stdout, 'reconfigure'):
-        sys.stdout.reconfigure(encoding='utf-8')
+    for saida in (sys.stdout, sys.stderr):              # Acentos certos no terminal do Windows.
+        if hasattr(saida, 'reconfigure'):
+            saida.reconfigure(encoding='utf-8')
     args = _argumentos(argv)
     try:
         executar(args, Supabase(*ler_env()))
