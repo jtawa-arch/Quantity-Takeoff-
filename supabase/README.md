@@ -86,8 +86,12 @@ saída. Os limites somam as reservas em aberto. Assim, chamadas simultâneas de 
 Quando a resposta chega, a reserva vira o custo real. Com o Gemini grátis, o preço na tabela é zero; ficam valendo as chamadas por minuto. Se a conexão cair sem resposta, a reserva fica valendo como custo,
 porque não dá para saber se houve cobrança. Os limites zeram à meia-noite e no dia 1º, no horário de Brasília.
 
-Valores iniciais (mude com o admin): US$ 20 por mês somando todos os computadores, US$ 2 por dia por computador e 30
-chamadas por minuto por computador.
+Valores iniciais da migração: US$ 20 por mês somando todos os computadores, US$ 2 por dia por computador e 30
+chamadas por minuto por computador. Em uso desde 19/12/2026: **US$ 0 por mês e US$ 0 por dia**, para nenhum usuário
+gerar custo, e 30 chamadas por minuto. Com o limite em zero, só passam modelos com preço zero na tabela; um modelo
+pago, ou fora da tabela (que conta pelo maior preço), é recusado antes de chamar a IA, e o app faz a etapa por regras.
+Não ponha as chamadas por minuto em zero: isso recusa toda chamada. Num servidor montado do zero, repita:
+`admin.py config definir limite_diario_por_computador 0` e `admin.py config definir limite_custo_mensal_total 0`.
 
 ## Publicar (uma vez, e depois a cada mudança)
 

@@ -21,6 +21,7 @@ from ..tasks import Cancelled, portion, progress
 from . import agent, contracts, counter, legenda_ia, library, names, stages, store
 
 ETAPAS = tuple(stages.ETAPAS)
+MAX_PENDENTES = 60                     # Linhas da legenda que esperam aprovação, no resumo.
 
 
 def _etapas(escolhas):
@@ -198,6 +199,7 @@ class Executor:
         for m in store.marcas(db, projeto, scope):
             marcas[f"{m['file_id']}:{m['page']}"].append(m)
         return dict(projeto=projeto, paginas=todas, marcas=marcas, apagados=store.simbolos_apagados(db, projeto),
+                    legenda=store.legenda_decidida(db, projeto, scope),
                     regras=[dict(r) for r in self.regras(db, projeto)],
                     catalogo=[dict(r) for r in db.execute(f'SELECT id,name,discipline FROM catalog WHERE id IN ({scope.categories}) ORDER BY name')],
                     areas={f"{a['id']}:{n}": zones.load(db, a['id'], n) for a, n, dentro in todas if dentro},
@@ -253,7 +255,9 @@ class Executor:
                     base['leitura'] = counter.legenda_do_cad(base, catalogo)
             planta = plantas[chave] = contracts.entrada('planta', **base)
             if pdf:
-                lidos, faltam = library.da_legenda(planta, catalogo, self._ligar(leitor, planta, catalogo, 20*k/len(dentro)))
+                decididas = self._decididas(leitor, planta, catalogo, dados['legenda'])
+                self._propor(leitor, planta, catalogo, 20*k/len(dentro), decididas)
+                lidos, faltam = library.da_legenda(planta, catalogo, decididas)
                 simbolos += [s for s in lidos if not any(a['file_id'] == s['planta'] and a['page'] == s['pagina'] and a['category_id'] == s['equipamento']
                                                          and store.mesma_caixa(a, s['caixa']) for a in dados['apagados'])]
                 sem_catalogo += faltam
@@ -271,26 +275,48 @@ class Executor:
                 with self.motor:
                     conhecidos.append((library.indice_do_cad(*origem, self.cache/'cad'), escolhas))
         biblioteca = contracts.entrada('biblioteca', simbolos=simbolos, regras=dados['regras'], catalogo=catalogo, blocos={**library.blocos_classificados(conhecidos), 'legenda': blocos})
-        return biblioteca, plantas, list(dict.fromkeys(sem_catalogo)), list(dict.fromkeys(avisos)), leitor and leitor['nota']
+        nota = leitor['nota']
+        usado = nota['pedida'] != stages.REGRAS or nota['aprovadas']
+        return biblioteca, plantas, list(dict.fromkeys(sem_catalogo)), list(dict.fromkeys(avisos)), nota if usado else None
 
     def _leitor(self, opcoes):
-        """Estado do Leitor de legenda com IA nesta execução, ou None quando ele é feito só por regras."""
+        """Estado do Leitor de legenda nesta execução. Sem IA, ele só aplica o que o usuário já aprovou."""
         escolha = opcoes.get('leitor', stages.REGRAS)
-        if escolha == stages.REGRAS or escolha not in stages.LEITORES:
-            return None
+        escolha = escolha if escolha in stages.LEITORES else stages.REGRAS
         adaptador = stages.LEITORES[escolha]
         nota = {'etapa': 'leitor', 'pedida': escolha, 'implementacao': escolha, 'aviso': None, 'versao': adaptador.versao,
-                'chamadas': 0, 'custo_usd': 0., 'segundos': 0., 'ligados': [], 'sugestoes': [], 'avisos': []}
-        return {'adaptador': adaptador, 'nota': nota, 'limites': self._limites(opcoes), 'falhou': False}
+                'chamadas': 0, 'custo_usd': 0., 'segundos': 0., 'aprovadas': [], 'pendentes': [], 'avisos': []}
+        return {'adaptador': adaptador if adaptador.funcao else None, 'nota': nota, 'limites': self._limites(opcoes), 'falhou': False}
 
-    def _ligar(self, leitor, planta, catalogo, andamento=0):
-        """{índice da linha: equipamento} que a IA ligou nesta planta. Se falhar, as próximas plantas ficam só com as regras."""
-        if not leitor or leitor['falhou']:
-            return None
+    @staticmethod
+    def _linha(planta, item, catalogo):
+        nomes = {c['id']: c['name'] for c in catalogo}
+        return {'chave': legenda_ia.chave(item['texto']), 'texto': ' '.join(item['texto'].split())[:160], 'planta': planta['nome'],
+                'arquivo': planta['id'], 'pagina': planta['pagina'], 'caixa': item['simbolos'][0], 'nomes': nomes}
+
+    def _decididas(self, leitor, planta, catalogo, decisoes):
+        """{índice da linha: equipamento ou None} das linhas que as regras não ligaram e o usuário já decidiu."""
+        saida, nota = {}, leitor['nota']
+        for n, item in legenda_ia.pendentes(planta, catalogo):
+            k = legenda_ia.chave(item['texto'])
+            if k not in decisoes:
+                continue
+            saida[n] = decisoes[k]
+            if decisoes[k] and not any(a['chave'] == k for a in nota['aprovadas']):
+                linha = self._linha(planta, item, catalogo)
+                nota['aprovadas'].append({**{c: linha[c] for c in ('chave', 'texto', 'planta')}, 'equipamento': decisoes[k],
+                                          'nome': linha['nomes'].get(decisoes[k], decisoes[k])})
+        return saida
+
+    def _propor(self, leitor, planta, catalogo, andamento, decididas):
+        """Pede à IA o equipamento das linhas ainda não decididas. As propostas vão para o resumo e só valem
+        depois de aprovadas. Se a IA falhar, as próximas plantas não tentam de novo."""
+        if not leitor['adaptador'] or leitor['falhou']:
+            return
         nota, inicio = leitor['nota'], time.perf_counter()
         progress(andamento, f"A IA está lendo a legenda de {planta['nome']}…")
         try:
-            vistos = leitor['adaptador'].funcao(planta, catalogo, leitor['limites'], str(self.cache/'legenda-ia'), nota['avisos'])
+            vistos = leitor['adaptador'].funcao(planta, catalogo, leitor['limites'], str(self.cache/'legenda-ia'), nota['avisos'], pular=set(decididas))
         except Cancelled:
             raise
         except Exception as erro:
@@ -304,14 +330,14 @@ class Executor:
         finally:
             nota.update(chamadas=leitor['limites'].chamadas, custo_usd=round(leitor['limites'].gasto, 4),
                         segundos=round(nota['segundos']+time.perf_counter()-inicio, 2))
-        nomes, itens = {c['id']: c['name'] for c in catalogo}, planta['leitura']['itens']
+        itens = planta['leitura']['itens']
         for n, p in sorted(vistos.items()):
-            if p['equipamento'] == 'nenhum':
+            linha = self._linha(planta, itens[n], catalogo)
+            if len(nota['pendentes']) >= MAX_PENDENTES or any(q['chave'] == linha['chave'] for q in nota['pendentes']):
                 continue
-            linha = {'planta': planta['nome'], 'texto': itens[n]['texto'][:160], 'equipamento': p['equipamento'],
-                     'nome': nomes.get(p['equipamento'], p['equipamento']), 'confianca': p['confianca'], 'motivo': p['motivo'][:200]}
-            nota['ligados' if legenda_ia.aceito(p) else 'sugestoes'].append(linha)
-        return {n: p['equipamento'] for n, p in vistos.items() if legenda_ia.aceito(p)}
+            nomes = linha.pop('nomes')
+            nota['pendentes'].append({**linha, 'equipamento': p['equipamento'], 'nome': nomes.get(p['equipamento'], ''),
+                                      'confianca': p['confianca'], 'motivo': p['motivo'][:200], 'sugerida': legenda_ia.sugerido(p)})
 
     def _amostras(self, dados, plantas, arquivos, legenda, avisos):
         """Amostras do usuário primeiro; depois as legendas lidas agora e as guardadas de outras plantas."""

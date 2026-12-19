@@ -326,3 +326,49 @@ def desfazer(db, run, projeto, manter):
             audit(db, projeto, 'mark.update', c['entity_id'], atual, _linha(db, 'marks', c['entity_id']), **motivo)
             feito['restauradas'] += 1
     return {k: feito[k] for k in ('apagadas', 'restauradas', 'mantidas', 'simbolos')}
+
+
+# ---- Legenda aprovada pelo usuário -----------------------------------------------------------
+# Linhas da legenda que as regras não ligaram ao catálogo e que o usuário decidiu, depois de ver a
+# proposta do Leitor de legenda com IA (ou sem ela): ligar a um equipamento ou não usar. Valem em
+# todos os levantamentos seguintes do projeto, com ou sem IA.
+
+def legenda_decidida(db, projeto, scope):
+    """{chave da linha: equipamento, ou None para não usar}. Equipamento fora de uso não vale."""
+    return {r['chave']: r['category_id'] for r in db.execute(
+        f'SELECT chave,category_id FROM legend_links WHERE project_id=? AND {scope.marks()}', (projeto,))}
+
+
+def legenda_publica(db, projeto, scope):
+    """Decisões como a tela recebe, da mais recente para a mais antiga."""
+    return [dict(chave=r['chave'], texto=r['texto'], equipamento=r['category_id'], nome=r['name'], atualizado=r['updated'])
+            for r in db.execute(f'''SELECT l.*, c.name FROM legend_links l LEFT JOIN catalog c ON c.id=l.category_id
+                                    WHERE l.project_id=? AND {scope.marks('l.category_id')} ORDER BY l.updated DESC, l.texto''', (projeto,))]
+
+
+def decidir_legenda(db, projeto, itens, chave):
+    """Grava as decisões. ``itens``: [{texto, equipamento (id, None para não usar ou 'esquecer'), sugestao}].
+
+    ``chave``: a função que dá a chave da linha. Devolve quantas mudaram; cada mudança vai para o Histórico."""
+    mudou = 0
+    for item in itens:
+        texto, equipamento = ' '.join(item['texto'].split()), item['equipamento']
+        k = chave(texto)
+        antes = db.execute('SELECT * FROM legend_links WHERE project_id=? AND chave=?', (projeto, k)).fetchone()
+        if equipamento == 'esquecer':
+            if not antes:
+                continue
+            db.execute('DELETE FROM legend_links WHERE project_id=? AND chave=?', (projeto, k))
+            depois, motivo = None, f'Decisão retirada: “{texto}” volta a esperar aprovação.'
+        else:
+            if antes and antes['category_id'] == equipamento:
+                continue
+            sugestao = json.dumps(item.get('sugestao') or {}, ensure_ascii=False)
+            db.execute('''INSERT INTO legend_links(project_id,chave,texto,category_id,sugestao_json,created,updated) VALUES(?,?,?,?,?,?,?)
+                          ON CONFLICT(project_id,chave) DO UPDATE SET texto=excluded.texto,category_id=excluded.category_id,
+                          sugestao_json=excluded.sugestao_json,updated=excluded.updated''', (projeto, k, texto, equipamento, sugestao, now(), now()))
+            depois = {'texto': texto, 'equipamento': equipamento, 'sugestao': item.get('sugestao') or None}
+            motivo = f'Linha da legenda “{texto}” ligada a {equipamento}.' if equipamento else f'Linha da legenda “{texto}” não será usada.'
+        audit(db, projeto, 'legend.decide', k[:200], {'texto': antes['texto'], 'equipamento': antes['category_id']} if antes else None, depois, reason=motivo)
+        mudou += 1
+    return mudou

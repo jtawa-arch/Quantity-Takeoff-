@@ -9,7 +9,7 @@ function exportFile(format){if(!state.project){toast('Crie um projeto primeiro.'
 $('exportBtn').onclick=()=>exportFile('xlsx');$('jsonBtn').onclick=()=>exportFile('json');
 // Plain names for the history. Anything new still shows up, with its code.
 const historyNames={
- 'project.create':'Projeto criado','project.manage':'Projeto renomeado ou arquivado','project.save':'Projeto salvo','project.settings':'Ajustes da busca alterados','project.export':'Quantitativo exportado',
+ 'project.create':'Projeto criado','project.manage':'Projeto renomeado ou arquivado','project.save':'Projeto salvo','project.settings':'Ajustes da busca alterados','legend.decide':'Linha da legenda decidida','project.export':'Quantitativo exportado',
  'file.import':'Planta importada','reference_sheet.import':'Planta importada do acervo','file.manage':'Planta alterada','file.floor':'Pavimento da planta alterado','dwg.attach_conversion':'DXF vinculado ao DWG',
  'mark.create':'Marcação adicionada','mark.update':'Marcação atualizada',
  'auto.pdf':'Busca de símbolos iguais','auto.pdf.templates':'Busca pela biblioteca de símbolos','auto.cad':'Busca de blocos iguais','symbol_template.delete':'Amostra excluída da biblioteca',

@@ -131,6 +131,10 @@ def schema(db):
       page INTEGER NOT NULL,category_id TEXT,method TEXT NOT NULL,result TEXT NOT NULL,confidence REAL NOT NULL,
       origin TEXT NOT NULL,action TEXT NOT NULL,outcome TEXT NOT NULL,opinion_json TEXT NOT NULL,
       decision_json TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(run_id,candidate));
+    CREATE TABLE IF NOT EXISTS legend_links(
+      project_id TEXT NOT NULL REFERENCES projects(id),chave TEXT NOT NULL,texto TEXT NOT NULL,
+      category_id TEXT REFERENCES catalog(id),sugestao_json TEXT NOT NULL DEFAULT '{}',
+      created TEXT NOT NULL,updated TEXT NOT NULL,PRIMARY KEY(project_id,chave));
     ''')
     # Additive upgrade: existing decisions, primary keys and audit stay intact.
     for table,columns in ADDED.items():

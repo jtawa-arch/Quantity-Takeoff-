@@ -37,7 +37,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `requirements-agente.txt`, `INSTALAR_AGENTE.bat` | Pacote do agente de IA, opcional e fora da instalação comum |
 | `supabase/` | Servidor: migração das 4 tabelas, funções `ativar` e `ia` e seus testes; ver [a seção dele](#servidor-supabase) |
 | `bauen/servidor.py` | Cliente do servidor no app: ativação, token no Gerenciador de Credenciais do Windows, chamadas à função `ia` e a tela IA e ativação |
-| `bauen/survey/legenda_ia.py` | Leitor de legenda pela IA do servidor: linhas da legenda que as regras não ligaram ao catálogo, uma chamada por planta |
+| `bauen/survey/legenda_ia.py` | Leitor de legenda pela IA do servidor: propõe o equipamento das linhas da legenda que as regras não ligaram, uma chamada por planta; a proposta só vale depois de aprovada pelo usuário |
 | `bauen/survey/servidor_ia.py` | Inspetor pela IA do servidor: recortes do `agent.py`, lotes de até 20, revisão dos duvidosos e volta às regras |
 | `scripts/admin.py` | Administração do servidor, na máquina do admin: códigos, computadores, uso e limites |
 | `data/` | Gerada em execução; banco, originais e páginas |
@@ -52,6 +52,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 - **audit**: ação, entidade, antes/depois, data UTC, quem fez (`author`: Usuário, Sistema ou a etapa do levantamento), motivo (`reason`) e execução (`run_id`). Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
 - **survey_runs**: cada levantamento automático, com escopo, opções, andamento e resumo em JSON.
 - **survey_changes**: o estado anterior de cada ocorrência e amostra que uma execução tocou, para desfazê-la.
+- **legend_links**: decisões do usuário sobre linhas da legenda que as regras não ligaram, por projeto e chave da linha: o equipamento aprovado ou NULL (não usar) e a proposta da IA que ele viu. Vale em todos os levantamentos seguintes; cada mudança vai para o Histórico (`legend.decide`) e o .qto leva a tabela.
 - **survey_opinions**: todo parecer de uma execução, por candidato: resultado, confiança, origem (regra ou agente), ação do Aprovador e o que aconteceu na gravação (`outcome`), com o parecer e a decisão completos em JSON. Inclui o que não virou ocorrência (já marcado, mudou durante a execução). Desfazer a execução não apaga os pareceres.
 
 **Backup ao abrir.** `storage.auto_backup` copia o banco (API de backup do SQLite, com `quick_check`) para `backups/auto` e mantém as 5 últimas cópias. Só o banco; os originais são imutáveis e conferidos por SHA-256.
@@ -163,10 +164,13 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   Duvidosos (suspeito ou confiança abaixo de 70%) vão de novo, para `validador_revisao`, se sobrarem 30 s.
   Recusa do servidor (não ativado, desativado, limites, IA ocupada, sem conexão) vira `Indisponivel`, e o
   Inspetor é refeito por regras com o motivo no resumo. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
-  `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.equipamento` não ligou; o que voltar com
-  confiança de 80% ou mais entra em `library.da_legenda` como se as regras tivessem ligado, e o resumo guarda a nota
-  `etapas.leitor` com as ligações e as sugestões. Os pareceres ficam no cache do projeto,
-  por pergunta, e não são pedidos de novo.
+  `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.equipamento` não ligou e que o usuário
+  ainda não decidiu. As propostas não são usadas: vão para a nota `etapas.leitor.pendentes` do resumo (com o
+  arquivo, a página e a caixa do símbolo, para o recorte na tela) e esperam a aprovação em
+  `POST /api/v1/projects/<id>/legend-links`. As decisões ficam em `legend_links`, por linha (chave = texto sem
+  acento, em maiúsculas); `runner._decididas` as aplica em todo levantamento, com ou sem IA, e
+  `library.da_legenda` liga a linha aprovada ou deixa de fora a recusada. Os pareceres ficam no cache do
+  projeto, por pergunta, e não são pedidos de novo.
 
 ## Gestão, exclusões e dados na v0.11
 

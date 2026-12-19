@@ -5,10 +5,11 @@ from flask import jsonify, request
 
 from .. import floors
 from ..db import audit, connect, now
-from . import agent, stages, store
+from . import agent, legenda_ia, stages, store
 from .runner import Executor, opcoes_do_projeto
 
 ANTERIORES = 12
+MAX_DECISOES = 200
 
 
 def register(app, banco, motor, Problem, data, project_row, original, regras):
@@ -84,6 +85,38 @@ def register(app, banco, motor, Problem, data, project_row, original, regras):
         with connect(dbpath) as db:
             project_row(db, id)
             return jsonify(store.fila(db, id, app.config['SCOPE']))
+
+    @app.get('/api/v1/projects/<id>/legend-links')
+    def legend_links(id):
+        """Linhas da legenda que o usuário já decidiu: ligadas a um equipamento ou para não usar."""
+        with connect(dbpath) as db:
+            project_row(db, id)
+            return jsonify(store.legenda_publica(db, id, app.config['SCOPE']))
+
+    @app.post('/api/v1/projects/<id>/legend-links')
+    def decide_legend(id):
+        """Aprova, troca ou recusa as propostas do Leitor de legenda. Vale para os próximos levantamentos."""
+        itens = data().get('itens')
+        if not isinstance(itens, list) or not 0 < len(itens) <= MAX_DECISOES:
+            raise Problem('Envie as linhas da legenda que você decidiu.')
+        with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
+            project_row(db, id)
+            limpos = []
+            for item in itens:
+                texto = item.get('texto') if isinstance(item, dict) else None
+                if not isinstance(texto, str) or not texto.strip() or len(texto) > legenda_ia.MAX_TEXTO:
+                    raise Problem('Linha da legenda inválida.')
+                equipamento = item.get('equipamento')
+                if equipamento not in (None, 'esquecer') and not app.config['SCOPE'].category(db, equipamento):
+                    raise Problem('Equipamento fora do catálogo.')
+                sugestao = item.get('sugestao')
+                if sugestao is not None and not (isinstance(sugestao, dict) and isinstance(sugestao.get('equipamento'), str) and len(sugestao['equipamento']) <= 60
+                                                 and type(sugestao.get('confianca')) in (int, float) and 0 <= sugestao['confianca'] <= 1):
+                    raise Problem('Sugestão da IA inválida.')
+                limpos.append(dict(texto=texto, equipamento=equipamento, sugestao=sugestao and {k: sugestao[k] for k in ('equipamento', 'confianca')}))
+            mudou = store.decidir_legenda(db, id, limpos, legenda_ia.chave)
+            return jsonify(mudou=mudou, linhas=store.legenda_publica(db, id, app.config['SCOPE']))
 
     @app.post('/api/v1/projects/<id>/surveys')
     def start_survey(id):

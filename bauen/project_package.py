@@ -46,6 +46,7 @@ TABELAS = [
     ('survey_runs', 'project_id=:p', ('project_id', 'projeto')),
     ('survey_changes', f'run_id IN ({_EXECUCOES})', ('run_id', 'execucoes')),
     ('survey_opinions', f'run_id IN ({_EXECUCOES})', ('run_id', 'execucoes')),
+    ('legend_links', 'project_id=:p', ('project_id', 'projeto')),
     ('audit', 'project_id=:p', ('project_id', 'projeto'))]
 NOMES = [t for t, *_ in TABELAS]
 # Tabelas cujo id é do projeto: na cópia, ganham id novo; na importação, não podem ser de outro projeto.
@@ -91,7 +92,7 @@ def exportar(dbpath, root, projeto, destino):
         if not linha:
             raise ValueError('Projeto não encontrado.')
         tabelas = {t: [dict(r) for r in db.execute(f'SELECT * FROM {t} WHERE {onde} ORDER BY rowid', {'p': projeto})] for t, onde, _ in TABELAS}
-        usados = {r.get('category_id') for t in ('marks', 'symbol_templates', 'pilot_labels', 'nomenclature_rules') for r in tabelas[t]}
+        usados = {r.get('category_id') for t in ('marks', 'symbol_templates', 'pilot_labels', 'nomenclature_rules', 'legend_links') for r in tabelas[t]}
         for regra in tabelas['nomenclature_rules']:
             usados.update(json.loads(regra.get('compatible_categories') or '[]'))
         # Todo equipamento usado, não só os cadastrados à mão: o outro computador pode ter outra versão.

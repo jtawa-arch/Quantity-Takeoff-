@@ -1,11 +1,11 @@
-import {$,state,esc,icon,count,percent,settings,floorName,toReview} from './context.js';
+import {$,state,esc,icon,count,percent,settings,floorName,toReview,equipmentOptions} from './context.js';
 import {useActions} from './registry.js';
 const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
 // Counter, validator and confirmer run on the server. This module starts a survey, follows it,
 // shows its summary, undoes it and walks through what was left for review.
 const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Inspetor',confirmador:'Aprovador'};
 const AGENT_NOTES={
- servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram, sem o nome do projeto nem o dos arquivos. Hoje ela usa o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar, ficar sem conexão ou passar de um limite, a etapa é feita por regras.',
+ servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram (o que ela propõe espera a sua aprovação), sem o nome do projeto nem o dos arquivos. Hoje ela usa o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar, ficar sem conexão ou passar de um limite, a etapa é feita por regras.',
  claude:'O agente usa um serviço externo e pago. Ele recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Se falhar ou passar de um limite, a etapa é feita por regras.'};
 const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
 const RULES={
@@ -25,12 +25,13 @@ const remember=value=>localStorage.setItem(STORED,value);
 export function initialize(){
  const panel=document.createElement('aside');panel.id='surveyPanel';panel.className='task-panel';panel.hidden=true;
  panel.setAttribute('aria-label','Levantamento automático');
- panel.innerHTML=`<b id="surveyTitle"></b><span id="surveyStage" role="status" aria-live="polite"></span><button id="surveyResult" type="button" hidden>Ver resumo</button><button id="surveyCancel" type="button">Cancelar</button><button id="surveyAgain" type="button" hidden>Reexecutar</button><button id="surveyClose" class="icon-btn" type="button" hidden title="Fechar" aria-label="Fechar levantamento">${icon('x')}</button><ol id="surveySteps" class="steps"></ol>`;
+ panel.innerHTML=`<b id="surveyTitle"></b><span id="surveyStage" role="status" aria-live="polite"></span><button id="surveyResult" type="button" hidden>Ver resumo</button><button id="surveyLegend" type="button" hidden>Aprovar legenda</button><button id="surveyCancel" type="button">Cancelar</button><button id="surveyAgain" type="button" hidden>Reexecutar</button><button id="surveyClose" class="icon-btn" type="button" hidden title="Fechar" aria-label="Fechar levantamento">${icon('x')}</button><ol id="surveySteps" class="steps"></ol>`;
  document.querySelector('.canvas-workbench').append(panel);
  $('surveyBtn').onclick=()=>run(openSurvey,'Preparando o levantamento…');
  $('surveyCancel').onclick=async()=>{$('surveyCancel').disabled=true;try{await api('/surveys/'+shown.id,{method:'DELETE'});}catch(error){report(error);}};
  $('surveyAgain').onclick=()=>again(shown).catch(report);
  $('surveyResult').onclick=()=>openSurveySummary(shown.id).catch(report);
+ $('surveyLegend').onclick=()=>openLegendApproval(shown).catch(report);
  $('surveyClose').onclick=()=>{remember('visto:'+shown.id);panel.hidden=true;};
  $('queueNext').onclick=()=>nextReview().catch(report);
  $('statusFilter').addEventListener('change',refreshQueue);
@@ -47,14 +48,15 @@ function step(key,stage,number){
  return `<li data-step="${key}" data-state="${estado}"><b>${number}. ${STAGES[key]}</b><small>${stage.implementacao==='regras'?'por regras':'agente de IA'}</small><span>${esc(text)}</span><progress max="100" value="${progresso}" aria-label="Progresso do ${STAGES[key]}"></progress>${stage.aviso?`<small class="warn">${esc(stage.aviso)}</small>`:''}</li>`;
 }
 function paint(survey){
- const running=live(survey),now=survey.andamento||{};shown=survey;
+ const running=live(survey),now=survey.andamento||{},waiting=proposals(survey);shown=survey;
  $('surveyPanel').hidden=false;
  $('surveyTitle').textContent=(running?'Levantamento automático':`Levantamento ${STATES[survey.estado].toLowerCase()}`)+' · '+scopeName(survey.escopo);
- $('surveyStage').textContent=running?now.rotulo||'Na fila…':survey.resumo?(survey.resumo.total.revisar?`${count(survey.resumo.total.revisar,'ocorrência espera','ocorrências esperam')} a sua revisão.`:'Nada ficou para revisar.'):survey.estado==='interrupted'?'O programa fechou antes do fim. Nada mudou no levantamento.':now.rotulo||'';
+ $('surveyStage').textContent=running?now.rotulo||'Na fila…':survey.resumo?(survey.resumo.total.revisar?`${count(survey.resumo.total.revisar,'ocorrência espera','ocorrências esperam')} a sua revisão.`:'Nada ficou para revisar.')+(waiting?` A IA propôs ${count(waiting,'linha da legenda','linhas da legenda')}: aprove antes de usar.`:''):survey.estado==='interrupted'?'O programa fechou antes do fim. Nada mudou no levantamento.':now.rotulo||'';
  $('surveySteps').innerHTML=now.etapas?Object.keys(STAGES).map((key,i)=>step(key,now.etapas[key],i+1)).join(''):'';
  $('surveySteps').hidden=!now.etapas;
  $('surveyCancel').hidden=!running;$('surveyCancel').disabled=now.rotulo==='Cancelando…';
  $('surveyResult').hidden=!survey.resumo;$('surveyClose').hidden=running;
+ $('surveyLegend').hidden=!waiting||survey.estado!=='completed';$('surveyLegend').textContent=`Aprovar legenda (${waiting})`;
  $('surveyAgain').hidden=running;$('surveyAgain').textContent=survey.resumo?'Reexecutar':'Continuar';
 }
 // Follows one survey until it ends. Another project or another survey takes its place.
@@ -149,11 +151,57 @@ function table(rows,total){
  const numbers=r=>['confirmados','revisar','rejeitados','ja_marcados'].map(key=>`<td class="num">${r[key].toLocaleString('pt-BR')}</td>`).join('');
  return `<div class="survey-table"><table><thead><tr><th>${total?'Pavimento':'Planta'}</th><th class="num">Confirmados</th><th class="num">Para revisar</th><th class="num">Rejeitados</th><th class="num">Já marcados</th><th>Desde o anterior</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td>${numbers(r)}<td>${esc(difference(r.diferenca))}</td></tr>`).join('')}</tbody>${total&&rows.length>1?`<tfoot><tr><th>Total</th>${numbers(total)}<td></td></tr></tfoot>`:''}</table></div>`;
 }
-// What the AI linked in the legend: it is used now, and the user can remove a wrong symbol in Meus símbolos.
-const legendReader=n=>{
- const line=l=>`“${l.texto}” → ${l.nome} (${percent(l.confianca)}%)${l.motivo?': '+l.motivo:''}`;
- return `<h3>Leitor de legenda</h3><p>${n.ligados.length?`A IA ligou ${count(n.ligados.length,'linha da legenda','linhas da legenda')} ao catálogo. Os símbolos delas foram procurados nas plantas e estão em Meus símbolos: apague o que estiver errado e rode de novo.`:'A IA não ligou nenhuma linha nova da legenda ao catálogo.'} ${count(n.chamadas,'chamada','chamadas')}.</p>${n.ligados.length?`<ul>${n.ligados.map(l=>`<li>${esc(line(l))}</li>`).join('')}</ul>`:''}${n.sugestoes.length?`<details><summary>Sugestões com pouca confiança, não usadas (${n.sugestoes.length})</summary><ul>${n.sugestoes.map(l=>`<li>${esc(line(l))}</li>`).join('')}</ul></details>`:''}${(n.avisos||[]).length?`<p class="muted">${esc(n.avisos.join(' '))}</p>`:''}`;
+// The legend reader: what the user approved is used; what the AI proposed waits for approval.
+const proposals=survey=>(survey.resumo?.etapas?.leitor?.pendentes||[]).filter(l=>l.equipamento!=='nenhum').length;
+const legendReader=old=>{
+ // Summaries saved before the approval had other fields: they show as nothing to approve.
+ const n={...old,aprovadas:old.aprovadas||[],pendentes:old.pendentes||[]};
+ const used=n.aprovadas.length?`<p>${count(n.aprovadas.length,'linha da legenda que você aprovou foi usada','linhas da legenda que você aprovou foram usadas')}:</p><ul>${n.aprovadas.map(l=>`<li>${esc(`“${l.texto}” → ${l.nome}`)}</li>`).join('')}</ul>`:'';
+ const waiting=n.pendentes.filter(l=>l.equipamento!=='nenhum').length,unknown=n.pendentes.length-waiting;
+ const asked=n.pedida==='regras'?'':`<p>${waiting?`A IA propôs o equipamento de ${count(waiting,'linha da legenda','linhas da legenda')} que as regras não reconheceram. Nada foi usado ainda: aprove antes, e o próximo levantamento usa o que você aprovar.`:'A IA não propôs nenhuma linha nova da legenda.'}${unknown?` Ela não reconheceu ${count(unknown,'outra linha','outras linhas')}.`:''} ${count(n.chamadas,'chamada','chamadas')}.</p>`;
+ return `<h3>Leitor de legenda</h3>${asked}${used}${(n.avisos||[]).length?`<p class="muted">${esc(n.avisos.join(' '))}</p>`:''}${n.pendentes.length||n.aprovadas.length?`<p><button type="button" id="surveyLegendOpen">${waiting?'Aprovar legenda':'Ver a legenda decidida'}</button></p>`:''}`;
 };
+// A crop around the first symbol of a legend line, straight from the plant.
+function symbolImage(line){
+ const c=line.caixa,pad=Math.max(c.width,c.height)*.6,x=Math.max(0,c.x-pad),y=Math.max(0,c.y-pad);
+ const params=new URLSearchParams({x,y,width:Math.min(1,c.x+c.width+pad)-x,height:Math.min(1,c.y+c.height+pad)-y,scale:4});
+ return `<img class="legend-symbol" alt="Símbolo da legenda" loading="lazy" src="/api/v1/files/${encodeURIComponent(line.arquivo)}/pages/${line.pagina}/detail?${params}">`;
+}
+const LATER='',SKIP='nao';
+function legendRow(line,decided,index){
+ const ai=line.equipamento&&line.equipamento!=='nenhum',current=decided?(decided.equipamento||SKIP):ai&&line.sugerida?line.equipamento:LATER;
+ const said=line.caixa?(ai?`IA: ${line.nome} (${percent(line.confianca)}%)${line.motivo?' · '+line.motivo:''}`:'IA: não reconheceu'+(line.motivo?' · '+line.motivo:'')):'Decidida antes';
+ return `<div class="legend-line" data-line="${index}">${line.caixa?symbolImage(line):'<span class="legend-symbol"></span>'}<div><b>${esc(line.texto)}</b><small>${esc(said)}</small>${decided?`<small>Sua decisão: ${esc(decided.equipamento?decided.nome||decided.equipamento:'não usar')}</small>`:''}</div>
+  <select aria-label="Equipamento de ${esc(line.texto)}"><option value="${LATER}"${current===LATER?' selected':''}>${decided?'Retirar a decisão':'Decidir depois'}</option><option value="${SKIP}"${current===SKIP?' selected':''}>Não usar esta linha</option>${equipmentOptions(current)}</select></div>`;
+}
+// The user approves, changes or refuses each proposal. Decisions stay in the project and count from the next survey on.
+async function openLegendApproval(survey){
+ const project=survey.projeto,n={pendentes:[],...survey.resumo.etapas.leitor},decisions=await api(`/projects/${project}/legend-links`);
+ const byKey=new Map(decisions.map(d=>[d.chave,d])),seen=new Set(n.pendentes.map(l=>l.chave));
+ const lines=[...n.pendentes,...decisions.filter(d=>!seen.has(d.chave)).map(d=>({chave:d.chave,texto:d.texto}))];
+ const row=(l,i)=>legendRow(l,byKey.get(l.chave),i);
+ const groups=[['proposed',l=>l.caixa&&l.equipamento!=='nenhum'],['unknown',l=>l.caixa&&l.equipamento==='nenhum'],['old',l=>!l.caixa]].map(([name,test])=>[name,lines.map((l,i)=>[l,i]).filter(([l])=>test(l))]);
+ const [proposed,unknown,old]=groups.map(([,items])=>items.map(([l,i])=>row(l,i)).join(''));
+ const counts=Object.fromEntries(groups.map(([name,items])=>[name,items.length]));
+ const rerun=survey.estado==='completed';
+ modal('Aprovar a legenda',`<p>As regras não reconheceram estas linhas da legenda. Escolha o equipamento de cada uma, ou “Não usar”. Só o que você aprovar entra nos levantamentos, a partir do próximo; o que ficar para depois continua esperando.</p>
+  ${counts.proposed?`<div class="legend-lines">${proposed}</div>`:'<p class="muted">Nenhuma proposta nova da IA.</p>'}
+  ${counts.unknown?`<details><summary>A IA não reconheceu (${counts.unknown})</summary><div class="legend-lines">${unknown}</div></details>`:''}
+  ${counts.old?`<details><summary>Decididas antes (${counts.old})</summary><div class="legend-lines">${old}</div></details>`:''}
+  ${rerun?'<label class="checkline"><input id="legendRerun" type="checkbox" checked> Levantar de novo agora, no mesmo escopo</label>':''}
+  <p class="muted">Cada decisão fica no Histórico. Os símbolos aprovados também aparecem em Meus símbolos.</p>`,async()=>{
+  const itens=[];
+  for(const element of $('dialogContent').querySelectorAll('[data-line]')){
+   const line=lines[Number(element.dataset.line)],decided=byKey.get(line.chave),value=element.querySelector('select').value;
+   const before=decided?(decided.equipamento||SKIP):LATER;
+   if(value===before)continue;
+   itens.push({texto:line.texto,equipamento:value===LATER?'esquecer':value===SKIP?null:value,...(line.caixa&&line.equipamento!=='nenhum'?{sugestao:{equipamento:line.equipamento,confianca:line.confianca}}:{})});
+  }
+  const rerunNow=rerun&&$('legendRerun').checked;
+  if(itens.length){const done=await api(`/projects/${project}/legend-links`,{method:'POST',body:JSON.stringify({itens})});toast(`${count(done.mudou,'linha da legenda decidida','linhas da legenda decididas')}.`);}
+  if(rerunNow)watch(await api(`/projects/${project}/surveys`,{method:'POST',body:JSON.stringify({escopo:survey.escopo})}));
+ },'Salvar decisões');
+}
 const list=(title,items)=>items.length?`<h3>${title}</h3><ul>${items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:'';
 
 async function openSurveySummary(id){
@@ -174,6 +222,7 @@ async function openSurveySummary(id){
   <details><summary>Como cada número foi formado</summary>${list('Motivos para revisar ou rejeitar',Object.entries(r.regras).map(([rule,n])=>`${RULES[rule]||rule}: ${n.toLocaleString('pt-BR')}`))}${list('Pontos ignorados',ignored)}<h3>Símbolos usados</h3><p>${count(r.biblioteca.legenda,'símbolo lido da legenda','símbolos lidos da legenda')} e ${count(r.biblioteca.amostras,'amostra sua','amostras suas')}. ${r.biblioteca.novos?`${count(r.biblioteca.novos,'símbolo novo foi','símbolos novos foram')} para Meus símbolos.`:'Nenhum símbolo novo.'}</p></details>
   ${survey.estado==='completed'?'<p><button type="button" id="surveyUndo">Desfazer este levantamento</button></p>':''}`,review?()=>{$('dialog').close();return nextReview(true);}:null,'Revisar');
  if($('surveyUndo'))$('surveyUndo').onclick=()=>undo(survey);
+ if($('surveyLegendOpen'))$('surveyLegendOpen').onclick=()=>openLegendApproval(survey).catch(report);
 }
 function undo(survey){
  modal('Desfazer levantamento',`<p>As ocorrências que este levantamento criou saem, e as que ele mudou voltam ao que eram. Os símbolos que ele leu da legenda também saem de Meus símbolos.</p>${survey.revisadas?`<label class="checkline"><input id="surveyKeep" type="checkbox" checked> Manter ${count(survey.revisadas,'ocorrência que você já revisou','ocorrências que você já revisou')}</label>`:''}<p class="muted">Suas marcações manuais não mudam. O Histórico guarda o que foi feito e desfeito.</p>`,async()=>{

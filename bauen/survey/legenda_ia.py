@@ -4,8 +4,9 @@ As regras acham as linhas da legenda (o símbolo e o texto ao lado) e ligam o te
 nome. Quando o texto usa outras palavras ("DET. ÓPTICO ENDEREÇÁVEL"), a linha fica de fora e o
 símbolo dela não é procurado na planta. Esta etapa manda essas linhas para a função `ia`, uma vez
 por planta: o texto e o recorte do símbolo, com a lista de equipamentos do catálogo. A IA diz qual
-equipamento é cada linha, ou "nenhum". Só entra na biblioteca o que vier com confiança alta, e o
-resumo do levantamento mostra cada ligação, para o usuário conferir.
+equipamento é cada linha, ou "nenhum". Nada do que ela diz é usado direto: cada proposta espera a
+aprovação do usuário no resumo do levantamento. O que ele aprovar fica guardado no projeto e passa a
+valer nos levantamentos seguintes; linha já decidida não volta para a IA.
 
 Vão para o servidor só o texto da linha, o recorte do símbolo e os nomes dos equipamentos.
 """
@@ -14,20 +15,26 @@ import hashlib
 import json
 
 from .. import graphics, servidor
+from ..floors import plain
 from . import agent, contracts, names, servidor_ia
 
 VERSAO = 'servidor · legenda-1'
 LOTE = 30                                      # O servidor aceita até 30 linhas por chamada.
 MAX_EQUIPAMENTOS, MAX_TEXTO = 200, 300
 LADO = 140                                     # Recorte do símbolo, em pixels.
-CONFIANCA_MINIMA = .8                          # Abaixo disto, a ligação é só uma sugestão no resumo.
+CONFIANCA_MINIMA = .8                          # A partir disto, a proposta já vem escolhida na aprovação.
 Indisponivel = agent.Indisponivel
 
 
-def pendentes(planta, catalogo):
+def chave(texto):
+    """Como uma linha da legenda é guardada nas decisões do projeto: sem acento, maiúsculas, espaços simples."""
+    return plain(texto)[:MAX_TEXTO]
+
+
+def pendentes(planta, catalogo, pular=()):
     """Linhas da legenda com símbolo que as regras não ligaram ao catálogo: [(índice, linha)]."""
     return [(n, item) for n, item in enumerate((planta.get('leitura') or {}).get('itens') or [])
-            if item.get('simbolos') and not names.equipamento(item['texto'], catalogo)]
+            if n not in pular and item.get('simbolos') and not names.equipamento(item['texto'], catalogo)]
 
 
 def equipamentos(catalogo):
@@ -60,9 +67,11 @@ def _ler(resposta, quantos, lista):
     return saida
 
 
-def ligar(planta, catalogo, limites, cache=None, avisos=None):
-    """{índice da linha: parecer} das linhas pendentes de uma planta. Respostas já dadas vêm do cache."""
-    linhas = pendentes(planta, catalogo)
+def ligar(planta, catalogo, limites, cache=None, avisos=None, pular=()):
+    """{índice da linha: proposta} das linhas pendentes de uma planta. Respostas já dadas vêm do cache.
+
+    ``pular``: índices das linhas que o usuário já decidiu."""
+    linhas = pendentes(planta, catalogo, pular)
     if not linhas:
         return {}
     if not servidor.ativado():
@@ -94,5 +103,6 @@ def ligar(planta, catalogo, limites, cache=None, avisos=None):
     return prontos
 
 
-def aceito(parecer):
+def sugerido(parecer):
+    """A proposta vem marcada na aprovação: um equipamento, com confiança alta."""
     return parecer['equipamento'] != 'nenhum' and parecer['confianca'] >= CONFIANCA_MINIMA

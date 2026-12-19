@@ -51,6 +51,7 @@ class QtoTest(Caso):
         super().setUp()
         self.planta = self.importar('terreo.pdf', TERREO)
         self.execucao = self.levantar()
+        self.assertEqual(self.post(f'/projects/{self.projeto}/legend-links', dict(itens=[dict(texto='Painel controle', equipamento='SDAI-005')])).status_code, 200)
         self.qto = Path(self.temp.name)/'Levantamento.qto'
         self.setUp_qto()
 
@@ -73,6 +74,7 @@ class QtoTest(Caso):
         self.assertTrue(Path(caminho[0]).is_relative_to(outra.resolve()))
         self.assertEqual(storage.digest(caminho[0]), caminho[1])
         self.assertEqual(len(_linhas(outra, 'SELECT 1 FROM survey_opinions')), 7)
+        self.assertEqual([tuple(l) for l in _linhas(outra, 'SELECT project_id,chave,category_id FROM legend_links')], [(self.projeto, 'PAINEL CONTROLE', 'SDAI-005')])
         acoes = [a for (a,) in _linhas(outra, 'SELECT action FROM audit WHERE project_id=? ORDER BY id', self.projeto)]
         self.assertEqual(acoes[-1], 'project.import')
         self.assertIn('survey.confirm', acoes)
@@ -94,6 +96,7 @@ class QtoTest(Caso):
         self.assertEqual(projetos, {self.projeto: 'Levantamento', copia: 'Levantamento (cópia)'})
         arquivo = self.get(f'/projects/{copia}/files').json[0]['id']
         self.assertNotEqual(arquivo, self.planta)
+        self.assertEqual([(l['texto'], l['equipamento']) for l in self.get(f'/projects/{copia}/legend-links').json], [('Painel controle', 'SDAI-005')])
         self.assertEqual(len(self.marcas(arquivo)), 7)
         self.assertTrue(set(m['id'] for m in self.marcas(arquivo)).isdisjoint(m['id'] for m in self.marcas(self.planta)))
         # Desfazer a execução copiada apaga só as marcações da cópia.

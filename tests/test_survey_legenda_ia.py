@@ -58,34 +58,83 @@ class LeitorTest(Caso):
         self.assertNotIn('leitor', r['resumo']['etapas'])
         self.assertNotIn('SDAI-001', self.por_equipamento(self.arquivo, 'confirmed'))
 
-    def test_ai_links_the_line_and_its_symbol_is_used(self):
+    def decidir(self, *itens):
+        r = self.post(f'/projects/{self.projeto}/legend-links', dict(itens=[dict(texto=t, equipamento=e) for t, e in itens]))
+        self.assertEqual(r.status_code, 200, r.json)
+        return r.json
+
+    def test_ai_proposal_waits_for_approval(self):
         self.assertEqual(self.patch(f'/projects/{self.projeto}/settings', dict(leitor='servidor')).json['leitor'], 'servidor')
         falso = LegendaFalsa()
         r = self.com(falso)
         nota = r['resumo']['etapas']['leitor']
         self.assertEqual((nota['pedida'], nota['implementacao'], nota['aviso'], nota['chamadas'], nota['custo_usd']), ('servidor', 'servidor', None, 1, 0))
-        self.assertEqual([(l['texto'], l['equipamento']) for l in nota['ligados']], [(ESTRANHO, 'SDAI-001')])
-        self.assertEqual(self.por_equipamento(self.arquivo, 'confirmed').get('SDAI-001'), 4)
-        self.assertNotIn(ESTRANHO, r['resumo']['sem_catalogo'])
+        # A proposta fica no resumo, com o recorte para a tela, e não é usada antes da aprovação.
+        self.assertEqual([(l['texto'], l['equipamento'], l['sugerida']) for l in nota['pendentes']], [(ESTRANHO, 'SDAI-001', True)])
+        self.assertEqual((nota['pendentes'][0]['arquivo'], nota['pendentes'][0]['pagina']), (self.arquivo, 0))
+        self.assertEqual(set(nota['pendentes'][0]['caixa']), {'x', 'y', 'width', 'height'})
+        self.assertEqual(nota['aprovadas'], [])
+        self.assertEqual(r['resumo']['biblioteca']['legenda'], 3)
+        self.assertNotIn('SDAI-001', self.por_equipamento(self.arquivo, 'confirmed'))
         # Foi só a linha que as regras não ligaram: texto, recorte do símbolo e a lista de equipamentos.
         pedido = falso.pedidos[0]
         self.assertEqual(set(pedido), {'etapa', 'equipamentos', 'itens'})
         self.assertEqual([i['texto'] for i in pedido['itens']], [ESTRANHO])
         self.assertTrue(base64.b64decode(pedido['itens'][0]['imagem']).startswith(b'\x89PNG'))
         self.assertNotIn('OBRA-SECRETA', json.dumps(pedido, ensure_ascii=False))
-        # Na próxima vez a resposta vem do cache.
-        self.desfazer(r)
-        self.assertEqual(self.com(falso)['resumo']['etapas']['leitor']['chamadas'], 0)
-        self.assertEqual(len(falso.pedidos), 1)
-        # A chamada conta no uso do mês da tela IA e ativação.
         self.assertEqual(self.get('/ia').json['uso']['chamadas'], 1)
+        # Aprovada, a linha vale no próximo levantamento e não volta para a IA.
+        self.desfazer(r)
+        feito = self.decidir((ESTRANHO.lower(), 'SDAI-001'))
+        self.assertEqual((feito['mudou'], [(l['texto'], l['equipamento']) for l in feito['linhas']]), (1, [(ESTRANHO.lower(), 'SDAI-001')]))
+        r = self.com(falso)
+        nota = r['resumo']['etapas']['leitor']
+        self.assertEqual((nota['chamadas'], nota['pendentes']), (0, []))
+        self.assertEqual([(l['texto'], l['equipamento']) for l in nota['aprovadas']], [(ESTRANHO, 'SDAI-001')])
+        self.assertEqual(len(falso.pedidos), 1)
+        self.assertEqual(r['resumo']['biblioteca']['legenda'], 4)
+        self.assertEqual(self.por_equipamento(self.arquivo, 'confirmed').get('SDAI-001'), 4)
+        # Também vale sem IA: a decisão é do usuário.
+        self.desfazer(r)
+        self.patch(f'/projects/{self.projeto}/settings', dict(leitor='regras'))
+        r = self.levantar()
+        self.assertEqual(r['resumo']['etapas']['leitor']['pedida'], 'regras')
+        self.assertEqual(len(r['resumo']['etapas']['leitor']['aprovadas']), 1)
+        self.assertEqual(self.por_equipamento(self.arquivo, 'confirmed').get('SDAI-001'), 4)
+        # A aprovação está no Histórico, com o autor.
+        eventos = [e for e in self.get(f'/projects/{self.projeto}/audit').json if e['action'] == 'legend.decide']
+        self.assertEqual([(e['author'], json.loads(e['after_json'])['equipamento']) for e in eventos], [('Usuário', 'SDAI-001')])
 
-    def test_low_confidence_is_only_a_suggestion(self):
+    def test_refused_line_is_left_out_and_forgotten_line_returns(self):
+        self.patch(f'/projects/{self.projeto}/settings', dict(leitor='servidor'))
+        self.decidir((ESTRANHO, None))
+        falso = LegendaFalsa()
+        r = self.com(falso)
+        nota = r['resumo']['etapas']['leitor']
+        self.assertEqual((falso.pedidos, nota['pendentes'], nota['aprovadas']), ([], [], []))
+        self.assertNotIn(ESTRANHO, r['resumo']['sem_catalogo'])
+        self.assertNotIn('SDAI-001', self.por_equipamento(self.arquivo, 'confirmed'))
+        # Retirada a decisão, a linha volta a esperar aprovação.
+        self.desfazer(r)
+        self.assertEqual(self.decidir((ESTRANHO, 'esquecer'))['linhas'], [])
+        self.assertEqual(self.decidir((ESTRANHO, 'esquecer'))['mudou'], 0)
+        nota = self.com(falso)['resumo']['etapas']['leitor']
+        self.assertEqual([l['texto'] for l in nota['pendentes']], [ESTRANHO])
+
+    def test_low_confidence_is_not_preselected(self):
         self.patch(f'/projects/{self.projeto}/settings', dict(leitor='servidor'))
         r = self.com(LegendaFalsa(lambda texto: ('SDAI-001', 55)))
         nota = r['resumo']['etapas']['leitor']
-        self.assertEqual((nota['ligados'], [l['equipamento'] for l in nota['sugestoes']]), ([], ['SDAI-001']))
+        self.assertEqual([(l['equipamento'], l['confianca'], l['sugerida']) for l in nota['pendentes']], [('SDAI-001', .55, False)])
         self.assertNotIn('SDAI-001', self.por_equipamento(self.arquivo, 'confirmed'))
+
+    def test_decisions_are_checked(self):
+        caminho = f'/projects/{self.projeto}/legend-links'
+        for corpo in ({}, dict(itens=[]), dict(itens=[dict(texto='', equipamento=None)]), dict(itens=[dict(texto='X', equipamento='XPTO')]),
+                      dict(itens=[dict(texto='X', equipamento=None, sugestao=dict(equipamento='SDAI-001', confianca=7))])):
+            with self.subTest(corpo):
+                self.assertEqual(self.post(caminho, corpo).status_code, 400)
+        self.assertEqual(self.get(caminho).json, [])
 
     def test_failures_keep_the_rules_and_say_why(self):
         self.patch(f'/projects/{self.projeto}/settings', dict(leitor='servidor'))

@@ -214,10 +214,14 @@ roda neste computador. Não há chave de IA no computador nem login: o acesso é
 
 O **Leitor de legenda** com IA ajuda quando a legenda chama um equipamento por outro nome
 ("DET. ÓPTICO ENDEREÇÁVEL", "SENSOR PONTUAL"): as regras continuam lendo a legenda, e a IA diz
-qual equipamento do catálogo é cada linha que elas não reconheceram, uma vez por planta. O que
-ela ligar com confiança de 80% ou mais vira símbolo da legenda e é procurado na planta. O resumo
-do levantamento lista cada ligação; se alguma estiver errada, apague o símbolo em Meus símbolos
-e rode de novo.
+qual equipamento do catálogo é cada linha que elas não reconheceram, uma vez por planta. Nada do
+que ela propõe é usado antes da sua aprovação: no fim do levantamento, o painel mostra
+**Aprovar legenda**, com o símbolo recortado da planta, o texto da linha e a proposta da IA. As
+propostas com 80% ou mais de confiança já vêm escolhidas; as outras esperam. Para cada linha,
+escolha o equipamento, "Não usar" ou "Decidir depois", e marque "Levantar de novo agora" para usar
+o que aprovou. As decisões ficam no projeto (e no arquivo .qto), valem nos levantamentos seguintes,
+com ou sem IA, e vão para o Histórico; linha decidida não volta para a IA. Para mudar de ideia,
+abra Aprovar legenda pelo resumo: as linhas decididas antes também aparecem lá.
 
 Vão para o servidor recortes da planta em volta de cada achado, os textos ao lado e os nomes
 dos equipamentos; a planta inteira, o nome do projeto e o dos arquivos não vão. Hoje a IA é o
@@ -497,6 +501,7 @@ node tests/test_symbol_text_ui.js
 node tests/test_floors_ui.js
 node tests/test_survey_ui.js
 node tests/test_menus_ui.js
+node tests/test_legenda_ui.js
 ```
 
 Os testes de gestão e motor iniciam servidores temporários reais e não alteram seus projetos.
