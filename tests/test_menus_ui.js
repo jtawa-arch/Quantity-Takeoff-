@@ -31,10 +31,10 @@ with fitz.open() as d:
  assert.deepEqual(await labels('.nav-rail button'),['Projetos e arquivos','Ajuda']);
  assert.deepEqual(await labels('.toolbar .tabs button,.toolbar>button'),['Navegar (V)','Marcar','Selecionar pontos (S)','Levantamento automático','Ferramentas']);
  const tools=await labels('#toolsMenu>*');
- assert.deepEqual(tools,['Busca','Buscar iguais','Símbolo + texto','Precisão','Áreas excluídas','Biblioteca','Meus símbolos','Referências','Cadastrar equipamento','Arquivo','Gerenciar plantas e projetos','Detalhes do arquivo']);
+ assert.deepEqual(tools,['Busca','Buscar iguais','Símbolo + texto','Precisão','Áreas excluídas','Biblioteca','Cadastrar equipamento','Arquivo','Gerenciar plantas e projetos','Detalhes do arquivo']);
 
  // Without a plant, every tool says what is missing and opens the panel. The only import button is in the middle.
- for(const id of ['autoBtn','symbolTextBtn','qualityBtn','zonesBtn','symbolsBtn','infoBtn']){
+ for(const id of ['autoBtn','symbolTextBtn','qualityBtn','zonesBtn','infoBtn']){
   await tool(id);assert.match(await text('toast'),/^Crie um projeto/,id);assert.equal(await seen('sidebar'),true,id);
   await p.keyboard.press('Escape');assert.equal(await seen('sidebar'),false);
  }
@@ -50,9 +50,12 @@ with fitz.open() as d:
  await p.locator('#files .file').click();await p.waitForFunction(()=>state.file&&!state.busy);
 
  // Each tool opens its own window, and none of them repeats another one.
- for(const [id,title] of [['autoBtn','Buscar iguais'],['symbolTextBtn','Símbolo + texto'],['qualityBtn','Precisão'],['zonesBtn','Áreas excluídas'],['symbolsBtn','Meus símbolos'],['newCategory','Cadastrar equipamento'],['manageFilesBtn','Gerenciar plantas e projetos'],['infoBtn','Detalhes do arquivo']]){
+ for(const [id,title] of [['autoBtn','Buscar iguais'],['symbolTextBtn','Símbolo + texto'],['qualityBtn','Precisão'],['zonesBtn','Áreas excluídas'],['newCategory','Cadastrar equipamento'],['manageFilesBtn','Gerenciar plantas e projetos'],['infoBtn','Detalhes do arquivo']]){
   await tool(id);await opened(title);await close();
  }
+ // Meus símbolos fica escondido no BQ, em Avançado: o levantamento já usa as amostras sozinho.
+ assert.deepEqual(await labels('#viewMenu .menu-label'),['Aparência','Dados','Inteligência artificial','Avançado']);
+ await p.locator('#viewMenuBtn').click();await p.locator('#symbolsBtn').click();await idle();await opened('Meus símbolos');await close();
  await tool('manageFilesBtn');await opened('Gerenciar plantas e projetos');await p.locator('#manageProjects').click();await p.locator('#renameProject').waitFor();await idle();
  await p.locator('#managePlants').click();await p.locator('[data-rename-file]').waitFor();await idle();await close();
 
@@ -79,6 +82,7 @@ with fitz.open() as d:
  // Ctrl+K uses the names of the menu and finds an action by any of its words.
  await p.keyboard.press('Control+k');const names=await labels('#commandResults button span');await p.keyboard.press('Escape');
  assert.equal(new Set(names).size,names.length);
+ for(const name of ['Projetos e arquivos','Novo projeto','Importar planta'])assert.ok(!names.includes(name),name);   // Só no painel lateral.
  for(const name of tools.filter(name=>!['Busca','Biblioteca','Arquivo'].includes(name)))assert.ok(names.includes(name),name);
  await command('projetos gerenciar');await opened('Gerenciar plantas e projetos');await close();
  await command('salvar');assert.match(await text('toast'),/^Projeto salvo às/);

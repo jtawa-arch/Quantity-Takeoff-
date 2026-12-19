@@ -1,34 +1,57 @@
 """As "Referências" do sistema como último recurso, em prancha sem legenda e sem nenhuma amostra.
 
-São imagens pequenas da legenda de um projeto antigo. Cada desenho solto da planta é comparado com
-elas, sem giro e no mesmo tamanho. É só uma pista: a confiança fica baixa e tudo vai para revisão.
+São imagens pequenas da legenda de um projeto antigo, guardadas no banco (tabela reference_symbols).
+Cada desenho solto da planta é comparado com elas, sem giro e no mesmo tamanho. É só uma pista: a
+confiança fica baixa e tudo vai para revisão.
 """
 from functools import lru_cache
-import json
-from pathlib import Path
+import sqlite3
 
 import cv2
 import numpy as np
 
+from .. import db as banco
 from ..sheet import Grid
 from ..signature import _runs, derived
 from . import legend
 
-PASTA = Path(__file__).resolve().parent.parent/'static'/'reference_library'
+BANCO = None                                   # Caminho do banco; sem ele, as imagens que vêm com o programa.
 LADO, MINIMO, TETO = 44, .92, .70              # Quadro em pontos de imagem, semelhança mínima e confiança máxima.
 TAMANHO = (6., 45.)                            # Maior lado de um símbolo na planta, em pontos.
 MAXIMO = 40                                    # Por equipamento: acima disso o desenho é de outra coisa.
 # Equipamentos que só se distinguem pelas letras de dentro; os módulos dividem o mesmo desenho.
-LETRAS = {'SDAI-004': 'AV', 'SDAI-006': 'PS', 'SDAI-008': 'MC', 'SDAI-009': 'MR', 'SDAI-010': 'MM'}
-MESMO_DESENHO = {'SDAI-009': 'SDAI-008', 'SDAI-010': 'SDAI-008'}
+# O Módulo de comando vale para o de sirenes (MC) e para o relé (MR), que têm a mesma função.
+LETRAS = {'SDAI-004': ('AV',), 'SDAI-006': ('PS',), 'SDAI-008': ('MC', 'MR'), 'SDAI-010': ('MM',)}
+MESMO_DESENHO = {'SDAI-010': 'SDAI-008'}
+
+
+def usar(caminho):
+    """As Referências passam a vir deste banco."""
+    global BANCO
+    BANCO = str(caminho)
+    _biblioteca.cache_clear()
+
+
+def _lista():
+    """[(equipamento, disciplina, PNG)] das Referências: do banco ou, sem ele, das que vêm com o programa."""
+    if BANCO:
+        try:
+            db = sqlite3.connect(f'file:{BANCO}?mode=ro', uri=True)
+            try:
+                linhas = db.execute('SELECT id,discipline,png FROM reference_symbols ORDER BY id').fetchall()
+            finally:
+                db.close()
+            if linhas:
+                return linhas
+        except sqlite3.Error:
+            pass
+    return [(e['id'], e['discipline'], (banco.REFERENCIAS/e['image']).read_bytes())
+            for e in banco.reference_symbols() if (banco.REFERENCIAS/e['image']).is_file()]
 
 
 def imagem(equipamento):
     """PNG da referência de um equipamento, ou None."""
-    try:
-        return (PASTA/'amostras'/f'{equipamento}.png').read_bytes()
-    except OSError:
-        return None
+    return next((png for id, _, png in _lista() if id == equipamento), None)
 
 
 def _quadro(tinta):
@@ -59,17 +82,17 @@ def _tinta(equipamento):
 @lru_cache(maxsize=1)
 def _biblioteca():
     """[(equipamento, letras, [(proporção, quadro)…])]: os quatro giros, com a área cheia e só com o contorno dela."""
-    manifesto, saida = json.loads((PASTA/'manifesto.json').read_text('utf-8')), []
-    for item in manifesto['symbols']:
-        if item['discipline'] != 'SDAI':
+    saida = []
+    for id, disciplina, _ in _lista():
+        if disciplina != 'SDAI':
             continue
         try:
-            tinta, proporcao = _tinta(MESMO_DESENHO.get(item['id'], item['id']))
+            tinta, proporcao = _tinta(MESMO_DESENHO.get(id, id))
         except (TypeError, ValueError, cv2.error):
             continue                           # Imagem ausente ou sem desenho.
         cheio = cv2.erode(tinta.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
         formas = [tinta]+([tinta & ~(cv2.erode(tinta.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)] if cheio.any() else [])
-        saida.append((item['id'], LETRAS.get(item['id']),
+        saida.append((id, LETRAS.get(id),
                       [(1/proporcao if giro % 2 else proporcao, _quadro(np.rot90(forma, giro).copy())) for forma in formas for giro in range(4)]))
     return saida
 
@@ -101,7 +124,7 @@ def procurar(folha):
         possiveis = [(e, letras, formas) for e, letras, giros in _biblioteca() if (formas := [f for p, f in giros if .85 <= proporcao/p <= 1.18])]
         if any(letras for _, letras, _ in possiveis):
             textos = {p['text'].strip().upper() for p in folha.words_within(quadro[:2]-1, quadro[2:]+1)}
-            possiveis = [p for p in possiveis if not p[1] or p[1] in textos]
+            possiveis = [p for p in possiveis if not p[1] or set(p[1]) & textos]
         if not possiveis:
             continue
         lado, centro, melhor = max(largura, altura), (quadro[:2]+quadro[2:])/2, None

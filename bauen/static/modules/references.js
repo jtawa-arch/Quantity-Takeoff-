@@ -3,8 +3,6 @@ import {register,useActions} from './registry.js';
 const {api,loadFile,modal,renderFiles,run,toast}=useActions(["api", "loadFile", "modal", "renderFiles", "run", "toast"]);
 export function initialize(){
 register({openReferenceSheets});
-// Catalog extracted from the supplied drawings. This viewer does not certify counts.
-$('referencesBtn').onclick=()=>window.open('/static/reference_library/index.html','_blank','noopener');
 
 // Technical sheets are unlabelled references, never a source of automatic quantities.
 async function openReferenceSheets(){

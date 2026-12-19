@@ -43,9 +43,49 @@ def connect(path):
         raise
     finally: db.close()
 
+# Referências: imagens de símbolos de legendas antigas, que vêm com o programa e vão para o banco na
+# instalação. Não ficam na página: o sistema usa como último recurso e como exemplo para a IA.
+REFERENCIAS = Path(__file__).resolve().parent/'referencias'
+
 def reference_symbols():
-    manifest=Path(__file__).resolve().parent/'static'/'reference_library'/'manifesto.json'
+    manifest=REFERENCIAS/'manifesto.json'
     return json.loads(manifest.read_text(encoding='utf-8')).get('symbols',[]) if manifest.is_file() else []
+
+# Equipamentos do catálogo que viraram um só: {antigo: o que fica}. O módulo relé tem a mesma função
+# do módulo de comando de sirenes; os dois são o Módulo de comando.
+JUNTADOS = {'SDAI-009': 'SDAI-008'}
+RENOMEADOS = {'SDAI-008': ('Módulo de comando de sirenes', 'Módulo de comando')}
+TABELAS_COM_EQUIPAMENTO = ('marks','symbol_templates','pilot_labels','nomenclature_rules','legend_links','survey_opinions')
+
+def juntar(db):
+    """Passa tudo dos equipamentos juntados para o que fica e tira o antigo do catálogo. Vai para o Histórico."""
+    for antigo,novo in JUNTADOS.items():
+        if not db.execute('SELECT 1 FROM catalog WHERE id=?',(antigo,)).fetchone():continue
+        projetos={r[0] for r in db.execute('SELECT DISTINCT f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.category_id=?',(antigo,))}
+        for tabela in ('symbol_templates','pilot_labels','nomenclature_rules','legend_links'):
+            projetos|={r[0] for r in db.execute(f'SELECT DISTINCT project_id FROM {tabela} WHERE category_id=?',(antigo,))}
+        for tabela in TABELAS_COM_EQUIPAMENTO:
+            db.execute(f'UPDATE {tabela} SET category_id=? WHERE category_id=?',(novo,antigo))
+        for r in db.execute('SELECT id,compatible_categories FROM nomenclature_rules').fetchall():
+            lista=json.loads(r['compatible_categories'] or '[]')
+            if antigo in lista:
+                db.execute('UPDATE nomenclature_rules SET compatible_categories=? WHERE id=?',(json.dumps(list(dict.fromkeys(novo if c==antigo else c for c in lista))),r['id']))
+        db.execute('DELETE FROM catalog WHERE id=?',(antigo,))
+        for projeto in sorted(projetos):
+            audit(db,projeto,'catalog.merge',antigo,{'equipamento':antigo},{'equipamento':novo},author='Sistema',
+                  reason='Módulo relé e Módulo de comando de sirenes têm a mesma função: agora são o Módulo de comando.')
+    for id,(antes,depois) in RENOMEADOS.items():
+        db.execute('UPDATE catalog SET name=? WHERE id=? AND name=?',(depois,id,antes))
+
+def referencias(db):
+    """Grava no banco as Referências que vêm com o programa e ainda não estão lá."""
+    for entry in reference_symbols():
+        imagem=REFERENCIAS/entry['image']
+        if entry['id'] in JUNTADOS or not imagem.is_file():continue
+        db.execute('INSERT OR IGNORE INTO reference_symbols(id,discipline,name,png,info) VALUES(?,?,?,?,?)',
+                   (entry['id'],entry['discipline'],entry['name'],imagem.read_bytes(),
+                    json.dumps({k:v for k,v in entry.items() if k not in ('id','discipline','name','image')},ensure_ascii=False)))
+        db.execute('UPDATE reference_symbols SET name=? WHERE id=? AND name<>?',(entry['name'],entry['id'],entry['name']))
 
 # Colunas criadas depois da primeira versão: entram sem mexer no que já está salvo.
 ADDED = {'audit':{'author':"TEXT NOT NULL DEFAULT 'Usuário'",'reason':'TEXT','run_id':'TEXT'},
@@ -135,6 +175,8 @@ def schema(db):
       project_id TEXT NOT NULL REFERENCES projects(id),chave TEXT NOT NULL,texto TEXT NOT NULL,
       category_id TEXT REFERENCES catalog(id),sugestao_json TEXT NOT NULL DEFAULT '{}',
       created TEXT NOT NULL,updated TEXT NOT NULL,PRIMARY KEY(project_id,chave));
+    CREATE TABLE IF NOT EXISTS reference_symbols(id TEXT PRIMARY KEY,discipline TEXT NOT NULL,name TEXT NOT NULL,
+      png BLOB NOT NULL,info TEXT NOT NULL DEFAULT '{}');
     ''')
     # Additive upgrade: existing decisions, primary keys and audit stay intact.
     for table,columns in ADDED.items():
@@ -156,8 +198,11 @@ def init(path):
         palette={'SDAI':'#e54848','SCA':'#cc35cd','CFTV':'#0891b2',
                  'TELECOM':'#8b5cf6','INFRAESTRUTURA':'#64748b'}
         for entry in reference_symbols():
+            if entry['id'] in JUNTADOS:continue
             db.execute('INSERT OR IGNORE INTO catalog(id,discipline,name,color) VALUES(?,?,?,?)',
                        (entry['id'],entry['discipline'],entry['name'],palette.get(entry['discipline'],'#64748b')))
+        juntar(db)
+        referencias(db)
 
 def audit(db, project, action, entity, before=None, after=None, author=USER, reason=None, run=None):
     """Evento do Histórico: quem fez, quando e por quê. ``run`` agrupa os de um levantamento automático."""

@@ -5,10 +5,8 @@ export function initialize(){
 register({closeQuickMenus,executeQuickAction,openQuickActions,paintQuickActions,positionQuickMenu});
 'use strict';
 // Ctrl+K: the same actions and names of the screen. Each one presses its button; the ones without a button call a function.
+// Projects, new project and plant import stay only in the side panel: there they are always one click away.
 const quickActions=[
- ['Projetos e arquivos','Abrir fechar painel projeto planta','railProject'],
- ['Novo projeto','Criar levantamento obra','newProject'],
- ['Importar planta','Arquivo PDF CAD DWG DXF','uploadBtn'],
  ...($('sheetsBtn')?[['Importar do acervo','Plantas técnicas de referência','sheetsBtn']]:[]),
  ['Levantamento automático','Contar sozinho legenda agentes IA revisar resumo desfazer','surveyBtn'],
  ['Marcar equipamentos','Contagem manual adicionar ponto',()=>mode('count'),'C'],
@@ -17,7 +15,6 @@ const quickActions=[
  ['Precisão','Sensibilidade limiar confiança motor gabarito acertos falsos positivos omissões recall avaliação','qualityBtn'],
  ['Áreas excluídas','Legenda carimbo detalhe excluir zona','zonesBtn'],
  ['Meus símbolos','Biblioteca amostras ensinadas modelos','symbolsBtn'],
- ['Referências','Legendas simbologia','referencesBtn'],
  ['Cadastrar equipamento','Adicionar categoria catálogo','newCategory'],
  ['Gerenciar plantas e projetos','Renomear remover arquivar restaurar arquivo','manageFilesBtn'],
  ['Detalhes do arquivo','Informações critérios layers SHA localizar texto','infoBtn'],

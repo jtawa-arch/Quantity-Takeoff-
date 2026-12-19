@@ -86,7 +86,7 @@ class AgenteTest(Caso):
             if atribuido == 'SDAI-003':
                 return dict(equipamento='nenhum', resultado='rejeitado', confianca=3, motivo='É uma porta')
             if atribuido == 'SDAI-004':
-                return dict(equipamento='SDAI-009', resultado='rejeitado', confianca=5, motivo='Quadrado com R')
+                return dict(equipamento='SDAI-008', resultado='rejeitado', confianca=5, motivo='Quadrado com R')
             if atribuido == 'SDAI-005':
                 return dict(equipamento='SDAI-005', resultado='valido', confianca=70, motivo='Parece a central.')
             return dict(equipamento=atribuido, resultado='valido', confianca=97, motivo='Círculo com S')
@@ -94,7 +94,7 @@ class AgenteTest(Caso):
         marcas = {m['category_id']: m for m in self.marcas(self.arquivo)}
         parecer = {k: (m['status'], m['attrs']['survey']['motivo']) for k, m in marcas.items()}
         self.assertEqual(parecer['SDAI-003'], ('rejected', 'É uma porta.'))
-        self.assertEqual(parecer['SDAI-004'], ('pending', 'Para o agente, é Módulo relé. Quadrado com R.'))
+        self.assertEqual(parecer['SDAI-004'], ('pending', 'Para o agente, é Módulo de comando. Quadrado com R.'))
         self.assertEqual(parecer['SDAI-005'][0], 'pending')
         self.assertEqual(parecer['SDAI-001'][0], 'confirmed')
         self.assertEqual(r['resumo']['etapas']['validador']['comparacao']['diferentes'], 2)

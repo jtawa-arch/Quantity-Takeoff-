@@ -61,6 +61,7 @@ def validar(candidatos, contexto):
         planta = contexto['plantas'][chave]
         progress(5+90*n/len(folhas), f"Conferindo {planta['nome']}…")
         _ja_marcados(grupo, planta, contexto)
+        _quase_iguais(grupo)
         _mesmo_lugar(grupo, planta, contexto)
         _desenho(grupo, planta, contexto, moldes)
         _posicao(grupo, planta)
@@ -112,6 +113,14 @@ def _ja_marcados(grupo, planta, contexto):
             p.anota(REJEITADO, 'sobreposto', f"Está em cima de {nome(contexto, outra['equipamento'])}, que você já {'confirmou' if outra['status'] == 'confirmed' else 'marcou'}.")
         elif outra:
             p.anota(SUSPEITO, 'sobreposto', f"Há uma marcação pendente de {nome(contexto, outra['equipamento'])} neste mesmo lugar.")
+
+
+def _quase_iguais(grupo):
+    """Desenho completo com traço a mais em volta: as regras não sabem se é o vizinho encostado ou outro símbolo."""
+    for p in grupo:
+        if p.candidato['medidas'].get('quase'):
+            p.anota(SUSPEITO, 'quase-igual', 'Tem o desenho completo do símbolo, mas com traços a mais em volta: '
+                                             'confira se é o mesmo equipamento ou outro símbolo encostado.', .60)
 
 
 def _mesmo_lugar(grupo, planta, contexto):

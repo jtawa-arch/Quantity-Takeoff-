@@ -138,6 +138,9 @@ def _descricao(candidato, contexto, folha):
         item = ((planta.get('leitura') or {}).get('blocos') or {}).get(medidas['bloco'])
         if item:
             linhas.append(f'Esse bloco aparece na legenda como: {item[1]}')
+    if medidas.get('quase'):
+        linhas.append('O desenho do símbolo está completo no círculo, mas há traços a mais em volta: pode ser outro símbolo '
+                      'encostado (conta) ou um símbolo diferente que contém este desenho (não conta).')
     if etiqueta:
         linhas.append(f"Etiqueta ao lado: {etiqueta['codigo']}")
         if etiqueta['equipamentos']:

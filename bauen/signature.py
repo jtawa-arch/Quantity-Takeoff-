@@ -615,35 +615,45 @@ def _find(model, sheet, min_score, region, scales):
     return Matches(_decide(model, sheet, accepted, check, min_score, report), report)
 
 
+# "Quase igual": o desenho inteiro da amostra está lá, mas há traço a mais dentro do quadro. Pode
+# ser um símbolo vizinho encostado (avisador sobre acionador) ou outro símbolo que contém este.
+# Não é achado: vai à parte, em ``report['quase']``, para quem chamou mandar conferir.
+NEAR_COVERAGE, NEAR_PRECISION, NEAR_SCORE = .97, .80, .80
+
+
 def _decide(model, sheet, accepted, check, min_score, report):
     """Pontua, confere o texto interno e deixa uma só ocorrência por lugar."""
-    candidates, conflicts = [], []
+    candidates, conflicts, almost = [], [], []
     clean = .975 if min_score >= .86 else .975-(.86-min_score)*.6
     for a, b, coverage, precision, error, seen in accepted:
         scale = abs(a)
         centre = np.array([b.real, b.imag])
-        if precision < clean:
+        if precision < clean and not (coverage >= NEAR_COVERAGE and precision >= NEAR_PRECISION):
             conflicts.append(centre)
             continue
         angle = math.degrees(math.atan2(a.imag, a.real)) % 360
         angle = round(angle/90)*90 % 360 if abs(angle-round(angle/90)*90) < .5 else angle
         relative = min(1., error/float(check.tolerance(np.array([scale]))[0]))
         score = .60*coverage+.30*precision+.10*(1-relative**2)-min(.09, .1*abs(math.log(scale)) if abs(scale-1) > .02 else 0)
-        candidates.append([score, centre, angle, scale, coverage, precision, error, (a, b, seen)])
-    candidates.sort(key=lambda c: (-round(c[0], 3), min(c[2], 360-c[2])))
+        (candidates if precision >= clean else almost).append([score, centre, angle, scale, coverage, precision, error, (a, b, seen)])
+    order = lambda c: (-round(c[0], 3), min(c[2], 360-c[2]))
+    candidates.sort(key=order)
+    almost.sort(key=order)
     background = model.background
     others = ~_tone_table(model, sheet)[np.unique(model.tone)].any(axis=0)
-    out, places, kept = [], np.empty((0, 2)), []
+    out, near_out, places, kept = [], [], np.empty((0, 2)), []
     radius = max(1.2, .35*2*float(model.half.min()))
     reported = np.empty((0, 2))
-    for score, centre, angle, scale, coverage, precision, error, found in candidates:
+
+    def judge(score, centre, angle, scale, found, floor):
+        """A nota final no lugar, ou None quando o lugar já é de outro achado ou o desenho é outro."""
         apart = np.hypot(*(places-centre).T)
         if len(places) and apart.min() < radius*min(1.5, max(.6, scale)):
-            continue
+            return None
         # O mesmo desenho lido em outro giro usa traços que já são de um achado melhor.
         touching = np.flatnonzero(apart < model.diagonal*scale)
         if len(touching) and check.shared(found, [kept[i] for i in touching]) > .5:
-            continue
+            return None
         half = model.half*scale
         if abs(math.sin(math.radians(angle))) > .7:
             half = half[::-1]
@@ -651,28 +661,52 @@ def _decide(model, sheet, accepted, check, min_score, report):
         if words != model.words:
             if words and not set(words) & set(model.words):
                 conflicts.append(centre)       # Mesmo contorno com outra letra é outro equipamento.
-                continue
+                return None
             score -= .12                       # Sem a letra da amostra: precisa de conferência.
         if abs(_painted(sheet, others, centre[None], half[None])[0]-background) > .2:
             score -= .12                       # Mesmo contorno com outro fundo costuma ser outro equipamento.
-        if score < min_score:
+        return score if score >= floor else None
+
+    def row(score, centre, angle, scale, coverage, precision, error):
+        return {'x': round(float(centre[0])/sheet.width, 7), 'y': round(float(centre[1])/sheet.height, 7),
+                'score': round(float(min(1., score)), 4), 'coverage': round(float(coverage), 4),
+                'precision': round(float(precision), 4), 'angle': round(angle, 2), 'scale': round(float(scale), 4),
+                'error_pt': round(float(error), 3), 'size_pt': round(float(2*model.half.max()*scale), 2),
+                'method': 'vector-signature', 'engine': ENGINE}
+
+    for score, centre, angle, scale, coverage, precision, error, found in candidates:
+        score = judge(score, centre, angle, scale, found, min_score)
+        if score is None:
             continue
         places = np.vstack([places, centre])
         kept.append(found)
-        out.append({'x': round(float(centre[0])/sheet.width, 7), 'y': round(float(centre[1])/sheet.height, 7),
-                    'score': round(float(min(1., score)), 4), 'coverage': round(float(coverage), 4),
-                    'precision': round(float(precision), 4), 'angle': round(angle, 2), 'scale': round(float(scale), 4),
-                    'error_pt': round(float(error), 3), 'size_pt': round(float(2*model.half.max()*scale), 2),
-                    'method': 'vector-signature', 'engine': ENGINE})
+        out.append(row(score, centre, angle, scale, coverage, precision, error))
         if len(out) >= MAX_RESULTS:
             report['truncated'] = True
+            break
+    out = _one_size(out, model, sheet)
+    # Os quase iguais só onde não há achado, e no tamanho em que a planta usa o símbolo.
+    sizes = [m['scale'] for m in out]
+    for score, centre, angle, scale, coverage, precision, error, found in almost:
+        if not (CLOSE_SCALES[0] <= scale <= CLOSE_SCALES[1] or any(abs(scale/s-1) <= .05 for s in sizes)):
+            conflicts.append(centre)
+            continue
+        score = judge(score, centre, angle, scale, found, NEAR_SCORE)
+        if score is None:
+            conflicts.append(centre)
+            continue
+        places = np.vstack([places, centre])
+        kept.append(found)
+        near_out.append(dict(row(score, centre, angle, scale, coverage, precision, error), near=True))
+        if len(near_out) >= MAX_RESULTS:
             break
     for centre in conflicts:
         near = np.vstack([places, reported])
         if not len(near) or np.hypot(*(near-centre).T).min() >= radius:
             reported = np.vstack([reported, centre])
     report['rejected_by_context'] = len(reported)
-    return _one_size(out, model, sheet)
+    report['quase'] = near_out
+    return out
 
 
 def _one_size(found, model, sheet):

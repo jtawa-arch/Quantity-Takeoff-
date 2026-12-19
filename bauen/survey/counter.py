@@ -20,6 +20,7 @@ from . import contracts, legend, library, names, references
 
 NOME, VERSAO = contracts.REGRA, 'contador-regras-1'
 FONTES = {'amostra': 'de Meus símbolos', 'legenda': 'da legenda', 'referencia': 'das Referências'}
+QUASE_TETO = .85                     # Confiança máxima de um quase igual: abaixo da sensibilidade, para o Inspetor conferir.
 # Confiança de cada forma de reconhecer um bloco do DXF.
 BLOCO = {'classificado': .99, 'legenda': .97, 'etiqueta': .92, 'nome': .90, 'abreviado': .78}
 
@@ -68,7 +69,7 @@ def _pdf(planta, biblioteca, opcoes):
     # tamanho e, por fim, em tons parecidos, porque há legendas copiadas de outro arquivo.
     ordem = sorted(range(len(simbolos)), key=lambda k: (not modelos[k].usable or not modelos[k].distinctive, k))
     fila, razoes, sobras, avisos = [(k, 0) for k in ordem], {}, {}, []
-    achados, feitas, vezes = {}, 0, {}
+    achados, feitas, vezes, quase = {}, 0, {}, {}
     while fila:
         (k, repete), fila = fila[0], fila[1:]
         simbolo, modelo, nome = simbolos[k], modelos[k], nomes.get(simbolos[k]['equipamento'], 'Símbolo')
@@ -93,6 +94,8 @@ def _pdf(planta, biblioteca, opcoes):
             avisos.append(f'{nome}: muitos desenhos iguais; a lista foi cortada.')
         onde = [_ignorada(planta, a['x'], a['y']) for a in encontrados]
         achados[k] = [a for a, o in zip(encontrados, onde) if not o]
+        # Desenho completo com traço a mais em volta: não é achado, mas vai para o Inspetor conferir.
+        quase[k] = [dict(a, quase=True) for a in encontrados.report.get('quase') or () if not _ignorada(planta, a['x'], a['y'])]
         sobras.setdefault(k, Counter(o for o in onde if o))
         vezes[k] = repete
         if simbolo['fonte'] == 'legenda' and modelo.usable:
@@ -101,7 +104,7 @@ def _pdf(planta, biblioteca, opcoes):
             elif achados[k] and modelo.distinctive and not repete:
                 razoes.setdefault(origem, float(np.median([a['scale'] for a in achados[k]])))
     ignorados = sum(sobras.values(), Counter())
-    achados = [(simbolos[k], dict(achado, tentativa=vezes[k])) for k in ordem for achado in achados.get(k, ())]
+    achados = [(simbolos[k], dict(achado, tentativa=vezes[k])) for k in ordem for achado in [*achados.get(k, ()), *quase.get(k, ())]]
     if not simbolos:
         achados = _das_referencias(planta, folha, nomes, ignorados)
         avisos.append('Sem legenda lida nesta planta e sem amostras no projeto. Ensine um símbolo com "Buscar iguais" e rode de novo.')
@@ -115,20 +118,25 @@ def _pdf(planta, biblioteca, opcoes):
     for k, lugar in enumerate(lugares):
         palavra, distancia = donos.get(k, (None, 0))
         etiqueta = palavra and _etiqueta(palavra, distancia, regras, tamanho)
+        achado_de_verdade = any(not a.get('quase') for _, a in lugar[3])
         for simbolo, achado in lugar[3]:
             confere = etiqueta and simbolo['equipamento'] in etiqueta['equipamentos']
-            referencia = simbolo['fonte'] == 'referencia'
-            if achado['score'] < minimo and not confere and not referencia:
+            referencia, quase_igual = simbolo['fonte'] == 'referencia', bool(achado.get('quase'))
+            if quase_igual and achado_de_verdade:
+                continue                       # O lugar já tem um achado: o quase igual não acrescenta nada.
+            if achado['score'] < minimo and not confere and not referencia and not quase_igual:
                 continue
             fonte = FONTES[simbolo['fonte']]
             if simbolo['fonte'] == 'legenda' and (simbolo['planta'], simbolo['pagina']) != (planta['id'], planta['pagina']):
                 fonte = 'da legenda de outra planta'
             numero += 1
             saida.append(_candidato(
-                planta, numero, equipamento=simbolo['equipamento'], x=achado['x'], y=achado['y'], confianca=achado['score']+(labels.BONUS if confere else 0),
+                planta, numero, equipamento=simbolo['equipamento'], x=achado['x'], y=achado['y'],
+                confianca=min(achado['score'], QUASE_TETO) if quase_igual else achado['score']+(labels.BONUS if confere else 0),
                 metodo='vetor' if achado['method'] == 'vector-signature' else 'imagem', simbolo=simbolo['id'], etiqueta=etiqueta,
-                medidas={'fonte': simbolo['fonte'], **{n: achado[n] for n in ('angle', 'scale', 'size_pt', 'coverage', 'precision', 'score', 'method', 'engine', 'tentativa') if n in achado}},
+                medidas={'fonte': simbolo['fonte'], **{n: achado[n] for n in ('angle', 'scale', 'size_pt', 'coverage', 'precision', 'score', 'method', 'engine', 'tentativa', 'quase') if n in achado}},
                 motivo=('Desenho parecido com a referência do sistema; a planta não tem legenda lida nem amostra deste símbolo' if referencia
+                        else f"Desenho completo do símbolo {fonte}, com traços a mais em volta (outro símbolo encostado ou um símbolo diferente)" if quase_igual
                         else f"Desenho igual ao símbolo {fonte}, semelhança de {achado['score']:.0%}")+(f". A etiqueta {etiqueta['codigo']} confere." if confere else '.')))
     for campos, onde in _so_etiqueta(folha, regras, lugares, usadas, planta, biblioteca):
         if onde:
@@ -158,7 +166,7 @@ def _das_referencias(planta, folha, nomes, ignorados):
 def _um_por_lugar(achados, tamanho):
     """O mesmo equipamento achado por dois desenhos da biblioteca conta uma vez, com a melhor nota."""
     saida = []
-    for simbolo, achado in sorted(achados, key=lambda a: -a[1]['score']):
+    for simbolo, achado in sorted(achados, key=lambda a: (bool(a[1].get('quase')), -a[1]['score'])):
         x, y, raio = achado['x']*tamanho[0], achado['y']*tamanho[1], max(3.5, NEAR*achado['size_pt'])
         if not any(s['equipamento'] == simbolo['equipamento'] and math.hypot(x-a['x']*tamanho[0], y-a['y']*tamanho[1]) < max(raio, NEAR*a['size_pt'])
                    for s, a in saida):

@@ -153,7 +153,7 @@ def _atributos(marca, candidato, parecer, decisao, run, chave):
     """Atributos da marcação: os do bloco, as medidas do achado e o parecer do levantamento."""
     proprios = {k: v for k, v in marca['attrs'].items() if k not in cad_search.OWN} if marca and marca['source'] == 'cad' else (
         dict(marca['attrs']) if marca else {})
-    medidas = {k: v for k, v in candidato['medidas'].items() if k in ('score', 'method', 'engine', 'angle', 'scale', 'size_pt', 'coverage', 'precision')}
+    medidas = {k: v for k, v in candidato['medidas'].items() if k in ('score', 'method', 'engine', 'angle', 'scale', 'size_pt', 'coverage', 'precision', 'quase')}
     rotulo = _rotulo(candidato)
     if rotulo:
         proprios['nomenclature_validation'] = rotulo

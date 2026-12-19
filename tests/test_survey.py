@@ -280,6 +280,18 @@ class ExecucaoTest(Caso):
         self.assertEqual([(p['nome'], p['paginas']) for p in lista['pavimentos']], [('Térreo', 1), ('Pavimento 1', 1)])
         self.assertEqual(len(lista['anteriores']), 2)
 
+    def test_a_symbol_with_a_neighbour_touching_goes_to_the_inspector(self):
+        # Avisador com uma caixa encostada embaixo: o desenho está inteiro, mas há traço a mais no quadro.
+        arquivo = self.importar('TER.pdf', plantas.planta(PONTOS+[('avisador', 450, 300), ('caixa', 450, 311)]))
+        r = self.levantar()
+        self.assertEqual(self.por_equipamento(arquivo, 'confirmed'), {'SDAI-001': 4, 'SDAI-003': 1, 'SDAI-004': 1, 'SDAI-005': 1})
+        [quase] = [m for m in self.marcas(arquivo) if m['status'] == 'pending']
+        parecer = quase['attrs']['survey']
+        self.assertEqual((quase['category_id'], round(quase['x']*plantas.LARGURA), parecer['regras']), ('SDAI-004', 450, ['quase-igual']))
+        self.assertIn('traços a mais em volta', parecer['motivo'])
+        self.assertEqual((quase['attrs']['quase'], parecer['confianca']), (True, .6))
+        self.assertEqual(r['resumo']['total']['revisar'], 1)
+
     def test_a_sheet_without_legend_uses_the_legend_of_the_others(self):
         self.importar('SDAI-EX-1005-TER-R00.pdf', TERREO)
         sem = self.importar('SDAI-EX-1006-PV1-R00.pdf', plantas.planta([('detector', 200, 200), ('detector', 400, 200)], legenda=()))
@@ -313,10 +325,10 @@ class ExecucaoTest(Caso):
         self.assertEqual((planta['ignorados'], {i['bloco']: i['quantidade'] for i in planta['sem_equipamento']}), ({'legenda': 3}, {'CADEIRA': 1, 'XYZ': 2}))
         # O usuário diz o que é um bloco XYZ: o outro entra no próximo levantamento.
         xyz = [m for m in self.marcas(arquivo) if m['block'] == 'XYZ']
-        self.mudar(xyz[0], category_id='SDAI-009', status='confirmed')
+        self.mudar(xyz[0], category_id='SDAI-010', status='confirmed')
         self.levantar()
         outro = next(m for m in self.marcas(arquivo) if m['id'] == xyz[1]['id'])
-        self.assertEqual((outro['category_id'], outro['status']), ('SDAI-009', 'confirmed'))
+        self.assertEqual((outro['category_id'], outro['status']), ('SDAI-010', 'confirmed'))
 
     def test_labels_of_the_project_point_to_missing_symbols(self):
         self.post(f'/projects/{self.projeto}/nomenclature-rules', dict(pattern='DF-#', category_id='SDAI-001', family='SDAI'))

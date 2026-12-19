@@ -40,8 +40,8 @@ PERFIS = {
     'SDAI-005': [('CENTRAL', {'ALARME'}, OUTRO | {'VESDA'}), ('PAINEL', {'ALARME'}, OUTRO | {'VESDA', 'COMANDO'})],
     'SDAI-006': [('FONTE', set(), {'HIDRANTE', 'EMERGENCIA'})],
     'SDAI-007': [('PAINEL', {'VESDA'}, set()), ('CENTRAL', {'VESDA'}, set()), ('DETECTOR', {'VESDA'}, set()), ('VESDA', set(), set())],
-    'SDAI-008': [('MODULO', {'COMANDO'}, {'RELE', 'MONITOR', 'ISOLADOR'})],
-    'SDAI-009': [('MODULO', {'RELE'}, {'ISOLADOR'})],
+    # Módulo de comando: o de sirenes e o relé têm a mesma função e são um equipamento só.
+    'SDAI-008': [('MODULO', {'COMANDO'}, {'MONITOR', 'ISOLADOR'}), ('MODULO', {'RELE'}, {'MONITOR', 'ISOLADOR'})],
     'SDAI-010': [('MODULO', {'MONITOR'}, {'RELE', 'COMANDO', 'ISOLADOR'})],
     'SDAI-011': [('DETECTOR', {'DUTO'}, {'VESDA'})]}
 

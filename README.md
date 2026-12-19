@@ -218,6 +218,11 @@ No Inspetor, cada recorte vai com um círculo verde em volta do ponto exato do a
 julga só o que está dentro dele. Assim, um achado que caiu num fio ou numa parede, ao lado de
 um símbolo de verdade, é rejeitado, em vez de ser confundido com o símbolo vizinho.
 
+O Contador também manda para a IA os **quase iguais**: lugares onde o desenho do símbolo está
+inteiro, mas há traço a mais em volta. Pode ser outro símbolo encostado (um avisador em cima de
+um acionador) ou um símbolo diferente que contém o mesmo desenho. A IA olha e decide; sem IA, o
+ponto fica para revisar, com o motivo "Desenho completo, com traços a mais em volta".
+
 O **Leitor de legenda** com IA ajuda quando a legenda chama um equipamento por outro nome
 ("DET. ÓPTICO ENDEREÇÁVEL", "SENSOR PONTUAL"): as regras continuam lendo a legenda, e a IA diz
 qual equipamento do catálogo é cada linha que elas não reconheceram, uma vez por planta. Nada do

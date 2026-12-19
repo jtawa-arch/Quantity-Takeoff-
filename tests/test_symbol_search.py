@@ -84,6 +84,25 @@ class VectorTests(SearchCase):
         part = search(entry(path), SAMPLE, entry(path), region=dict(x=0, y=.3, width=.5, height=.4))
         self.assertEqual(len(part), 3)
 
+    def test_complete_drawing_with_extra_ink_is_set_apart(self):
+        # O desenho inteiro com traço a mais não é achado; vai à parte, para alguém conferir.
+        def sirene(page, x, y):
+            page.draw_circle((x, y), 7, color=BLUE, width=.6)
+            page.draw_polyline([(x-4, y-3), (x+4, y-3), (x+2, y+1), (x-2, y+1), (x-4, y-3)], color=BLUE, width=.6)
+            page.draw_line((x-5, y-5), (x-8, y-8), color=BLUE, width=.6)
+            page.draw_line((x+5, y-5), (x+8, y-8), color=BLUE, width=.6)
+
+        def paint(page):
+            for x, y in ((50, 50), (120, 50), (190, 50), (250, 120)):
+                sirene(page, x, y)
+            page.draw_rect((113, 57, 127, 71), color=BLUE, width=.6)       # Outro símbolo encostado embaixo.
+            page.draw_rect((182, 42, 198, 58), color=BLUE, width=.6)       # Dentro de um quadrado: outro símbolo.
+        path = self.draw('stacked.pdf', 300, 200, paint)
+        found = search(entry(path), dict(x=40/300, y=40/200, width=20/300, height=20/200), entry(path))
+        self.near(found, 300, 200, [(50, 50), (250, 120)])
+        self.near(found.report['quase'], 300, 200, [(120, 50), (190, 50)])
+        self.assertTrue(all(m['near'] and m['coverage'] >= .97 and m['precision'] < .975 for m in found.report['quase']))
+
     def test_sample_from_another_drawing(self):
         origin = self.draw('origin.pdf', 200, 200, lambda p: glyph(p, 40, 40, grouped=True))
 

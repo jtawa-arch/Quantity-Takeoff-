@@ -8,7 +8,7 @@ const AGENT_NOTES={
  servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram (o que ela propõe espera a sua aprovação), sem o nome do projeto nem o dos arquivos. Ela usa o Gemini, do Google, no plano gratuito: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar ou ficar sem conexão, a etapa é feita por regras.'};
 const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
 const RULES={
- 'nao-encontrado':'Estava no levantamento anterior e não foi encontrado','excluido-antes':'Ponto que você já tinha excluído',sobreposto:'Em cima de outro equipamento',repetido:'Repetido no mesmo lugar','mesmo-lugar':'Dois equipamentos para o mesmo símbolo',
+ 'nao-encontrado':'Estava no levantamento anterior e não foi encontrado','excluido-antes':'Ponto que você já tinha excluído',sobreposto:'Em cima de outro equipamento',repetido:'Repetido no mesmo lugar','mesmo-lugar':'Dois equipamentos para o mesmo símbolo','quase-igual':'Desenho completo, com traços a mais em volta',
  'simbolo-incompativel':'Desenho mais parecido com outro equipamento','fora-da-planta':'Fora da área da planta','sem-simbolo':'Etiqueta sem símbolo ao lado','so-referencia':'Achado só pelas Referências',
  'outro-tamanho':'Tamanho diferente do da legenda','outro-tom':'Tamanho e cor diferentes dos da legenda',etiqueta:'Etiqueta de outro equipamento',quantidade:'Quantidade fora do esperado','sem-avisador':'Acionador sem avisador por perto'
 };

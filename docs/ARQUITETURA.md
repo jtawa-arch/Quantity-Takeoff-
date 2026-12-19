@@ -164,7 +164,10 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   Duvidosos (suspeito ou confiança abaixo de 70%) vão de novo, para `validador_revisao`, se sobrarem 30 s.
   Recusa do servidor (não ativado, desativado, limites, IA ocupada, sem conexão) vira `Indisponivel`, e o
   Inspetor é refeito por regras com o motivo no resumo. Cada recorte de candidato leva um círculo verde no ponto
-  exato (`agent._circular`), e as instruções mandam julgar só o que está dentro dele. Inspetor e Leitor usam o
+  exato (`agent._circular`), e as instruções mandam julgar só o que está dentro dele. Os quase iguais: `signature._decide` separa em
+  `report['quase']` os lugares com cobertura ≥ 97% e precisão entre 80% e o corte normal (traço a mais no quadro),
+  só no tamanho dos achados; `counter._pdf` os transforma em candidatos com `medidas.quase` e confiança até
+  `QUASE_TETO`, onde não há achado de verdade; `validator._quase_iguais` os deixa suspeitos e a IA decide. Inspetor e Leitor usam o
   servidor por padrão (`settings.DEFAULTS`); o Claude, pago, fica em `stages.OCULTOS`, fora da tela, e as telas não
   mostram valores. Nos testes, `QTO_COFRE=memoria` impede o uso da ativação real do computador. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
   `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.da_legenda` não ligou e que o usuário
@@ -371,8 +374,13 @@ O detalhe gráfico mantém sua trava/cache própria. Documentos PyMuPDF são abe
 por operação e não são compartilhados entre threads. As tarefas são locais e
 voláteis; não constituem fila durável ou infraestrutura para uso em rede.
 
-O pacote principal mantém uma única pasta de imagens de referência em
-`static/reference_library`. A pasta opcional `biblioteca_pranchas`, com manifesto,
+As imagens de referência (Referências) vêm em `bauen/referencias` (manifesto e PNGs, fora de
+`static`, então a página não as serve) e `db.referencias` as grava na tabela `reference_symbols`
+na instalação. `survey/references.py` lê do banco (`references.usar(dbpath)` em `create_app`) e,
+sem banco, da pasta. Não há botão nem página de Referências: elas servem ao último recurso do
+Contador e de exemplo para a IA. `db.JUNTADOS` junta equipamentos do catálogo: o Módulo relé
+(SDAI-009) virou o Módulo de comando (SDAI-008); `db.juntar` passa marcações, amostras, regras e
+legenda para o que ficou, na instalação e ao importar um .qto antigo, e grava `catalog.merge`. A pasta opcional `biblioteca_pranchas`, com manifesto,
 originais e prévias, é distribuída num ZIP separado. Ausência do complemento resulta
 em lista vazia, sem impedir a importação de arquivos do usuário.
 

@@ -135,7 +135,8 @@ def _layers(source, box, target, min_score, region, publish, scales=None, any_to
               'truncated': bool(vector is not None and vector.report['truncated']), 'warnings': [],
               'signature': model.signature if model.usable else None}
     if vector is not None:
-        report['vector_search'] = {k: v for k, v in vector.report.items() if k != 'signature'}
+        report['vector_search'] = {k: v for k, v in vector.report.items() if k not in ('signature', 'quase')}
+        report['quase'] = vector.report.get('quase', [])   # Desenho completo com traço a mais: para conferir.
         if vector and publish:
             publish(list(vector))
         pictures = _pictures(goal, max(2*model.half))

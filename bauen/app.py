@@ -20,7 +20,8 @@ from .tasks import register as register_tasks, partial, portion
 from .quality import register as register_quality
 from PIL import Image
 from werkzeug.exceptions import HTTPException
-from .db import connect, init, outdated, uid, now, audit, reference_symbols
+from .survey import references as survey_references
+from .db import connect, init, outdated, uid, now, audit
 from .scope import ACTIVE, Scope
 from .importers import pdf_import, dxf_import, convert_dwg, converter_status
 from .symbol_search import search, search_labelled
@@ -50,6 +51,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         logging.getLogger(__name__).exception('Backup automático do banco falhou.')
     if dbpath.exists() and outdated(dbpath):storage.create_backup(root)
     init(dbpath)
+    survey_references.usar(dbpath)              # As Referências ficam no banco, fora da página.
     app.config.update(MAX_CONTENT_LENGTH=100*1024*1024,TRUSTED_HOSTS=['localhost','127.0.0.1','[::1]'],
                       DB_PATH=dbpath,DATA_DIR=root,VERSION=__version__,SCOPE=scope)
     data_gate=threading.RLock()
@@ -226,8 +228,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
 
     @app.get('/')
     def index():
-        references=sum(entry['discipline'] in scope.disciplines for entry in reference_symbols())
-        return render_template('index.html',version=__version__,disciplines=scope.disciplines,references=references,sheets=len(reference_sheets()))
+        return render_template('index.html',version=__version__,disciplines=scope.disciplines,sheets=len(reference_sheets()))
 
     @app.get('/api/v1/health')
     def health():return jsonify(version=__version__,mode='local-single-user',dwg=converter_status())

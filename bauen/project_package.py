@@ -21,7 +21,7 @@ import tempfile
 import zipfile
 
 from . import __version__, storage
-from .db import audit, now, uid
+from .db import audit, juntar, now, uid
 
 FORMATO, MANIFESTO = 'bauen-qto-v1', 'projeto.json'
 NOVO, SUBSTITUIR, COPIA = 'novo', 'substituir', 'copia'
@@ -293,6 +293,7 @@ def importar(dbpath, root, fonte, modo):
                                 db.execute(f"INSERT INTO {t}({','.join(colunas)}) VALUES({','.join('?'*len(colunas))})", [r[k] for k in colunas])
                     except sqlite3.IntegrityError as erro:
                         raise PacoteInvalido('O projeto .qto tem dados incompletos ou referências quebradas.') from erro
+                    juntar(db)                 # Projeto de versão antiga: equipamentos juntados passam para o que ficou.
                     audit(db, projeto, 'project.import', projeto, after={'modo': modo, 'origem': Path(fonte).name, 'versao_do_app': manifesto.get('versao_do_app'),
                           'plantas': len(tabelas['files']), 'marcacoes': len(tabelas['marks']), 'avisos': avisos}, author='Sistema',
                           reason='Projeto importado de arquivo .qto.')
