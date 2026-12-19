@@ -24,7 +24,8 @@ Pedido: `POST https://ezrseogtydtjxfawtvxw.supabase.co/functions/v1/ia`, com `Au
 | `status` | Devolve o computador, o gasto do dia e do mês e os limites. Não chama a IA |
 | `validador` | Parecer sobre até 20 candidatos por chamada, com o modelo da etapa na tabela `config` (de início, `gemini-3.5-flash-lite`, com `gemini-3.6-flash` de reserva) |
 | `validador_revisao` | Igual ao `validador`, com o modelo de revisão (de início, `gemini-3.6-flash`, com `gemini-3.5-flash-lite` de reserva), para os suspeitos e os de confiança baixa |
-| `legenda`, `coerencia` | Respondem 501 por enquanto. Entram nas etapas 6 e 8 |
+| `legenda` | Leitor de legenda: diz qual equipamento do catálogo é cada linha da legenda que as regras do app não ligaram (até 30 por chamada; `gemini-3.5-flash-lite`, com `gemini-3.6-flash` de reserva; trocado com `admin.py config definir` porque o 3.6-flash passava de 60 s) |
+| `coerencia` | Responde 501 por enquanto. Entra na etapa 8 |
 
 Corpo do `validador`:
 
@@ -39,6 +40,17 @@ O app manda só esses dados. As instruções, o formato da resposta e o modelo f
 token não consegue usar a função para outra coisa. A resposta traz `pareceres` (`candidato`, `equipamento`,
 `resultado` = `valido` | `suspeito` | `rejeitado`, `confianca` de 0 a 100 e `motivo`), o `uso` com tokens e custo e a
 `situacao` atualizada. Se uma resposta da IA vier fora do formato, os candidatos afetados voltam como `suspeito`.
+
+Corpo da `legenda` (uma chamada por planta, só com as linhas que as regras não reconheceram):
+
+```json
+{ "etapa": "legenda", "versao_app": "0.19.0",
+  "equipamentos": { "SDAI-001": "Detector de fumaça" },
+  "itens": [ { "texto": "DET. ÓPTICO ENDEREÇÁVEL", "imagem": "<PNG em base64 do símbolo>" } ] }
+```
+
+A resposta traz `itens` (`item`, `equipamento` = código da lista ou `nenhum`, `confianca` de 0 a 100 e `motivo`).
+O que vier fora do formato volta como `nenhum`. O app só usa as ligações com confiança de 80 ou mais.
 
 Erros têm `erro` e `mensagem` em português, prontos para a tela:
 

@@ -55,6 +55,7 @@ async function main(){
  await p.locator('[data-stage=validador]').selectOption('servidor');
  assert.match(await text('surveyAgent'),/servidor BAUEN recebe recortes.*Gemini no plano grátis.*Google pode usar/);
  assert.doesNotMatch(await text('surveyAgent'),/serviço externo e pago/);
+ assert.deepEqual(await p.locator('[data-stage=leitor] option').allTextContents(),['Regras','Agente de IA (servidor)']);assert.equal(await p.locator('[data-stage=leitor]').inputValue(),'regras');
  await p.locator('#surveyCost').fill('90');await p.locator('.advanced-settings summary').click();await p.locator('#dialogSubmit').click();
  assert.equal(await p.locator('#surveyCost').isVisible(),true);assert.equal(await p.evaluate(()=>$('dialog').open),true);
  await p.locator('[data-stage=validador]').selectOption('regras');await p.locator('#surveyScope').selectOption({label:'Projeto inteiro (2 páginas)'});

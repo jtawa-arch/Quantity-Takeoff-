@@ -17,7 +17,7 @@ from bauen.signature import Matches
 
 H = {'X-Bauen-Client': '1'}
 # Ajustes de um projeto novo: o levantamento automático começa por regras.
-SETTINGS = dict(sensitivity=.86, threshold=.90, contador='regras', validador='regras', confirmador='regras', agente_segundos=120, agente_usd=1)
+SETTINGS = dict(sensitivity=.86, threshold=.90, contador='regras', validador='regras', confirmador='regras', leitor='regras', agente_segundos=120, agente_usd=1)
 SAMPLE = dict(x=48/400, y=48/300, width=24/400, height=34/300)
 
 

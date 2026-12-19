@@ -6,9 +6,9 @@
 
 import type { Banco } from './banco.ts';
 import {
-  custo, erro, ETAPAS_VALIDADOR, type Json, LIMITES, lerCorpo, lerPareceres, lerPedidoValidador, maxSaidaDo, paraClaude,
-  paraGemini, perguntaValidador, precoDoModelo, provedor, resposta, type Resultado, resultadoDoClaude, resultadoDoGemini, sha256,
-  tokenDoPedido, versaoDoApp,
+  custo, erro, ETAPAS_VALIDADOR, type Json, LIMITES, lerCorpo, lerItensLegenda, lerPareceres, lerPedidoLegenda, lerPedidoValidador,
+  maxSaidaDo, paraClaude, paraGemini, type Pergunta, perguntaLegenda, perguntaValidador, precoDoModelo, provedor, resposta,
+  type Resultado, resultadoDoClaude, resultadoDoGemini, sha256, tokenDoPedido, versaoDoApp,
 } from './porteiro.ts';
 
 export type Dependencias = {
@@ -28,7 +28,7 @@ const RECUSAS: Record<string, [number, string]> = {
   limite_mensal: [429, 'O limite mensal de uso da IA foi atingido. Fale com o administrador.'],
 };
 
-const ETAPAS_FUTURAS = ['legenda', 'coerencia'];
+const ETAPAS_FUTURAS = ['coerencia'];
 // Sobrecarga, cota esgotada ou falha passageira do fornecedor: vale tentar o modelo reserva.
 const TENTAR_RESERVA = [429, 500, 503, 504];
 // O Supabase encerra a função perto de 150 s. O principal tem até 60 s; o reserva, o que sobrar até 135 s.
@@ -68,14 +68,25 @@ export async function tratarIA(req: Request, deps: Dependencias): Promise<Respon
     return r?.ok ? resposta(200, { ok: true, situacao: situacao(r) }) : recusa(r);
   }
   if (ETAPAS_FUTURAS.includes(etapa)) return erro(501, 'etapa_futura', `A etapa "${etapa}" ainda não está disponível neste servidor.`);
-  if (!ETAPAS_VALIDADOR.includes(etapa)) return erro(400, 'pedido_invalido', 'Etapa desconhecida.');
-
-  const pedido = lerPedidoValidador(corpo);
-  if (typeof pedido === 'string') return erro(400, 'pedido_invalido', pedido);
-  const pergunta = perguntaValidador(pedido);
+  // Cada etapa lê o próprio pedido, monta a própria pergunta e confere a própria resposta.
+  let pergunta: Pergunta;
+  let ler: (r: Resultado) => Json;
+  if (ETAPAS_VALIDADOR.includes(etapa)) {
+    const pedido = lerPedidoValidador(corpo);
+    if (typeof pedido === 'string') return erro(400, 'pedido_invalido', pedido);
+    pergunta = perguntaValidador(pedido);
+    ler = (r) => lerPareceres(r, pedido.candidatos.length, pedido.equipamentos);
+  } else if (etapa === 'legenda') {
+    const pedido = lerPedidoLegenda(corpo);
+    if (typeof pedido === 'string') return erro(400, 'pedido_invalido', pedido);
+    pergunta = perguntaLegenda(pedido);
+    ler = (r) => lerItensLegenda(r, pedido.itens.length, pedido.equipamentos);
+  } else {
+    return erro(400, 'pedido_invalido', 'Etapa desconhecida.');
+  }
 
   // O teto de saída depende do modelo, que só se sabe na autorização: reserva pelo maior dos dois.
-  const teto = Math.max(maxSaidaDo('gemini-', pedido.candidatos.length), maxSaidaDo('claude-', pedido.candidatos.length));
+  const teto = Math.max(maxSaidaDo('gemini-', pergunta.candidatos), maxSaidaDo('claude-', pergunta.candidatos));
   const r = await autorizar({ p_tokens_entrada: pergunta.tokens, p_max_saida: teto });
   if (!r?.ok) return recusa(r);
   const usoId = r.uso_id, modelo = String(r.modelo), precos = (r.precos ?? {}) as Record<string, never>;
@@ -129,11 +140,11 @@ export async function tratarIA(req: Request, deps: Dependencias): Promise<Respon
     p_situacao: 'ok', p_modelo: resultado.modelo, p_tokens_entrada: resultado.uso.entrada, p_tokens_saida: resultado.uso.saida,
     p_tokens_cache_escrita: resultado.uso.cache_escrita, p_tokens_cache_leitura: resultado.uso.cache_leitura, p_custo: usd,
   });
-  const { pareceres, aviso } = lerPareceres(resultado, pedido.candidatos.length, pedido.equipamentos);
+  const lido = ler(resultado); // { pareceres, aviso } no validador; { itens, aviso } na legenda.
   const s = situacao(r); // Lida antes desta chamada: soma o custo dela.
   const mais = (k: string) => Math.round((Number(s[k]) + usd) * 1e4) / 1e4;
   return resposta(200, {
-    ok: true, etapa, pareceres, aviso,
+    ok: true, etapa, ...lido,
     uso: { modelo: resultado.modelo, ...resultado.uso, custo_usd: usd },
     situacao: { ...s, gasto_dia: mais('gasto_dia'), gasto_mes_computador: mais('gasto_mes_computador'), gasto_mes_total: mais('gasto_mes_total') },
   });

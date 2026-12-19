@@ -37,6 +37,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `requirements-agente.txt`, `INSTALAR_AGENTE.bat` | Pacote do agente de IA, opcional e fora da instalação comum |
 | `supabase/` | Servidor: migração das 4 tabelas, funções `ativar` e `ia` e seus testes; ver [a seção dele](#servidor-supabase) |
 | `bauen/servidor.py` | Cliente do servidor no app: ativação, token no Gerenciador de Credenciais do Windows, chamadas à função `ia` e a tela IA e ativação |
+| `bauen/survey/legenda_ia.py` | Leitor de legenda pela IA do servidor: linhas da legenda que as regras não ligaram ao catálogo, uma chamada por planta |
 | `bauen/survey/servidor_ia.py` | Inspetor pela IA do servidor: recortes do `agent.py`, lotes de até 20, revisão dos duvidosos e volta às regras |
 | `scripts/admin.py` | Administração do servidor, na máquina do admin: códigos, computadores, uso e limites |
 | `data/` | Gerada em execução; banco, originais e páginas |
@@ -161,7 +162,10 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   agente Claude, mas manda só dados (`equipamentos`, `referencias`, `candidatos`); o prompt fica no servidor.
   Duvidosos (suspeito ou confiança abaixo de 70%) vão de novo, para `validador_revisao`, se sobrarem 30 s.
   Recusa do servidor (não ativado, desativado, limites, IA ocupada, sem conexão) vira `Indisponivel`, e o
-  Inspetor é refeito por regras com o motivo no resumo. Os pareceres ficam no cache do projeto,
+  Inspetor é refeito por regras com o motivo no resumo. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
+  `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.equipamento` não ligou; o que voltar com
+  confiança de 80% ou mais entra em `library.da_legenda` como se as regras tivessem ligado, e o resumo guarda a nota
+  `etapas.leitor` com as ligações e as sugestões. Os pareceres ficam no cache do projeto,
   por pergunta, e não são pedidos de novo.
 
 ## Gestão, exclusões e dados na v0.11

@@ -5,7 +5,7 @@ const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,re
 // shows its summary, undoes it and walks through what was left for review.
 const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Inspetor',confirmador:'Aprovador'};
 const AGENT_NOTES={
- servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Hoje ela usa o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar, ficar sem conexão ou passar de um limite, a etapa é feita por regras.',
+ servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram, sem o nome do projeto nem o dos arquivos. Hoje ela usa o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar, ficar sem conexão ou passar de um limite, a etapa é feita por regras.',
  claude:'O agente usa um serviço externo e pago. Ele recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Se falhar ou passar de um limite, a etapa é feita por regras.'};
 const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
 const RULES={
@@ -103,8 +103,9 @@ async function openSurvey(){
  if(state.file?.status==='ready')scopes.push([{tipo:'planta',arquivo:state.file.id,pagina:state.page},`Planta aberta: ${state.file.name}${state.file.metadata.pages.length>1?`, página ${state.page+1}`:''}`]);
  for(const floor of info.pavimentos)scopes.push([{tipo:'pavimento',pavimento:floor.pavimento},`Pavimento: ${floor.nome} (${pages(floor.paginas)})`]);
  scopes.push([{tipo:'projeto'},`Projeto inteiro (${pages(info.paginas)})`]);
- const agents=Object.entries(STAGES).map(([key,name])=>{
-  const options=info.etapas[key];
+ // The legend reader runs before the three stages: the rules always read, the AI only links what they could not.
+ const agents=Object.entries({leitor:'Leitor de legenda',...STAGES}).map(([key,name])=>{
+  const options=info.etapas[key]||[];
   return `<label>${name}<select data-stage="${key}"${options.length<2?' disabled title="Esta etapa ainda não tem agente de IA"':''}>${options.map(o=>`<option value="${esc(o.chave)}"${o.chave===now[key]?' selected':''}>${esc(o.rotulo)}</option>`).join('')}</select></label>`;
  }).join('');
  modal('Levantamento automático',`<p>O sistema lê a legenda, conta os equipamentos e confere cada achado. O que for válido e tiver confiança suficiente entra confirmado; o resto espera a sua revisão. Nada do que você marcou ou decidiu muda.</p>
@@ -148,6 +149,11 @@ function table(rows,total){
  const numbers=r=>['confirmados','revisar','rejeitados','ja_marcados'].map(key=>`<td class="num">${r[key].toLocaleString('pt-BR')}</td>`).join('');
  return `<div class="survey-table"><table><thead><tr><th>${total?'Pavimento':'Planta'}</th><th class="num">Confirmados</th><th class="num">Para revisar</th><th class="num">Rejeitados</th><th class="num">Já marcados</th><th>Desde o anterior</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td>${numbers(r)}<td>${esc(difference(r.diferenca))}</td></tr>`).join('')}</tbody>${total&&rows.length>1?`<tfoot><tr><th>Total</th>${numbers(total)}<td></td></tr></tfoot>`:''}</table></div>`;
 }
+// What the AI linked in the legend: it is used now, and the user can remove a wrong symbol in Meus símbolos.
+const legendReader=n=>{
+ const line=l=>`“${l.texto}” → ${l.nome} (${percent(l.confianca)}%)${l.motivo?': '+l.motivo:''}`;
+ return `<h3>Leitor de legenda</h3><p>${n.ligados.length?`A IA ligou ${count(n.ligados.length,'linha da legenda','linhas da legenda')} ao catálogo. Os símbolos delas foram procurados nas plantas e estão em Meus símbolos: apague o que estiver errado e rode de novo.`:'A IA não ligou nenhuma linha nova da legenda ao catálogo.'} ${count(n.chamadas,'chamada','chamadas')}.</p>${n.ligados.length?`<ul>${n.ligados.map(l=>`<li>${esc(line(l))}</li>`).join('')}</ul>`:''}${n.sugestoes.length?`<details><summary>Sugestões com pouca confiança, não usadas (${n.sugestoes.length})</summary><ul>${n.sugestoes.map(l=>`<li>${esc(line(l))}</li>`).join('')}</ul></details>`:''}${(n.avisos||[]).length?`<p class="muted">${esc(n.avisos.join(' '))}</p>`:''}`;
+};
 const list=(title,items)=>items.length?`<h3>${title}</h3><ul>${items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:'';
 
 async function openSurveySummary(id){
@@ -163,6 +169,7 @@ async function openSurveySummary(id){
   ${list('Avisos',warnings)}
   ${list('Na legenda, mas fora do catálogo',r.sem_catalogo)}${r.sem_catalogo.length?'<p class="muted">Cadastre o equipamento com o nome da legenda e rode de novo.</p>':''}
   ${list('Blocos sem equipamento',blocks.slice(0,40))}${blocks.length?'<p class="muted">Não deu para saber o que são. Se algum for de SDAI, classifique com Buscar iguais: o próximo levantamento usa a sua escolha.</p>':''}
+  ${r.etapas.leitor?legendReader(r.etapas.leitor):''}
   ${compared?`<h3>Agente e regras</h3><p>O agente conferiu ${count(compared.analisados,'achado','achados')} e concordou com as regras em ${compared.iguais.toLocaleString('pt-BR')}. ${count(check.chamadas,'chamada','chamadas')}, US$ ${check.custo_usd.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4})}.${compared.modelos?.length?` Modelo: ${esc(compared.modelos.join(', '))}.`:''}${compared.revisao?` Revisão dos duvidosos: ${compared.revisao.feitos.toLocaleString('pt-BR')} de ${compared.revisao.pedidos.toLocaleString('pt-BR')}.${compared.revisao.aviso?' '+esc(compared.revisao.aviso):''}`:''}</p>${list('Avisos da IA',compared.avisos||[])}${compared.exemplos.length?`<details><summary>Onde discordaram</summary><ul>${compared.exemplos.map(e=>`<li><b>${esc(e.equipamento)}</b>: regras, ${esc(e.regras)} (${esc(e.motivo_regras)}); agente, ${esc(e.agente)} (${esc(e.motivo_agente)})</li>`).join('')}</ul></details>`:''}`:''}
   <details><summary>Como cada número foi formado</summary>${list('Motivos para revisar ou rejeitar',Object.entries(r.regras).map(([rule,n])=>`${RULES[rule]||rule}: ${n.toLocaleString('pt-BR')}`))}${list('Pontos ignorados',ignored)}<h3>Símbolos usados</h3><p>${count(r.biblioteca.legenda,'símbolo lido da legenda','símbolos lidos da legenda')} e ${count(r.biblioteca.amostras,'amostra sua','amostras suas')}. ${r.biblioteca.novos?`${count(r.biblioteca.novos,'símbolo novo foi','símbolos novos foram')} para Meus símbolos.`:'Nenhum símbolo novo.'}</p></details>
   ${survey.estado==='completed'?'<p><button type="button" id="surveyUndo">Desfazer este levantamento</button></p>':''}`,review?()=>{$('dialog').close();return nextReview(true);}:null,'Revisar');

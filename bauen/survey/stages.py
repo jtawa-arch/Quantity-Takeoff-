@@ -9,7 +9,7 @@ import logging
 import time
 
 from ..tasks import Cancelled
-from . import agent, confirmer, contracts, counter, servidor_ia, validator
+from . import agent, confirmer, contracts, counter, legenda_ia, servidor_ia, validator
 
 # ``situacao()`` diz, sem ir à rede, se o agente está pronto neste computador e o que falta.
 Adaptador = namedtuple('Adaptador', 'rotulo funcao versao agente situacao', defaults=(False, None))
@@ -22,6 +22,9 @@ ADAPTADORES = {
                   'servidor': Adaptador('Agente de IA (servidor)', servidor_ia.validar, servidor_ia.VERSAO, True, servidor_ia.situacao),
                   'claude': Adaptador('Agente de IA (Claude)', agent.validar, agent.VERSAO, True, agent.situacao)},
     'confirmador': {REGRAS: Adaptador('Regras', confirmer.confirmar, confirmer.VERSAO)}}
+# Leitor de legenda: as regras sempre leem; a IA só liga ao catálogo o que as regras não ligaram.
+LEITORES = {REGRAS: Adaptador('Regras', None, 'regras'),
+            'servidor': Adaptador('Agente de IA (servidor)', legenda_ia.ligar, legenda_ia.VERSAO, True, servidor_ia.situacao)}
 _saidas = {'contador': 'candidato', 'validador': 'parecer', 'confirmador': 'decisao'}
 
 
@@ -56,4 +59,5 @@ def opcoes():
     def item(chave, a):
         estado = a.situacao() if a.situacao else {'pronto': True, 'falta': None}
         return {'chave': chave, 'rotulo': a.rotulo, 'agente': a.agente, 'pronto': estado['pronto'], 'falta': estado['falta']}
-    return {etapa: [item(chave, a) for chave, a in escolhas.items()] for etapa, escolhas in ADAPTADORES.items()}
+    return {**{etapa: [item(chave, a) for chave, a in escolhas.items()] for etapa, escolhas in ADAPTADORES.items()},
+            'leitor': [item(chave, a) for chave, a in LEITORES.items()]}

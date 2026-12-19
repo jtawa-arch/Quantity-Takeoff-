@@ -7,6 +7,7 @@ nada no levantamento; ao continuar, o que já foi calculado volta do cache.
 from collections import Counter, defaultdict
 from contextlib import contextmanager, nullcontext
 import json
+import logging
 from pathlib import Path
 import threading
 import time
@@ -17,7 +18,7 @@ from .. import settings, zones
 from ..db import USER, audit, connect, now, uid
 from ..storage import digest
 from ..tasks import Cancelled, portion, progress
-from . import contracts, counter, library, names, stages, store
+from . import agent, contracts, counter, legenda_ia, library, names, stages, store
 
 ETAPAS = tuple(stages.ETAPAS)
 
@@ -139,7 +140,9 @@ class Executor:
         opcoes, notas = json.loads(run['options_json']), {}
         # 1. Contador: biblioteca do projeto, candidatos de cada página e conciliação com o que já existe.
         self._etapa(id, 'contador', estado='andamento')
-        biblioteca, plantas, sem_catalogo, avisos = self._preparar(dados)
+        biblioteca, plantas, sem_catalogo, avisos, leitor = self._preparar(dados, opcoes)
+        if leitor:
+            notas['leitor'] = leitor
         candidatos, relatorios = [], {}
         entrada = contracts.entrada('opcoes', sensibilidade=opcoes['sensibilidade'], cache=str(self.cache/'busca'))
         for n, (chave, planta) in enumerate(plantas.items()):
@@ -224,9 +227,10 @@ class Executor:
                 arquivos[arquivo['id']] = None
         return arquivos[arquivo['id']]
 
-    def _preparar(self, dados):
+    def _preparar(self, dados, opcoes=None):
         """Lê a legenda de cada prancha e junta a biblioteca: amostras, legendas e blocos já classificados."""
         catalogo, plantas, simbolos, sem_catalogo, arquivos, avisos, blocos = dados['catalogo'], {}, [], [], {}, [], {}
+        leitor = self._leitor(opcoes or {})
         dentro = [(a, n) for a, n, d in dados['paginas'] if d]
         for k, (arquivo, n) in enumerate(dentro):
             chave, pagina, pdf = f"{arquivo['id']}:{n}", arquivo['metadata']['pages'][n], arquivo['kind'] == 'pdf'
@@ -249,7 +253,7 @@ class Executor:
                     base['leitura'] = counter.legenda_do_cad(base, catalogo)
             planta = plantas[chave] = contracts.entrada('planta', **base)
             if pdf:
-                lidos, faltam = library.da_legenda(planta, catalogo)
+                lidos, faltam = library.da_legenda(planta, catalogo, self._ligar(leitor, planta, catalogo, 20*k/len(dentro)))
                 simbolos += [s for s in lidos if not any(a['file_id'] == s['planta'] and a['page'] == s['pagina'] and a['category_id'] == s['equipamento']
                                                          and store.mesma_caixa(a, s['caixa']) for a in dados['apagados'])]
                 sem_catalogo += faltam
@@ -267,7 +271,47 @@ class Executor:
                 with self.motor:
                     conhecidos.append((library.indice_do_cad(*origem, self.cache/'cad'), escolhas))
         biblioteca = contracts.entrada('biblioteca', simbolos=simbolos, regras=dados['regras'], catalogo=catalogo, blocos={**library.blocos_classificados(conhecidos), 'legenda': blocos})
-        return biblioteca, plantas, list(dict.fromkeys(sem_catalogo)), list(dict.fromkeys(avisos))
+        return biblioteca, plantas, list(dict.fromkeys(sem_catalogo)), list(dict.fromkeys(avisos)), leitor and leitor['nota']
+
+    def _leitor(self, opcoes):
+        """Estado do Leitor de legenda com IA nesta execução, ou None quando ele é feito só por regras."""
+        escolha = opcoes.get('leitor', stages.REGRAS)
+        if escolha == stages.REGRAS or escolha not in stages.LEITORES:
+            return None
+        adaptador = stages.LEITORES[escolha]
+        nota = {'etapa': 'leitor', 'pedida': escolha, 'implementacao': escolha, 'aviso': None, 'versao': adaptador.versao,
+                'chamadas': 0, 'custo_usd': 0., 'segundos': 0., 'ligados': [], 'sugestoes': [], 'avisos': []}
+        return {'adaptador': adaptador, 'nota': nota, 'limites': self._limites(opcoes), 'falhou': False}
+
+    def _ligar(self, leitor, planta, catalogo, andamento=0):
+        """{índice da linha: equipamento} que a IA ligou nesta planta. Se falhar, as próximas plantas ficam só com as regras."""
+        if not leitor or leitor['falhou']:
+            return None
+        nota, inicio = leitor['nota'], time.perf_counter()
+        progress(andamento, f"A IA está lendo a legenda de {planta['nome']}…")
+        try:
+            vistos = leitor['adaptador'].funcao(planta, catalogo, leitor['limites'], str(self.cache/'legenda-ia'), nota['avisos'])
+        except Cancelled:
+            raise
+        except Exception as erro:
+            if not isinstance(erro, (contracts.LimiteAtingido, contracts.ForaDoContrato, agent.Indisponivel)):
+                logging.getLogger(__name__).exception('Falha do Leitor de legenda com IA')
+            motivo = str(erro) if isinstance(erro, (contracts.LimiteAtingido, agent.Indisponivel)) else (
+                'respondeu fora do formato combinado' if isinstance(erro, contracts.ForaDoContrato) else 'falhou')
+            nota.update(aviso=f'{leitor["adaptador"].rotulo} {motivo}. Leitor de legenda feito por regras.', implementacao=stages.REGRAS)
+            leitor['falhou'] = True
+            vistos = {}
+        finally:
+            nota.update(chamadas=leitor['limites'].chamadas, custo_usd=round(leitor['limites'].gasto, 4),
+                        segundos=round(nota['segundos']+time.perf_counter()-inicio, 2))
+        nomes, itens = {c['id']: c['name'] for c in catalogo}, planta['leitura']['itens']
+        for n, p in sorted(vistos.items()):
+            if p['equipamento'] == 'nenhum':
+                continue
+            linha = {'planta': planta['nome'], 'texto': itens[n]['texto'][:160], 'equipamento': p['equipamento'],
+                     'nome': nomes.get(p['equipamento'], p['equipamento']), 'confianca': p['confianca'], 'motivo': p['motivo'][:200]}
+            nota['ligados' if legenda_ia.aceito(p) else 'sugestoes'].append(linha)
+        return {n: p['equipamento'] for n, p in vistos.items() if legenda_ia.aceito(p)}
 
     def _amostras(self, dados, plantas, arquivos, legenda, avisos):
         """Amostras do usuário primeiro; depois as legendas lidas agora e as guardadas de outras plantas."""
@@ -325,4 +369,4 @@ def opcoes_do_projeto(linha):
     """Opções de uma execução: o que está ajustado no projeto na hora em que ela começa."""
     ajustes = settings.load(linha)
     return {'sensibilidade': ajustes['sensitivity'], 'limiar': ajustes['threshold'], 'etapas': {etapa: ajustes[etapa] for etapa in ETAPAS},
-            'agente_segundos': ajustes['agente_segundos'], 'agente_usd': ajustes['agente_usd']}
+            'leitor': ajustes['leitor'], 'agente_segundos': ajustes['agente_segundos'], 'agente_usd': ajustes['agente_usd']}

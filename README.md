@@ -210,7 +210,14 @@ roda neste computador. Não há chave de IA no computador nem login: o acesso é
    Credenciais do Windows, nunca em arquivo, no banco ou no backup. A mesma janela mostra o uso
    do mês e permite remover a ativação.
 3. Em **Levantamento automático → Agentes e limites**, escolha **Agente de IA (servidor)** no
-   Inspetor.
+   Inspetor, no Leitor de legenda ou nos dois.
+
+O **Leitor de legenda** com IA ajuda quando a legenda chama um equipamento por outro nome
+("DET. ÓPTICO ENDEREÇÁVEL", "SENSOR PONTUAL"): as regras continuam lendo a legenda, e a IA diz
+qual equipamento do catálogo é cada linha que elas não reconheceram, uma vez por planta. O que
+ela ligar com confiança de 80% ou mais vira símbolo da legenda e é procurado na planta. O resumo
+do levantamento lista cada ligação; se alguma estiver errada, apague o símbolo em Meus símbolos
+e rode de novo.
 
 Vão para o servidor recortes da planta em volta de cada achado, os textos ao lado e os nomes
 dos equipamentos; a planta inteira, o nome do projeto e o dos arquivos não vão. Hoje a IA é o
@@ -465,7 +472,7 @@ veja [supabase/README.md](supabase/README.md) e `python scripts/admin.py --help`
 
 O app fala com o servidor pela ativação (**Ajustes → IA e ativação**) e pelo Inspetor
 **Agente de IA (servidor)**; veja [IA do servidor BAUEN](#ia-do-servidor-bauen-opcional-sem-custo).
-O Leitor de legenda com IA ainda não passa pelo servidor.
+O Inspetor e o Leitor de legenda podem usar a IA do servidor.
 
 ## Testes e limites
 

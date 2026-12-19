@@ -7,8 +7,9 @@ import { cabecalhos, chaveDeServidor, criarBanco } from '../_shared/banco.ts';
 import { tratarIA } from '../_shared/ia.ts';
 import { criarGemini } from '../_shared/gemini.ts';
 import {
-  custo, imagemPng, INSTRUCOES_VALIDADOR, type Json, lerPareceres, lerPedidoValidador, normalizarCodigo, novoToken,
-  paraClaude, paraGemini, perguntaValidador, provedor, resultadoDoClaude, resultadoDoGemini, sha256, tokenDoPedido,
+  custo, imagemPng, INSTRUCOES_LEGENDA, INSTRUCOES_VALIDADOR, type Json, lerItensLegenda, lerPareceres, lerPedidoLegenda,
+  lerPedidoValidador, normalizarCodigo, novoToken, paraClaude, paraGemini, perguntaLegenda, perguntaValidador, provedor,
+  resultadoDoClaude, resultadoDoGemini, sha256, tokenDoPedido,
 } from '../_shared/porteiro.ts';
 
 // ---- Ajudantes ----------------------------------------------------------------------------------
@@ -420,9 +421,75 @@ test('ia: sem a chave do fornecedor, libera a reserva e avisa', async () => {
 test('ia: pedido inválido, etapa futura e corpo grande', async () => {
   const { deps, pedidos } = depsIA(autorizado);
   assert.equal((await tratarIA(req(pedidoValidador({ candidatos: [] }), TOKEN), deps)).status, 400);
-  assert.equal((await tratarIA(req({ etapa: 'legenda' }, TOKEN), deps)).status, 501);
+  assert.equal((await tratarIA(req({ etapa: 'legenda' }, TOKEN), deps)).status, 400);
+  assert.equal((await tratarIA(req({ etapa: 'coerencia' }, TOKEN), deps)).status, 501);
   assert.equal((await tratarIA(req({ etapa: 'qualquer' }, TOKEN), deps)).status, 400);
   const grande = new Request('https://x/functions/v1/ia', { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'content-length': String(9 * 1024 * 1024) }, body: '{}' });
   assert.equal((await tratarIA(grande, deps)).status, 413);
   assert.equal(pedidos.length, 0);
+});
+
+// ---- Leitor de legenda --------------------------------------------------------------------------
+
+function pedidoLegenda(extra: Json = {}): Json {
+  return {
+    etapa: 'legenda', versao_app: '0.19.0', equipamentos: EQUIPAMENTOS,
+    itens: [
+      { texto: 'DET. ÓPTICO DE FUMAÇA ENDEREÇÁVEL', imagem: png(140, 140) },
+      { texto: 'HIDRANTE DE PAREDE', imagem: png(140, 140) },
+    ],
+    ...extra,
+  };
+}
+
+const LIDOS = [
+  { item: 1, equipamento: 'SDAI-001', confianca: 93, motivo: 'É o detector de fumaça, com outro nome.' },
+  { item: 2, equipamento: 'nenhum', confianca: 97, motivo: 'Hidrante é de outro sistema.' },
+];
+
+function geminiCom(corpo: Json, extra: Json = {}): Json {
+  return { modelVersion: 'gemini-3.6-flash', candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(corpo) }] } }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 120 }, ...extra };
+}
+
+test('legenda: pedido, pergunta e esquema', () => {
+  assert.equal(typeof lerPedidoLegenda(pedidoLegenda()), 'object');
+  assert.match(lerPedidoLegenda(pedidoLegenda({ itens: [] })) as string, /Itens da legenda/);
+  assert.match(lerPedidoLegenda(pedidoLegenda({ itens: Array.from({ length: 31 }, () => ({ texto: 'x' })) })) as string, /de 1 a 30/);
+  assert.match(lerPedidoLegenda(pedidoLegenda({ equipamentos: { 'a b': 'x' } })) as string, /inválido/);
+  const q = perguntaLegenda(lerPedidoLegenda(pedidoLegenda()) as never);
+  assert.equal(q.sistema, INSTRUCOES_LEGENDA);
+  assert.equal(q.candidatos, 2);
+  assert.deepEqual(q.partes.filter((p) => 'texto' in p).map((p) => (p as { texto: string }).texto.split('\n')[0]),
+    ['Equipamentos possíveis (código: nome):', 'Linha 1', 'Linha 2', 'Diga o equipamento de cada linha, de 1 a 2.']);
+  assert.equal(q.partes.filter((p) => 'png' in p).length, 2);
+  const itens = (q.esquema.properties as Json).itens as Json;
+  assert.deepEqual(((itens.items as Json).properties as Json).equipamento, { type: 'string', enum: ['SDAI-001', 'SDAI-002', 'nenhum'] });
+  const g = paraGemini(q, 'gemini-3.6-flash');
+  assert.equal(((g.generationConfig as Json).responseJsonSchema), q.esquema);
+});
+
+test('legenda: resposta conferida; fora do formato vira "nenhum"', () => {
+  const base = { modelo: 'gemini-3.6-flash', uso: { entrada: 0, saida: 0, cache_escrita: 0, cache_leitura: 0 }, trocado: false, passos: [] };
+  const ok = lerItensLegenda({ ...base, texto: JSON.stringify({ itens: LIDOS }), parada: 'ok' }, 2, EQUIPAMENTOS);
+  assert.deepEqual(ok, { itens: LIDOS, aviso: null });
+  const ruim = lerItensLegenda({ ...base, texto: JSON.stringify({ itens: [{ ...LIDOS[0], equipamento: 'XPTO' }, LIDOS[1]] }), parada: 'ok' }, 2, EQUIPAMENTOS);
+  assert.deepEqual(ruim.itens.map((i) => i.equipamento), ['nenhum', 'nenhum']);
+  assert.match(ruim.aviso!, /fora do formato/);
+  assert.deepEqual(lerItensLegenda({ ...base, texto: '', parada: 'recusa' }, 1, EQUIPAMENTOS).itens[0].equipamento, 'nenhum');
+  assert.match(lerItensLegenda({ ...base, texto: 'não é json', parada: 'ok' }, 1, EQUIPAMENTOS).aviso!, /fora do formato/);
+});
+
+test('ia: etapa legenda passa pelo porteiro e devolve os itens', async () => {
+  const { deps, chamadas, pedidos } = depsIA(autorizado, { gemini: async () => geminiCom({ itens: LIDOS }) });
+  const r = await tratarIA(req(pedidoLegenda(), TOKEN), deps);
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.deepEqual(corpo.itens, LIDOS);
+  assert.equal(corpo.etapa, 'legenda');
+  assert.equal(corpo.aviso, null);
+  assert.equal('pareceres' in corpo, false);
+  assert.equal(chamadas[0].args.p_etapa, 'legenda');
+  assert.equal((pedidos[0].systemInstruction as Json & { parts: Json[] }).parts[0].text, INSTRUCOES_LEGENDA);
+  assert.equal(chamadas.find((c) => c.nome === 'ia_registrar')!.args.p_situacao, 'ok');
+  assert.equal((await tratarIA(req(pedidoLegenda({ itens: [{ texto: 'x', imagem: 'AAAA' }] }), TOKEN), deps)).status, 400);
 });

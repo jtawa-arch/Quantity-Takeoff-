@@ -59,11 +59,13 @@ def leitura(caminho, sha, pagina, cache=None):
     return saida
 
 
-def da_legenda(planta, catalogo):
-    """Símbolos da legenda de uma planta já ligados ao catálogo, e os itens de alarme que ele não tem."""
+def da_legenda(planta, catalogo, ia=None):
+    """Símbolos da legenda de uma planta já ligados ao catálogo, e os itens de alarme que ele não tem.
+
+    ``ia``: {índice da linha: equipamento} que o Leitor de legenda com IA ligou e as regras não."""
     simbolos, sem_catalogo, vistos = [], [], Counter()
-    for item in planta['leitura']['itens']:
-        equipamento = names.equipamento(item['texto'], catalogo)
+    for indice, item in enumerate(planta['leitura']['itens']):
+        equipamento = names.equipamento(item['texto'], catalogo) or (ia or {}).get(indice)
         if not equipamento:
             if names.parece_sdai(item['texto']):
                 sem_catalogo.append(item['texto'])
