@@ -45,6 +45,7 @@ class LeitorTest(Caso):
         troca = patch.object(servidor, '_cofre', self.cofre)
         troca.start()
         self.addCleanup(troca.stop)
+        self.patch(f'/projects/{self.projeto}/settings', dict(validador='regras'))   # Aqui só a legenda vai ao servidor.
 
     def com(self, falso):
         with patch.object(servidor, 'ia', falso):
@@ -53,6 +54,7 @@ class LeitorTest(Caso):
     def test_rules_alone_miss_the_renamed_line(self):
         catalogo = [dict(id='SDAI-001', name='Detector de fumaça')]
         self.assertIsNone(names.equipamento(ESTRANHO, catalogo))
+        self.patch(f'/projects/{self.projeto}/settings', dict(leitor='regras'))
         r = self.levantar()
         self.assertEqual(r['resumo']['biblioteca']['legenda'], 3)          # Só acionador, avisador e central.
         self.assertNotIn('leitor', r['resumo']['etapas'])
@@ -128,6 +130,46 @@ class LeitorTest(Caso):
         self.assertEqual([(l['equipamento'], l['confianca'], l['sugerida']) for l in nota['pendentes']], [('SDAI-001', .55, False)])
         self.assertNotIn('SDAI-001', self.por_equipamento(self.arquivo, 'confirmed'))
 
+    def test_device_name_leaves_out_the_installation(self):
+        for texto, nome in (('- DETECTOR MULTICRITÉRIO INSTALADO NA LAJE EM CAIXA OCTOGONAL DIM.: 4" OU NO FORRO COM FIXAÇÃO DIRETA.', 'DETECTOR MULTICRITÉRIO'),
+                            ('- MÓDULO MONITOR INSTALADO EM CAIXA DE PASSAGEM METÁLICA DE SOBREPOR DIM.: 200 X 200 X 100 MM', 'MÓDULO MONITOR'),
+                            ('SIRENE AUDIOVISUAL A 2,20 M DO PISO', 'SIRENE AUDIOVISUAL'), ('ACIONADOR MANUAL H=1,20M', 'ACIONADOR MANUAL'),
+                            ('PAINEL REPETIDOR (PR)', 'PAINEL REPETIDOR'), ('DOOR HOLDER - ELETROÍMÃ', 'DOOR HOLDER'),
+                            ('MÓDULO DE COMANDO PARA SIRENES', 'MÓDULO DE COMANDO PARA SIRENES'), ('DETECTOR DE GÁS', 'DETECTOR DE GÁS'),
+                            ('FONTE AUXILIAR 24 VDC', 'FONTE AUXILIAR 24 VDC'), ('   ', '')):
+            with self.subTest(texto):
+                self.assertEqual(legenda_ia.dispositivo(texto), nome)
+        # "EQUIPAMENTO COMANDADO", na instalação, parecia um módulo de comando; pelo nome do dispositivo, a linha é reconhecida.
+        catalogo = [dict(id='SDAI-010', name='Módulo monitor'), dict(id='SDAI-004', name='Avisador sonoro e visual')]
+        monitor = '- MÓDULO MONITOR INSTALADO EM CAIXA DE PASSAGEM METÁLICA DE SOBREPOR DIM.: 200 X 200 X 100 MM, PRÓXIMO AO EQUIPAMENTO COMANDADO, H=1,50 M DO PISO ACABADO.'
+        self.assertIsNone(names.equipamento(monitor, catalogo))
+        self.assertEqual(names.da_legenda(monitor, catalogo), 'SDAI-010')
+        # Emergência continua descartando: pode ser iluminação ou bomba; essa fica para a aprovação.
+        self.assertIsNone(names.da_legenda('- SIRENE DE EMERGÊNCIA PNE INSTALADA NA PAREDE', catalogo))
+
+    def test_new_equipment_from_the_legend_is_searched(self):
+        # A linha não é de nada do catálogo: o usuário cadastra o equipamento ali mesmo, com o nome do dispositivo.
+        caminho = f'/projects/{self.projeto}/legend-links'
+        self.assertEqual(self.post(caminho, dict(itens=[dict(texto=ESTRANHO, novo=' - ')])).status_code, 400)
+        r = self.post(caminho, dict(itens=[dict(texto=ESTRANHO, novo=ESTRANHO+' INSTALADO NA LAJE EM CAIXA OCTOGONAL')]))
+        self.assertEqual(r.status_code, 200, r.json)
+        [novo] = r.json['criados']
+        self.assertEqual((novo['nome'], r.json['mudou']), (ESTRANHO, 1))
+        catalogo = {c['id']: c for c in self.get('/catalog').json}
+        self.assertEqual((catalogo[novo['id']]['name'], catalogo[novo['id']]['discipline']), (ESTRANHO, 'SDAI'))
+        self.assertRegex(catalogo[novo['id']]['color'], r'^#[0-9a-f]{6}$')
+        self.assertEqual([(l['texto'], l['equipamento'], l['nome']) for l in r.json['linhas']], [(ESTRANHO, novo['id'], ESTRANHO)])
+        # O mesmo nome de novo não duplica o catálogo.
+        outra = self.post(caminho, dict(itens=[dict(texto=ESTRANHO+' B', novo=ESTRANHO.lower())])).json
+        self.assertEqual(outra['criados'][0]['id'], novo['id'])
+        self.assertEqual(len(self.get('/catalog').json), len(catalogo))
+        # O símbolo da linha passa a ser procurado na planta, mesmo sem IA.
+        self.patch(f'/projects/{self.projeto}/settings', dict(leitor='regras'))
+        self.levantar()
+        self.assertEqual(self.por_equipamento(self.arquivo, 'confirmed').get(novo['id']), 4)
+        acoes = [e['action'] for e in self.get(f'/projects/{self.projeto}/audit').json]
+        self.assertEqual(acoes.count('catalog.create'), 1)
+
     def test_decisions_are_checked(self):
         caminho = f'/projects/{self.projeto}/legend-links'
         for corpo in ({}, dict(itens=[]), dict(itens=[dict(texto='', equipamento=None)]), dict(itens=[dict(texto='X', equipamento='XPTO')]),
@@ -154,7 +196,7 @@ class LeitorTest(Caso):
         self.assertIn('não está ativado', r['resumo']['etapas']['leitor']['aviso'])
 
     def test_setting_and_options(self):
-        self.assertEqual(self.get(f'/projects/{self.projeto}/settings').json['leitor'], 'regras')
+        self.assertEqual(self.post('/projects', dict(name='Outro')).json['settings']['leitor'], 'servidor')
         self.assertEqual(self.patch(f'/projects/{self.projeto}/settings', dict(leitor='claude')).status_code, 400)
         opcoes = self.get(f'/projects/{self.projeto}/surveys').json['etapas']['leitor']
         self.assertEqual([o['chave'] for o in opcoes], ['regras', 'servidor'])

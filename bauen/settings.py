@@ -7,8 +7,9 @@ from flask import jsonify
 from .db import connect, audit
 from .survey import stages
 
-DEFAULTS = {'sensitivity': .86, 'threshold': .90, **{etapa: stages.REGRAS for etapa in stages.ETAPAS}, 'leitor': stages.REGRAS,
-            'agente_segundos': 120, 'agente_usd': 1.}
+# Inspetor e Leitor de legenda usam a IA do servidor (grátis); sem ativação ou sem conexão, as regras fazem a etapa.
+DEFAULTS = {'sensitivity': .86, 'threshold': .90, **{etapa: stages.REGRAS for etapa in stages.ETAPAS}, 'validador': stages.SERVIDOR,
+            'leitor': stages.SERVIDOR, 'agente_segundos': 120, 'agente_usd': 1.}
 
 
 def _share(low, high, label):

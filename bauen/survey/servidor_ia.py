@@ -15,7 +15,7 @@ from .. import servidor
 from ..tasks import portion, progress
 from . import agent, contracts, validator
 
-NOME, VERSAO = 'agente servidor', 'servidor · validador-1'
+NOME, VERSAO = 'agente servidor', 'servidor · validador-2'
 ETAPA, REVISAO = 'validador', 'validador_revisao'
 LOTE, EM_PARALELO = 20, 2                      # O servidor aceita até 20 candidatos por chamada.
 MAX_EQUIPAMENTOS, MAX_REFERENCIAS, MAX_TEXTO = 200, 30, 2000
@@ -26,7 +26,7 @@ Indisponivel = agent.Indisponivel
 
 # O texto completa a frase "Agente de IA (servidor) …".
 MOTIVOS = {
-    'nao_ativado': 'não está ativado neste computador (Ajustes → IA e ativação)',
+    'nao_ativado': 'não está ativado neste computador (ative no botão BQ, no alto à direita, em IA e ativação)',
     'desativado': 'foi desativado para este computador pelo administrador',
     'ia_desligada': 'está desligado pelo administrador',
     'muitas_chamadas': 'recebeu chamadas demais em um minuto',
@@ -43,7 +43,7 @@ MOTIVOS = {
 def situacao():
     """O que falta para funcionar, sem ir à rede: a tela avisa antes de alguém escolher."""
     pronto = servidor.ativado()
-    return {'pronto': pronto, 'falta': None if pronto else 'Este computador ainda não está ativado. Ative em Ajustes → IA e ativação.'}
+    return {'pronto': pronto, 'falta': None if pronto else 'Este computador ainda não está ativado. Ative no botão BQ, no alto à direita, em IA e ativação.'}
 
 
 def _motivo(recusa):

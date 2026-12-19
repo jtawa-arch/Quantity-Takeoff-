@@ -15,7 +15,7 @@ from bauen import servidor
 from bauen.app import create_app
 from waitress import serve
 out,port=Path(sys.argv[1]),int(sys.argv[2])
-with patch.dict(plantas.NOMES,detector='SENSOR PONTUAL TIPO S1',central='PAINEL CONTROLE'):
+with patch.dict(plantas.NOMES,detector='SENSOR PONTUAL TIPO S1',central='PAINEL CONTROLE',avisador='DETECTOR MULTICRITÉRIO INSTALADO NA LAJE EM CAIXA'):
     (out/'SDAI-EX-1005-TER-R00.pdf').write_bytes(plantas.planta(PONTOS))
 def ia(corpo,segundos):
     respostas={'SENSOR':('SDAI-001',93,'Círculo com o texto sensor: detector de fumaça.'),'PAINEL':('SDAI-005',62,'Painel de controle, talvez a central.')}
@@ -32,7 +32,7 @@ serve(create_app(out/'data'),host='127.0.0.1',port=port,threads=4)
 let server,browser;
 async function main(){
  const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
- server=spawn(python,['-X','utf8','-u','-c',launcher,tmp,String(port)],{cwd:root,stdio:['ignore','pipe','pipe']});
+ server=spawn(python,['-X','utf8','-u','-c',launcher,tmp,String(port)],{cwd:root,stdio:['ignore','pipe','pipe'],env:{...process.env,QTO_COFRE:'memoria'}});
  let logs='';server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);
  const url='http://127.0.0.1:'+port,H={'X-Bauen-Client':'1','Content-Type':'application/json'};
  for(let i=0;i<300;i++){
@@ -75,19 +75,30 @@ async function main(){
  assert.match(await sensor.innerText(),/IA: Detector de fumaça.*\(93%\)/);
  assert.equal(await sensor.locator('select').inputValue(),'SDAI-001');
  assert.equal(await painel.locator('select').inputValue(),'');
- await p.waitForFunction(()=>[...document.querySelectorAll('.legend-symbol')].every(i=>i.complete&&i.naturalWidth>0));
+ await p.waitForFunction(()=>[...document.querySelector('.legend-lines').querySelectorAll('.legend-symbol')].every(i=>i.complete&&i.naturalWidth>0));
  // The user accepts the central too, and runs again.
  await painel.locator('select').selectOption('SDAI-005');
+ // A line the AI did not know: the user adds the device to the catalog, by its name only.
+ await p.locator('details:has-text("A IA não reconheceu")').evaluate(d=>d.open=true);
+ const multi=p.locator('.legend-line',{hasText:'MULTICRITÉRIO'});
+ assert.equal(await multi.locator('b').innerText(),'DETECTOR MULTICRITÉRIO');
+ assert.equal(await multi.locator('.legend-new').isHidden(),true);
+ await multi.locator('select').selectOption('novo');
+ assert.equal(await multi.locator('.legend-new').isVisible(),true);
+ assert.equal(await multi.locator('.legend-new').inputValue(),'DETECTOR MULTICRITÉRIO');
  assert.equal(await p.locator('#legendRerun').isChecked(),true);
  const first=await p.evaluate(()=>localStorage.getItem('bauen-q-survey'));
  await p.locator('#dialogSubmit').click();
  await p.waitForFunction(first=>{const now=localStorage.getItem('bauen-q-survey');return now&&now!==first;},first);
  await ended();
  assert.equal(await p.locator('#surveyLegend').isHidden(),true);
+ const created=(await call('GET','/catalog')).find(c=>c.name==='DETECTOR MULTICRITÉRIO');
+ assert.ok(created&&created.id.startsWith('CUSTOM-'));
+ assert.ok(await p.evaluate(id=>state.catalog.some(c=>c.id===id),created.id));
  const after=await confirmed();
- assert.equal(after.filter(c=>c==='SDAI-001').length,4,after.join());assert.ok(after.includes('SDAI-005'),after.join());
+ assert.equal(after.filter(c=>c==='SDAI-001').length,4,after.join());assert.ok(after.includes('SDAI-005'),after.join());assert.ok(after.includes(created.id),after.join());
  const decided=await call('GET',`/projects/${project}/legend-links`);
- assert.deepEqual(decided.map(d=>[d.texto,d.equipamento]).sort(),[['PAINEL CONTROLE','SDAI-005'],['SENSOR PONTUAL TIPO S1','SDAI-001']]);
+ assert.deepEqual(decided.map(d=>[d.texto,d.equipamento]).sort(),[['DETECTOR MULTICRITÉRIO INSTALADO NA LAJE EM CAIXA',created.id],['PAINEL CONTROLE','SDAI-005'],['SENSOR PONTUAL TIPO S1','SDAI-001']]);
 
  // Later the user changes their mind: the decided lines are listed, and one is refused.
  await p.locator('#surveyResult').click();await opened();
@@ -97,7 +108,7 @@ async function main(){
  await p.locator('.legend-line',{hasText:'PAINEL CONTROLE'}).locator('select').selectOption('nao');
  await p.locator('#legendRerun').uncheck();
  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>!$('dialog').open);
- assert.deepEqual((await call('GET',`/projects/${project}/legend-links`)).map(d=>[d.texto,d.equipamento]).sort(),[['PAINEL CONTROLE',null],['SENSOR PONTUAL TIPO S1','SDAI-001']]);
+ assert.deepEqual((await call('GET',`/projects/${project}/legend-links`)).map(d=>[d.texto,d.equipamento]).sort(),[['DETECTOR MULTICRITÉRIO INSTALADO NA LAJE EM CAIXA',created.id],['PAINEL CONTROLE',null],['SENSOR PONTUAL TIPO S1','SDAI-001']]);
  assert.deepEqual(errors,[]);
  console.log('PASS legend approval UI');
 }

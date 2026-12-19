@@ -102,13 +102,20 @@ def register(app, banco, motor, Problem, data, project_row, original, regras):
         with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE')
             project_row(db, id)
-            limpos = []
+            limpos, criados = [], []
             for item in itens:
                 texto = item.get('texto') if isinstance(item, dict) else None
                 if not isinstance(texto, str) or not texto.strip() or len(texto) > legenda_ia.MAX_TEXTO:
                     raise Problem('Linha da legenda inválida.')
-                equipamento = item.get('equipamento')
-                if equipamento not in (None, 'esquecer') and not app.config['SCOPE'].category(db, equipamento):
+                equipamento, novo = item.get('equipamento'), item.get('novo')
+                if novo is not None:
+                    # Equipamento que não estava no catálogo: entra com o nome do dispositivo, sem a instalação.
+                    nome = legenda_ia.dispositivo(novo) if isinstance(novo, str) else ''
+                    if not nome:
+                        raise Problem('Escreva o nome do equipamento novo, por exemplo: DETECTOR MULTICRITÉRIO.')
+                    equipamento = store.equipamento_novo(db, id, app.config['SCOPE'].disciplines[0], nome)
+                    criados.append(dict(id=equipamento, nome=nome))
+                elif equipamento not in (None, 'esquecer') and not app.config['SCOPE'].category(db, equipamento):
                     raise Problem('Equipamento fora do catálogo.')
                 sugestao = item.get('sugestao')
                 if sugestao is not None and not (isinstance(sugestao, dict) and isinstance(sugestao.get('equipamento'), str) and len(sugestao['equipamento']) <= 60
@@ -116,7 +123,7 @@ def register(app, banco, motor, Problem, data, project_row, original, regras):
                     raise Problem('Sugestão da IA inválida.')
                 limpos.append(dict(texto=texto, equipamento=equipamento, sugestao=sugestao and {k: sugestao[k] for k in ('equipamento', 'confianca')}))
             mudou = store.decidir_legenda(db, id, limpos, legenda_ia.chave)
-            return jsonify(mudou=mudou, linhas=store.legenda_publica(db, id, app.config['SCOPE']))
+            return jsonify(mudou=mudou, criados=criados, linhas=store.legenda_publica(db, id, app.config["SCOPE"]))
 
     @app.post('/api/v1/projects/<id>/surveys')
     def start_survey(id):

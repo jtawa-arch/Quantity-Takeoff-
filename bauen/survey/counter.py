@@ -322,7 +322,7 @@ def legenda_do_cad(planta, catalogo):
         if len({names.plain(i['texto']) for i in grupo}) < 3 or len({q[4] for i in grupo for q in i['simbolos']}) < 3:
             continue
         for item in grupo:
-            equipamento = names.equipamento(item['texto'], catalogo)
+            equipamento = names.da_legenda(item['texto'], catalogo)
             for *_, k in item['simbolos']:
                 nome = indice['blocks'].get(marcas[k]['block'], {}).get('name', marcas[k]['block'])
                 saida['inserts'].append(marcas[k]['source_key'])

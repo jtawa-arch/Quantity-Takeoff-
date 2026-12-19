@@ -44,7 +44,9 @@ class AgenteTest(Caso):
             return self.levantar()
 
     def test_is_off_until_chosen_and_falls_back_when_not_ready(self):
-        self.assertEqual(self.post('/projects', dict(name='Outro')).json['settings']['validador'], 'regras')
+        # Pago: o padrão é a IA grátis do servidor, e o Claude nem aparece para escolher.
+        self.assertEqual(self.post('/projects', dict(name='Outro')).json['settings']['validador'], 'servidor')
+        self.assertNotIn('claude', [o['chave'] for o in self.get(f'/projects/{self.projeto}/surveys').json['etapas']['validador']])
         with patch.object(agent, 'situacao', lambda: dict(pronto=False, pacote=False, credencial=False)):
             r = self.levantar()
         nota = r['resumo']['etapas']['validador']

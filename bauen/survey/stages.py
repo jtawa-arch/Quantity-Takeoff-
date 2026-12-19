@@ -15,7 +15,9 @@ from . import agent, confirmer, contracts, counter, legenda_ia, servidor_ia, val
 Adaptador = namedtuple('Adaptador', 'rotulo funcao versao agente situacao', defaults=(False, None))
 # Nome na tela e no Histórico. As chaves estão nos dados salvos e na API: não mudam com o nome.
 ETAPAS = {'contador': 'Contador', 'validador': 'Inspetor', 'confirmador': 'Aprovador'}
-REGRAS = 'regras'
+REGRAS, SERVIDOR = 'regras', 'servidor'
+# Pago: continua no código e nos testes, mas não aparece para escolher. Ninguém deve gerar custo pela tela.
+OCULTOS = {'claude'}
 ADAPTADORES = {
     'contador': {REGRAS: Adaptador('Regras', counter.contar, counter.VERSAO)},
     'validador': {REGRAS: Adaptador('Regras', validator.validar, validator.VERSAO),
@@ -59,5 +61,5 @@ def opcoes():
     def item(chave, a):
         estado = a.situacao() if a.situacao else {'pronto': True, 'falta': None}
         return {'chave': chave, 'rotulo': a.rotulo, 'agente': a.agente, 'pronto': estado['pronto'], 'falta': estado['falta']}
-    return {**{etapa: [item(chave, a) for chave, a in escolhas.items()] for etapa, escolhas in ADAPTADORES.items()},
+    return {**{etapa: [item(chave, a) for chave, a in escolhas.items() if chave not in OCULTOS] for etapa, escolhas in ADAPTADORES.items()},
             'leitor': [item(chave, a) for chave, a in LEITORES.items()]}

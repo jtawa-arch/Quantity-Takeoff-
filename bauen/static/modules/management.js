@@ -206,9 +206,9 @@ async function openDataSettings(){
 
 // AI goes through the BAUEN server: this computer is activated once with a code from the administrator.
 async function openIASettings(){
- const info=await api('/ia'),s=info.situacao,usd=v=>`US$ ${Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
- const use=`<h3>Uso neste mês</h3><p>Neste computador: ${count(info.uso.levantamentos,'levantamento','levantamentos')} com a IA do servidor, ${count(info.uso.chamadas,'chamada','chamadas')}.${s?` No servidor: hoje ${usd(s.gasto_dia)} de ${usd(s.limite_dia)} por computador; no mês, ${usd(s.gasto_mes_computador)} deste computador e ${usd(s.gasto_mes_total)} de ${usd(s.limite_mes_total)} no total.`:''}</p>`;
- const privacy='<p class="muted">O programa roda neste computador. Só a IA passa pelo servidor BAUEN, que recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Hoje a IA é o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Sem conexão ou sem ativação, tudo continua funcionando sem IA.</p>';
+ const info=await api('/ia'),s=info.situacao;
+ const use=`<h3>Uso neste mês</h3><p>Neste computador: ${count(info.uso.levantamentos,'levantamento','levantamentos')} com a IA do servidor, ${count(info.uso.chamadas,'chamada','chamadas')}.</p>`;
+ const privacy='<p class="muted">O programa roda neste computador. Só a IA passa pelo servidor BAUEN, que recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. A IA é o Gemini, do Google, no plano gratuito: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Sem conexão ou sem ativação, tudo continua funcionando sem IA.</p>';
  if(info.ativado){
   const off=info.codigo==='desativado'||info.codigo==='nao_ativado';
   modal('IA e ativação',`<p>Este computador está ativado como <b>${esc(info.nome||'')}</b>.${s&&s.ia_habilitada===false?' <span class="badge warning">IA desligada pelo administrador</span>':''}</p>${info.aviso?`<p><span class="badge warning">${off?'Sem acesso à IA':'Servidor indisponível'}</span> ${esc(info.aviso)}</p>`:''}${use}${privacy}<p><button type="button" id="iaForget">Remover a ativação deste computador</button></p>`);

@@ -346,6 +346,25 @@ def legenda_publica(db, projeto, scope):
                                     WHERE l.project_id=? AND {scope.marks('l.category_id')} ORDER BY l.updated DESC, l.texto''', (projeto,))]
 
 
+CORES_NOVAS = ('#7c3aed', '#0891b2', '#c2410c', '#15803d', '#be185d', '#4d7c0f', '#1d4ed8', '#a16207')
+
+
+def equipamento_novo(db, projeto, disciplina, nome):
+    """Cadastra no catálogo o equipamento que a legenda mostrou e que não estava lá. Devolve o id.
+
+    Se já há um com o mesmo nome (sem acento e maiúsculas), usa ele."""
+    igual = next((r['id'] for r in db.execute('SELECT id,name FROM catalog WHERE discipline=?', (disciplina,))
+                  if floors.plain(r['name']) == floors.plain(nome)), None)
+    if igual:
+        return igual
+    novos = db.execute("SELECT COUNT(*) FROM catalog WHERE id LIKE 'CUSTOM-%'").fetchone()[0]
+    id = 'CUSTOM-'+uid()[:12]
+    db.execute('INSERT INTO catalog VALUES(?,?,?,?)', (id, disciplina, nome, CORES_NOVAS[novos % len(CORES_NOVAS)]))
+    audit(db, projeto, 'catalog.create', id, None, {'nome': nome, 'disciplina': disciplina},
+          reason=f'Equipamento “{nome}” cadastrado pela aprovação da legenda.')
+    return id
+
+
 def decidir_legenda(db, projeto, itens, chave):
     """Grava as decisões. ``itens``: [{texto, equipamento (id, None para não usar ou 'esquecer'), sugestao}].
 

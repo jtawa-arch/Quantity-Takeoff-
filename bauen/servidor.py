@@ -120,9 +120,10 @@ _cofre = None
 
 
 def cofre():
+    """Onde fica o token. QTO_COFRE=memoria (testes) não lê nem grava a ativação real deste computador."""
     global _cofre
     if _cofre is None:
-        _cofre = CofreWindows() if sys.platform == 'win32' else CofreMemoria()
+        _cofre = CofreWindows() if sys.platform == 'win32' and os.environ.get('QTO_COFRE') != 'memoria' else CofreMemoria()
     return _cofre
 
 
@@ -183,7 +184,7 @@ def ia(corpo, segundos, abrir=None):
     """Uma chamada à função `ia`. Sem ativação, nem tenta."""
     guardado = _guardado()
     if not guardado:
-        raise Recusa(401, 'nao_ativado', 'Este computador não está ativado. Ative em Ajustes → IA e ativação.')
+        raise Recusa(401, 'nao_ativado', 'Este computador não está ativado. Ative no botão BQ, no alto à direita, em IA e ativação.')
     return _post('ia', dict(corpo, versao_app=__version__), guardado['token'], segundos, abrir)
 
 

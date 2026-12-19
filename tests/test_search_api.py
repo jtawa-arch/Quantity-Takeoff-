@@ -16,8 +16,8 @@ from bauen.app import create_app
 from bauen.signature import Matches
 
 H = {'X-Bauen-Client': '1'}
-# Ajustes de um projeto novo: o levantamento automático começa por regras.
-SETTINGS = dict(sensitivity=.86, threshold=.90, contador='regras', validador='regras', confirmador='regras', leitor='regras', agente_segundos=120, agente_usd=1)
+# Ajustes de um projeto novo: o Inspetor e o Leitor de legenda usam a IA do servidor (grátis); o resto, regras.
+SETTINGS = dict(sensitivity=.86, threshold=.90, contador='regras', validador='servidor', confirmador='regras', leitor='servidor', agente_segundos=120, agente_usd=1)
 SAMPLE = dict(x=48/400, y=48/300, width=24/400, height=34/300)
 
 

@@ -201,16 +201,22 @@ Limites:
 
 ### IA do servidor BAUEN (opcional, sem custo)
 
-O Inspetor pode ser feito pela IA do servidor BAUEN. Ela vem **desligada**: sem ela, tudo
-roda neste computador. Não há chave de IA no computador nem login: o acesso é por ativação.
+O Inspetor e o Leitor de legenda usam a IA do servidor BAUEN **por padrão**, sem custo para
+ninguém: as telas não mostram valores, e o servidor recusa qualquer modelo pago. Enquanto o
+computador não estiver ativado, ou sem conexão, essas etapas são feitas por regras e o resumo
+avisa. Não há chave de IA no computador nem login: o acesso é por ativação.
 
 1. Peça ao administrador um código de ativação (12 letras e números, como `ABCD-EFGH-JKMN`).
 2. No programa, abra **Ajustes (BQ) → IA e ativação**, digite o código e o nome do computador
    e clique em **Ativar**. O código vale uma vez. O acesso fica guardado no Gerenciador de
    Credenciais do Windows, nunca em arquivo, no banco ou no backup. A mesma janela mostra o uso
    do mês e permite remover a ativação.
-3. Em **Levantamento automático → Agentes e limites**, escolha **Agente de IA (servidor)** no
-   Inspetor, no Leitor de legenda ou nos dois.
+3. Pronto: o próximo levantamento já usa a IA. Para fazer uma etapa só por regras, troque em
+   **Levantamento automático → Agentes e limites**.
+
+No Inspetor, cada recorte vai com um círculo verde em volta do ponto exato do achado, e a IA
+julga só o que está dentro dele. Assim, um achado que caiu num fio ou numa parede, ao lado de
+um símbolo de verdade, é rejeitado, em vez de ser confundido com o símbolo vizinho.
 
 O **Leitor de legenda** com IA ajuda quando a legenda chama um equipamento por outro nome
 ("DET. ÓPTICO ENDEREÇÁVEL", "SENSOR PONTUAL"): as regras continuam lendo a legenda, e a IA diz
@@ -223,6 +229,15 @@ o que aprovou. As decisões ficam no projeto (e no arquivo .qto), valem nos leva
 com ou sem IA, e vão para o Histórico; linha decidida não volta para a IA. Para mudar de ideia,
 abra Aprovar legenda pelo resumo: as linhas decididas antes também aparecem lá.
 
+Se o equipamento da linha não está no catálogo (por exemplo, um detector multicritério),
+escolha **+ Novo equipamento**: abre uma caixa já com o nome do dispositivo, sem a descrição da
+instalação ("DETECTOR MULTICRITÉRIO", e não "DETECTOR MULTICRITÉRIO INSTALADO NA LAJE EM CAIXA
+OCTOGONAL…"). Confira o nome e salve: o equipamento entra no catálogo, a linha fica ligada a ele
+e o símbolo dela passa a ser procurado na planta nos próximos levantamentos. O nome é sempre
+cortado antes da instalação, mesmo que você escreva a descrição inteira. As regras também tentam
+reconhecer a linha só pelo nome do dispositivo, quando o texto inteiro atrapalha (um "MÓDULO
+MONITOR … PRÓXIMO AO EQUIPAMENTO COMANDADO" parecia módulo de comando).
+
 Vão para o servidor recortes da planta em volta de cada achado, os textos ao lado e os nomes
 dos equipamentos; a planta inteira, o nome do projeto e o dos arquivos não vão. Hoje a IA é o
 Gemini no plano grátis do Google: nesse plano, o Google pode usar o conteúdo enviado para
@@ -230,9 +245,11 @@ melhorar os produtos dele. Os achados duvidosos vão uma segunda vez, para um mo
 forte. Sem conexão, sem ativação, com o computador desativado pelo administrador ou com a IA
 gratuita sobrecarregada, a etapa é feita por regras e o resumo diz o motivo.
 
-### Agente de IA Claude (opcional, pago)
+### Agente de IA Claude (pago, fora da tela)
 
-O Inspetor também pode ser feito pelo Claude, com a credencial no próprio computador. Ele vem **desligado**: sem ele,
+O código ainda tem o Inspetor pelo Claude, com a credencial no próprio computador, mas ele **não aparece
+para escolher**: ninguém deve gerar custo pela tela. O que segue vale só para quem reativar a opção
+no código (`stages.OCULTOS`). Sem ele,
 tudo roda neste computador. Com ele, recortes da planta em volta de cada achado, os
 textos ao lado e os nomes dos equipamentos vão para a Anthropic, um serviço externo e
 pago. A planta inteira, o nome do projeto e o dos arquivos não vão.

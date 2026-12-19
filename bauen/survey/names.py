@@ -98,6 +98,41 @@ def equipamento(texto, catalogo):
     return melhor and melhor[1]
 
 
+# Palavras que começam a descrição da instalação: o nome do dispositivo é o que vem antes.
+INSTALACAO = {'INSTALADO', 'INSTALADA', 'INSTALADOS', 'INSTALADAS', 'INSTALACAO', 'FIXADO', 'FIXADA', 'FIXACAO',
+              'EMBUTIDO', 'EMBUTIDA', 'SOBREPOR', 'APARENTE', 'MONTADO', 'MONTADA', 'LOCALIZADO', 'LOCALIZADA',
+              'POSICIONADO', 'POSICIONADA', 'PROXIMO', 'PROXIMA', 'JUNTO', 'ACIMA', 'ABAIXO', 'ALTURA', 'DIM',
+              'EM', 'NA', 'NO', 'NAS', 'NOS', 'COM', 'H', 'ATE', 'TETO', 'LAJE', 'FORRO', 'PAREDE', 'PISO'}
+LIGACOES = {'DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'PARA', 'A', 'TIPO'}
+MAX_NOME = 80
+
+
+def dispositivo(texto):
+    """O nome do dispositivo de uma linha da legenda, sem a descrição da instalação.
+
+    "- DETECTOR MULTICRITÉRIO INSTALADO NA LAJE EM CAIXA OCTOGONAL..." vira "DETECTOR MULTICRITÉRIO"."""
+    texto = ' '.join(str(texto).split()).lstrip('-–—•·*. ')
+    for corte in (',', ';', ':', '(', '=', ' - ', ' – '):
+        texto = texto.split(corte)[0]
+    palavras = texto.split()
+    for n, palavra in enumerate(palavras):
+        limpa = plain(palavra)
+        seguinte = palavras[n+1] if n+1 < len(palavras) else ''
+        if n and (limpa in INSTALACAO or (limpa == 'A' and (seguinte[:1].isdigit() or plain(seguinte) == 'H'))):
+            palavras = palavras[:n]
+            break
+    while len(palavras) > 1 and plain(palavras[-1]) in LIGACOES:
+        palavras.pop()
+    return ' '.join(palavras)[:MAX_NOME].strip()
+
+
+def da_legenda(texto, catalogo):
+    """Equipamento de uma linha da legenda: pelo texto inteiro e, se não der, só pelo nome do dispositivo.
+
+    A descrição da instalação ("EM CAIXA DE PASSAGEM", "NA PAREDE") às vezes atrapalha o nome."""
+    return equipamento(texto, catalogo) or equipamento(dispositivo(texto), catalogo)
+
+
 def parece_sdai(texto):
     """Descreve um aparelho de detecção e alarme, mesmo sem equipamento correspondente no catálogo."""
     partes = conceitos(texto)

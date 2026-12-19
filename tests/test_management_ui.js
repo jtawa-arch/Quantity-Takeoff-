@@ -24,7 +24,7 @@ assert.equal(fixtures.status,0,fixtures.stderr);
 async function start(name){
  const server=net.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const port=server.address().port;await new Promise(r=>server.close(r));
- const child=spawn(python,['-u','run.py','--no-browser','--port',String(port),'--data-dir',path.join(tmp,name)],{cwd:root,stdio:['ignore','pipe','pipe']});
+ const child=spawn(python,['-u','run.py','--no-browser','--port',String(port),'--data-dir',path.join(tmp,name)],{cwd:root,stdio:['ignore','pipe','pipe'],env:{...process.env,QTO_COFRE:'memoria'}});
  servers.push(child);let logs='';child.stdout.on('data',d=>logs+=d);child.stderr.on('data',d=>logs+=d);
  const url='http://127.0.0.1:'+port;
  for(let i=0;i<100;i++){

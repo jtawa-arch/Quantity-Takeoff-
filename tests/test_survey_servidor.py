@@ -1,9 +1,12 @@
 """Inspetor pela IA do servidor, com o servidor simulado: nada sai deste computador."""
 import base64
+import io
 import json
 import re
 import unittest
 from unittest.mock import patch
+
+from PIL import Image
 
 from bauen import servidor
 from bauen.survey import servidor_ia, stages
@@ -63,6 +66,10 @@ class InspetorServidorTest(Caso):
         imagens = [i['imagem'] for i in pedido['referencias']+pedido['candidatos'] if 'imagem' in i]
         self.assertEqual(len(imagens), 4+7)
         self.assertTrue(all(base64.b64decode(i).startswith(b'\x89PNG') and len(base64.b64decode(i)) < 400*1024 for i in imagens))
+        # Cada recorte de candidato tem o círculo verde em volta do ponto exato; as referências, não.
+        verde = lambda i: (0, 170, 0) in {cor for _, cor in Image.open(io.BytesIO(base64.b64decode(i))).convert('RGB').getcolors(1 << 20)}
+        self.assertTrue(all(verde(c['imagem']) for c in pedido['candidatos']))
+        self.assertFalse(any(verde(r['imagem']) for r in pedido['referencias']))
         self.assertTrue(all(re.fullmatch(r'[A-Za-z0-9._#-]{1,40}', e) for e in pedido['equipamentos']))
         # A mesma pergunta não vai outra vez.
         self.assertEqual(self.com(falso)['resumo']['etapas']['validador']['chamadas'], 0)

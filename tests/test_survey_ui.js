@@ -16,7 +16,7 @@ let server,browser;
 async function main(){
  const made=spawnSync(python,['-X','utf8','-c',plans,tmp],{cwd:root,encoding:'utf8'});assert.equal(made.status,0,made.stderr);
  const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
- server=spawn(python,['-u','run.py','--no-browser','--port',String(port),'--data-dir',path.join(tmp,'data')],{cwd:root,stdio:['ignore','pipe','pipe']});
+ server=spawn(python,['-u','run.py','--no-browser','--port',String(port),'--data-dir',path.join(tmp,'data')],{cwd:root,stdio:['ignore','pipe','pipe'],env:{...process.env,QTO_COFRE:'memoria'}});
  let logs='';server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);
  const url='http://127.0.0.1:'+port,H={'X-Bauen-Client':'1','Content-Type':'application/json'};
  for(let i=0;i<100;i++){
@@ -43,22 +43,23 @@ async function main(){
  const filter=async value=>{await p.locator('#statusFilter').selectOption(value);await p.waitForTimeout(80);return rows();};
  await p.goto(url);await ready();
 
- // One button starts it: the whole project, with the threshold of the project and the rules.
+ // One button starts it: the whole project, with the threshold of the project; the Inspector and the legend reader use the free server AI.
  await p.locator('#surveyBtn').click();await opened();
  assert.deepEqual(await p.locator('#surveyScope option').allTextContents(),['Planta aberta: SDAI-EX-1005-TER-R00.pdf','Pavimento: Térreo (1 página)','Pavimento: Pavimento 1 (1 página)','Projeto inteiro (2 páginas)']);
- assert.equal(await text('surveyThreshold'),'90%');assert.equal(await p.locator('[data-stage=validador]').inputValue(),'regras');
+ assert.equal(await text('surveyThreshold'),'90%');assert.equal(await p.locator('[data-stage=validador]').inputValue(),'servidor');
  assert.equal(await p.locator('#surveyAgent').isVisible(),false);
- // The agent shows its limits and what is sent out. A bad value in the closed section opens it.
- await p.locator('.advanced-settings summary').click();await p.locator('[data-stage=validador]').selectOption('claude');
- assert.match(await text('surveyAgent'),/serviço externo e pago.*sem o nome do projeto/);
- // The server AI says what leaves the computer on the free plan; activation is on the settings menu.
- await p.locator('[data-stage=validador]').selectOption('servidor');
- assert.match(await text('surveyAgent'),/servidor BAUEN recebe recortes.*Gemini no plano grátis.*Google pode usar/);
- assert.doesNotMatch(await text('surveyAgent'),/serviço externo e pago/);
- assert.deepEqual(await p.locator('[data-stage=leitor] option').allTextContents(),['Regras','Agente de IA (servidor)']);assert.equal(await p.locator('[data-stage=leitor]').inputValue(),'regras');
- await p.locator('#surveyCost').fill('90');await p.locator('.advanced-settings summary').click();await p.locator('#dialogSubmit').click();
- assert.equal(await p.locator('#surveyCost').isVisible(),true);assert.equal(await p.evaluate(()=>$('dialog').open),true);
- await p.locator('[data-stage=validador]').selectOption('regras');await p.locator('#surveyScope').selectOption({label:'Projeto inteiro (2 páginas)'});
+ // Only free choices, no money anywhere: the paid agent is not offered and there is no cost field.
+ await p.locator('.advanced-settings summary').click();
+ assert.deepEqual(await p.locator('[data-stage=validador] option').allTextContents(),['Regras','Agente de IA (servidor)']);
+ assert.deepEqual(await p.locator('[data-stage=leitor] option').allTextContents(),['Regras','Agente de IA (servidor)']);assert.equal(await p.locator('[data-stage=leitor]').inputValue(),'servidor');
+ assert.match(await text('surveyAgent'),/servidor BAUEN recebe recortes.*Gemini, do Google, no plano gratuito.*Google pode usar/);
+ assert.match(await text('surveyAgent'),/IA não ativada.*botão BQ.*IA e ativação/);
+ assert.doesNotMatch(await text('dialogContent'),/US\$|custo|pago/i);assert.equal(await p.locator('#surveyCost').count(),0);
+ // A bad value in the closed section opens it.
+ await p.locator('#surveySeconds').fill('5');await p.locator('.advanced-settings summary').click();await p.locator('#dialogSubmit').click();
+ assert.equal(await p.locator('#surveySeconds').isVisible(),true);assert.equal(await p.evaluate(()=>$('dialog').open),true);
+ await p.locator('#surveySeconds').fill('120');
+ await p.locator('[data-stage=validador]').selectOption('regras');await p.locator('[data-stage=leitor]').selectOption('regras');await p.locator('#surveyScope').selectOption({label:'Projeto inteiro (2 páginas)'});
  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>!$('surveyPanel').hidden);
  assert.equal(await p.evaluate(()=>state.busy),false); // The screen stays free while it runs.
  await ended();

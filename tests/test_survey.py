@@ -2,20 +2,24 @@
 from contextlib import closing
 import io
 import json
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from openpyxl import load_workbook
 
 import plantas
+from bauen import servidor
 from bauen.app import create_app
 from bauen.db import init
 from bauen.survey import confirmer, contracts, names, validator
 
 H = {'X-Bauen-Client': '1'}
+os.environ.setdefault('QTO_COFRE', 'memoria')    # Os testes nunca usam a ativação real deste computador.
 PONTOS = [('detector', 150, 150, 'DF-01'), ('detector', 350, 150, 'DF-02'), ('detector', 550, 150, 'DF-03'), ('detector', 750, 150, 'DF-04'),
           ('acionador', 150, 500, 'AM-01'), ('avisador', 180, 500, 'AV-01'), ('central', 300, 700, 'CDI-01')]
 TERREO = plantas.planta(PONTOS)
@@ -26,6 +30,9 @@ class Caso(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.pasta = Path(self.temp.name)/'data'
+        troca = patch.object(servidor, '_cofre', servidor.CofreMemoria())   # Sem ativação: a IA do servidor cai nas regras.
+        troca.start()
+        self.addCleanup(troca.stop)
         self.abrir()
         self.projeto = self.post('/projects', dict(name='Levantamento')).json['id']
 

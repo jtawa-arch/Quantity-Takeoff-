@@ -66,7 +66,7 @@ def da_legenda(planta, catalogo, decididas=None):
     aprovou; None no lugar do equipamento é uma linha que ele mandou não usar."""
     simbolos, sem_catalogo, vistos, decididas = [], [], Counter(), decididas or {}
     for indice, item in enumerate(planta['leitura']['itens']):
-        equipamento = names.equipamento(item['texto'], catalogo) or decididas.get(indice)
+        equipamento = names.da_legenda(item['texto'], catalogo) or decididas.get(indice)
         if not equipamento and indice in decididas:
             continue
         if not equipamento:

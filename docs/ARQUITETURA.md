@@ -163,14 +163,21 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   agente Claude, mas manda só dados (`equipamentos`, `referencias`, `candidatos`); o prompt fica no servidor.
   Duvidosos (suspeito ou confiança abaixo de 70%) vão de novo, para `validador_revisao`, se sobrarem 30 s.
   Recusa do servidor (não ativado, desativado, limites, IA ocupada, sem conexão) vira `Indisponivel`, e o
-  Inspetor é refeito por regras com o motivo no resumo. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
-  `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.equipamento` não ligou e que o usuário
+  Inspetor é refeito por regras com o motivo no resumo. Cada recorte de candidato leva um círculo verde no ponto
+  exato (`agent._circular`), e as instruções mandam julgar só o que está dentro dele. Inspetor e Leitor usam o
+  servidor por padrão (`settings.DEFAULTS`); o Claude, pago, fica em `stages.OCULTOS`, fora da tela, e as telas não
+  mostram valores. Nos testes, `QTO_COFRE=memoria` impede o uso da ativação real do computador. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
+  `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.da_legenda` não ligou e que o usuário
   ainda não decidiu. As propostas não são usadas: vão para a nota `etapas.leitor.pendentes` do resumo (com o
   arquivo, a página e a caixa do símbolo, para o recorte na tela) e esperam a aprovação em
   `POST /api/v1/projects/<id>/legend-links`. As decisões ficam em `legend_links`, por linha (chave = texto sem
   acento, em maiúsculas); `runner._decididas` as aplica em todo levantamento, com ou sem IA, e
   `library.da_legenda` liga a linha aprovada ou deixa de fora a recusada. Os pareceres ficam no cache do
-  projeto, por pergunta, e não são pedidos de novo.
+  projeto, por pergunta, e não são pedidos de novo. A decisão pode trazer `novo` (nome) em vez de `equipamento`:
+  `names.dispositivo` corta o nome antes da instalação, `store.equipamento_novo` cadastra o equipamento no catálogo
+  (ou reaproveita um de mesmo nome) e grava `catalog.create` no Histórico. As regras leem a legenda por
+  `names.da_legenda`: o texto inteiro e, se não der, só o nome do dispositivo. A tela usa a mesma regra
+  (`deviceName` em `survey.js`) para preencher a caixa.
 
 ## Gestão, exclusões e dados na v0.11
 

@@ -12,6 +12,7 @@ import base64
 from collections import Counter, defaultdict
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
+import io
 from importlib import util
 import json
 import math
@@ -24,7 +25,7 @@ from ..tasks import portion, progress
 from . import contracts, references, validator
 
 NOME, MODELO = 'agente claude', 'claude-opus-5-5'
-VERSAO = MODELO+' · validador-1'
+VERSAO = MODELO+' · validador-2'
 ESFORCO = 'medium'
 PACOTE = 'anthropic'
 LOTE, EM_PARALELO, MAX_REFERENCIAS = 20, 4, 30
@@ -36,16 +37,17 @@ FATOS = {'ja-marcado', 'excluido-antes', 'repetido', 'nao-encontrado'}
 
 INSTRUCOES = """Você confere levantamentos de equipamentos de detecção e alarme de incêndio (SDAI) em plantas técnicas.
 
-Um programa encontrou candidatos na planta e atribuiu um equipamento a cada um. Sua tarefa é dizer, para cada candidato, se o desenho no centro do recorte é mesmo esse equipamento. Decida pelo que você vê e pelos textos informados. O programa erra com frequência, e um erro seu vira quantidade errada em uma proposta.
+Um programa encontrou candidatos na planta e atribuiu um equipamento a cada um. Sua tarefa é dizer, para cada candidato, se o desenho dentro do círculo verde, no centro do recorte, é mesmo esse equipamento. Decida pelo que você vê e pelos textos informados. O programa erra com frequência, e um erro seu vira quantidade errada em uma proposta.
 
 O que você recebe:
 - os símbolos de referência, recortados da legenda da prancha ou escolhidos pelo usuário, cada um com o equipamento que representa;
-- os candidatos, numerados: o equipamento atribuído, o recorte da planta com o candidato no centro, a etiqueta e os textos próximos. Candidato vindo do CAD pode não ter imagem, só o nome do bloco e os textos.
+- os candidatos, numerados: o equipamento atribuído, o recorte da planta com o candidato no centro, dentro de um círculo verde desenhado pelo programa (ele não faz parte da planta), a etiqueta e os textos próximos. Candidato vindo do CAD pode não ter imagem, só o nome do bloco e os textos.
 
 Como decidir:
-- "valido": o desenho no centro corresponde ao símbolo de referência do equipamento atribuído, mesmo girado, em outro tamanho ou em outra cor. Linhas da arquitetura, cotas e textos em cima do símbolo são normais.
+- Julgue só o que está dentro do círculo verde. Um símbolo fora dele, mesmo perto e mesmo igual ao atribuído, é outro ponto da planta, conferido à parte: não conta para este candidato.
+- "valido": o desenho dentro do círculo corresponde ao símbolo de referência do equipamento atribuído, mesmo girado, em outro tamanho ou em outra cor. Linhas da arquitetura, cotas e textos em cima do símbolo são normais.
 - "suspeito": há dúvida real. O desenho está incompleto ou coberto, serve para mais de um equipamento, ou a etiqueta diz outra coisa.
-- "rejeitado": o desenho não é um equipamento (mobiliário, porta, cota, texto, hachura, louça) ou é claramente outro equipamento.
+- "rejeitado": dentro do círculo não há símbolo, só linhas (fiação, paredes, cotas), ou o desenho não é um equipamento (mobiliário, porta, cota, texto, hachura, louça), ou é claramente outro equipamento. Sem símbolo dentro do círculo, o equipamento é "nenhum".
 - Em "equipamento", responda o código do equipamento que você vê, mesmo que seja diferente do atribuído, ou "nenhum" quando o desenho não é um equipamento da lista.
 - Em "confianca", a chance de 0 a 100 de o equipamento atribuído estar certo.
 - Em "motivo", uma frase curta em português do Brasil, para o projetista que vai revisar. Diga o que você viu.
@@ -154,6 +156,23 @@ def _quadro(candidato, planta):
     return candidato['x']*planta['largura'], candidato['y']*planta['altura'], min(260., max(48., 3.2*tamanho))
 
 
+def _circular(png, quadro, candidato):
+    """Círculo verde em volta do ponto exato do candidato. Sem ele, a IA julgava o símbolo vizinho, a um
+    passo do centro, quando o candidato caía num fio ou numa parede."""
+    if not png:
+        return png
+    from PIL import Image, ImageDraw
+    x, y, lado = quadro
+    escala = RECORTE/lado
+    imagem = Image.open(io.BytesIO(png)).convert('RGB')
+    cx, cy = (x-max(0., x-lado/2))*escala, (y-max(0., y-lado/2))*escala     # O recorte para na borda da página.
+    raio = max(.6*float(candidato['medidas'].get('size_pt') or 0), lado/9)*escala   # Pouco maior que o símbolo: o vizinho fica fora.
+    ImageDraw.Draw(imagem).ellipse((cx-raio, cy-raio, cx+raio, cy+raio), outline=(0, 170, 0), width=2)
+    saida = io.BytesIO()
+    imagem.save(saida, 'PNG', optimize=True)
+    return saida.getvalue()
+
+
 def _perguntas(candidatos, contexto, quem=(VERSAO, ESFORCO)):
     """[(marca, blocos, tokens, [candidatos])]: perguntas iguais, como blocos do CAD repetidos, vão uma vez só.
 
@@ -165,7 +184,8 @@ def _perguntas(candidatos, contexto, quem=(VERSAO, ESFORCO)):
         planta, folha, imagens = contexto['plantas'][chave], None, [None]*len(grupo)
         if planta['tipo'] == 'pdf':
             folha = open_sheet(planta['arquivo'][0], planta['pagina'], planta['arquivo'][1])
-            imagens = graphics.crops(planta['arquivo'][0], planta['pagina'], [_quadro(c, planta) for c in grupo], RECORTE)
+            quadros = [_quadro(c, planta) for c in grupo]
+            imagens = [_circular(png, q, c) for png, q, c in zip(graphics.crops(planta['arquivo'][0], planta['pagina'], quadros, RECORTE), quadros, grupo)]
         for c, png in zip(grupo, imagens):
             texto = _descricao(c, contexto, folha)
             marca = hashlib.sha256('\0'.join([*quem, texto]).encode()+b'\0'+(png or b'')).hexdigest()

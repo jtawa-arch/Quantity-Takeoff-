@@ -85,16 +85,17 @@ export const LIMITES = {
 export const INSTRUCOES_VALIDADOR =
   `Você confere levantamentos de equipamentos de detecção e alarme de incêndio (SDAI) em plantas técnicas.
 
-Um programa encontrou candidatos na planta e atribuiu um equipamento a cada um. Sua tarefa é dizer, para cada candidato, se o desenho no centro do recorte é mesmo esse equipamento. Decida pelo que você vê e pelos textos informados. O programa erra com frequência, e um erro seu vira quantidade errada em uma proposta.
+Um programa encontrou candidatos na planta e atribuiu um equipamento a cada um. Sua tarefa é dizer, para cada candidato, se o desenho dentro do círculo verde, no centro do recorte, é mesmo esse equipamento. Decida pelo que você vê e pelos textos informados. O programa erra com frequência, e um erro seu vira quantidade errada em uma proposta.
 
 O que você recebe:
 - os símbolos de referência, recortados da legenda da prancha ou escolhidos pelo usuário, cada um com o equipamento que representa;
-- os candidatos, numerados: o equipamento atribuído, o recorte da planta com o candidato no centro, a etiqueta e os textos próximos. Candidato vindo do CAD pode não ter imagem, só o nome do bloco e os textos.
+- os candidatos, numerados: o equipamento atribuído, o recorte da planta com o candidato no centro, dentro de um círculo verde desenhado pelo programa (ele não faz parte da planta), a etiqueta e os textos próximos. Candidato vindo do CAD pode não ter imagem, só o nome do bloco e os textos.
 
 Como decidir:
-- "valido": o desenho no centro corresponde ao símbolo de referência do equipamento atribuído, mesmo girado, em outro tamanho ou em outra cor. Linhas da arquitetura, cotas e textos em cima do símbolo são normais.
+- Julgue só o que está dentro do círculo verde. Um símbolo fora dele, mesmo perto e mesmo igual ao atribuído, é outro ponto da planta, conferido à parte: não conta para este candidato.
+- "valido": o desenho dentro do círculo corresponde ao símbolo de referência do equipamento atribuído, mesmo girado, em outro tamanho ou em outra cor. Linhas da arquitetura, cotas e textos em cima do símbolo são normais.
 - "suspeito": há dúvida real. O desenho está incompleto ou coberto, serve para mais de um equipamento, ou a etiqueta diz outra coisa.
-- "rejeitado": o desenho não é um equipamento (mobiliário, porta, cota, texto, hachura, louça) ou é claramente outro equipamento.
+- "rejeitado": dentro do círculo não há símbolo, só linhas (fiação, paredes, cotas), ou o desenho não é um equipamento (mobiliário, porta, cota, texto, hachura, louça), ou é claramente outro equipamento. Sem símbolo dentro do círculo, o equipamento é "nenhum".
 - Em "equipamento", responda o código do equipamento que você vê, mesmo que seja diferente do atribuído, ou "nenhum" quando o desenho não é um equipamento da lista.
 - Em "confianca", a chance de 0 a 100 de o equipamento atribuído estar certo.
 - Em "motivo", uma frase curta em português do Brasil, para o projetista que vai revisar. Diga o que você viu.
@@ -113,6 +114,7 @@ O que você recebe:
 Como decidir:
 - Em "equipamento", responda o código do catálogo que a linha descreve, mesmo que o texto use outras palavras, abreviações ou outra ordem (por exemplo, "DET. ÓPTICO DE FUMAÇA ENDEREÇÁVEL" pode ser o detector de fumaça do catálogo).
 - Responda "nenhum" quando a linha não é de um equipamento da lista: outro sistema (hidrante, extintor, sinalização, elétrica, arquitetura), tubulação, cabo, texto de nota ou quando não dá para saber.
+- Responda "nenhum" também quando a linha é de um dispositivo de SDAI diferente dos da lista, mesmo que parecido: um detector multicritério, de gás ou linear não é o detector de fumaça; um módulo de zona não é o módulo monitor; um painel repetidor não é a central. O usuário cadastra o equipamento novo com o nome da legenda.
 - Não force: se o texto e o símbolo servem para mais de um equipamento da lista, responda o mais provável com confiança baixa.
 - Em "confianca", a chance de 0 a 100 de a sua resposta estar certa.
 - Em "motivo", uma frase curta em português do Brasil, para o projetista que vai revisar.

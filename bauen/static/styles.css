@@ -367,6 +367,8 @@ dialog .panel-head{padding:8px 8px 8px 20px;border-bottom:1px solid var(--border
 .legend-lines{display:grid;gap:8px;max-height:45dvh;overflow:auto;margin:8px 0}
 .legend-line{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(160px,40%);gap:10px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:var(--r-card)}
 .legend-line small{display:block;color:var(--muted,inherit);overflow-wrap:anywhere}
+.legend-choice{display:grid;gap:6px}
+.legend-choice input{width:100%}
 .legend-symbol{width:72px;height:72px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:4px;display:block}
 .management-list,.quality-list,.symbol-text-rows,.sheet-reference-list,.preview-counts,.quality-list article,.quality-scope{display:grid;gap:8px}
 .management-item,.management-current,.sheet-reference-row{display:flex;align-items:center;justify-content:space-between;gap:12px}

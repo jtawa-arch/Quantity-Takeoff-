@@ -16,7 +16,7 @@ export const floorName=name=>name||'Sem pavimento';
 export const refused=m=>m.status==='rejected'&&m.attrs?.survey?.acao==='rejeitar';
 export const toReview=m=>m.status==='pending'&&m.attrs?.survey?.acao==='revisar';
 // Search sensitivity, confidence threshold and who runs each stage belong to the project.
-export const settings=()=>state.projects.find(p=>p.id===state.project)?.settings||{sensitivity:.86,threshold:.9,contador:'regras',validador:'regras',confirmador:'regras',agente_segundos:120,agente_usd:1};
+export const settings=()=>state.projects.find(p=>p.id===state.project)?.settings||{sensitivity:.86,threshold:.9,contador:'regras',validador:'servidor',confirmador:'regras',leitor:'servidor',agente_segundos:120,agente_usd:1};
 // The server lists only the disciplines in use. The name is enough while there is just one.
 export const disciplines=()=>[...new Set(state.catalog.map(c=>c.discipline))];
 export const equipmentName=c=>disciplines().length>1?`${c.discipline} · ${c.name}`:c.name;

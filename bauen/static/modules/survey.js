@@ -1,12 +1,11 @@
 import {$,state,esc,icon,count,percent,settings,floorName,toReview,equipmentOptions} from './context.js';
 import {useActions} from './registry.js';
-const {api,enqueue,loadPage,modal,openSheet,pickMark,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
+const {api,enqueue,loadPage,modal,openSheet,pickMark,renderCatalog,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderCatalog','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
 // Counter, validator and confirmer run on the server. This module starts a survey, follows it,
 // shows its summary, undoes it and walks through what was left for review.
 const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Inspetor',confirmador:'Aprovador'};
 const AGENT_NOTES={
- servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram (o que ela propõe espera a sua aprovação), sem o nome do projeto nem o dos arquivos. Hoje ela usa o Gemini no plano grátis, sem custo: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar, ficar sem conexão ou passar de um limite, a etapa é feita por regras.',
- claude:'O agente usa um serviço externo e pago. Ele recebe recortes da planta em volta de cada achado, sem o nome do projeto nem o dos arquivos. Se falhar ou passar de um limite, a etapa é feita por regras.'};
+ servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram (o que ela propõe espera a sua aprovação), sem o nome do projeto nem o dos arquivos. Ela usa o Gemini, do Google, no plano gratuito: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar ou ficar sem conexão, a etapa é feita por regras.'};
 const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
 const RULES={
  'nao-encontrado':'Estava no levantamento anterior e não foi encontrado','excluido-antes':'Ponto que você já tinha excluído',sobreposto:'Em cima de outro equipamento',repetido:'Repetido no mesmo lugar','mesmo-lugar':'Dois equipamentos para o mesmo símbolo',
@@ -113,10 +112,10 @@ async function openSurvey(){
  modal('Levantamento automático',`<p>O sistema lê a legenda, conta os equipamentos e confere cada achado. O que for válido e tiver confiança suficiente entra confirmado; o resto espera a sua revisão. Nada do que você marcou ou decidiu muda.</p>
   <label>Onde levantar<select id="surveyScope">${scopes.map(([,name],i)=>`<option value="${i}">${esc(name)}</option>`).join('')}</select></label>
   <p class="muted">Confirma sem revisão a partir de <b id="surveyThreshold">${percent(now.threshold)}%</b> de confiança. Para mudar, use Ferramentas → Precisão.</p>
-  <details class="advanced-settings"><summary>Agentes e limites</summary>${agents}<div id="surveyAgent" hidden><div class="pair"><label>Tempo máximo (segundos)<input id="surveySeconds" type="number" min="10" max="1800" step="1" required value="${now.agente_segundos}"></label><label>Custo máximo (US$)<input id="surveyCost" type="number" min="0.05" max="50" step="0.01" required value="${now.agente_usd}"></label></div><div id="surveyAgentNote"></div></div>${examples.total?`<p class="muted">Este projeto guarda ${count(examples.total,'exemplo conferido','exemplos conferidos')} para ensinar ou medir um agente. <a href="/api/v1/projects/${project}/pilot/export.zip" download>Baixar exemplos</a></p>`:''}</details>
+  <details class="advanced-settings"><summary>Agentes e limites</summary>${agents}<div id="surveyAgent" hidden><label>Tempo máximo da IA (segundos)<input id="surveySeconds" type="number" min="10" max="1800" step="1" required value="${now.agente_segundos}"></label><div id="surveyAgentNote"></div></div>${examples.total?`<p class="muted">Este projeto guarda ${count(examples.total,'exemplo conferido','exemplos conferidos')} para ensinar ou medir um agente. <a href="/api/v1/projects/${project}/pilot/export.zip" download>Baixar exemplos</a></p>`:''}</details>
   ${info.anteriores.length?`<details><summary>Levantamentos anteriores (${info.anteriores.length})</summary><div class="management-list">${info.anteriores.map((s,i)=>`<div class="management-item"><div><b>${esc(scopeName(s.escopo))}</b><small>${when(s.criado)} · ${STATES[s.estado]}${s.total?' · '+totals(s.total):''}</small></div><button type="button" data-survey="${i}">${s.total?'Ver resumo':'Continuar'}</button></div>`).join('')}</div></details>`:''}`,async()=>{
   const values={};
-  if(!$('surveySeconds').disabled)Object.assign(values,{agente_segundos:Number($('surveySeconds').value),agente_usd:Number($('surveyCost').value)});
+  if(!$('surveySeconds').disabled)values.agente_segundos=Number($('surveySeconds').value);
   for(const select of $('dialogContent').querySelectorAll('[data-stage]'))values[select.dataset.stage]=select.value;
   const escopo=scopes[Number($('surveyScope').value)][0];
   await saveSettings(values);
@@ -126,10 +125,10 @@ async function openSurvey(){
  const limits=()=>{
   const chosen=[...$('dialogContent').querySelectorAll('[data-stage]')].map(s=>info.etapas[s.dataset.stage].find(o=>o.chave===s.value)).filter(o=>o?.agente);
   const agent=chosen.length>0;
-  $('surveyAgent').hidden=!agent;$('surveySeconds').disabled=$('surveyCost').disabled=!agent;
+  $('surveyAgent').hidden=!agent;$('surveySeconds').disabled=!agent;
   // What leaves this computer depends on who answers: say it for each chosen agent.
   $('surveyAgentNote').innerHTML=[...new Set(chosen.map(o=>o.chave))].map(key=>{const o=chosen.find(c=>c.chave===key);
-   return `<p class="muted">${AGENT_NOTES[key]||AGENT_NOTES.claude}</p>${o.pronto?'':`<p><span class="badge warning">Agente não está pronto</span> ${esc(o.falta)}${key==='claude'?' O passo a passo está no README.':''} Até lá, a etapa é feita por regras.</p>`}`;}).join('');
+   return `${AGENT_NOTES[key]?`<p class="muted">${AGENT_NOTES[key]}</p>`:''}${o.pronto?'':`<p><span class="badge warning">IA não ativada</span> ${esc(o.falta)} Até lá, a etapa é feita por regras.</p>`}`;}).join('');
  };
  for(const select of $('dialogContent').querySelectorAll('[data-stage]'))select.onchange=limits;
  limits();
@@ -167,12 +166,27 @@ function symbolImage(line){
  const params=new URLSearchParams({x,y,width:Math.min(1,c.x+c.width+pad)-x,height:Math.min(1,c.y+c.height+pad)-y,scale:4});
  return `<img class="legend-symbol" alt="Símbolo da legenda" loading="lazy" src="/api/v1/files/${encodeURIComponent(line.arquivo)}/pages/${line.pagina}/detail?${params}">`;
 }
-const LATER='',SKIP='nao';
+const LATER='',SKIP='nao',NEW='novo';
+// The device name of a legend line, without how it is installed (same rule as names.dispositivo on the server).
+const INSTALL=new Set('INSTALADO INSTALADA INSTALADOS INSTALADAS INSTALACAO FIXADO FIXADA FIXACAO EMBUTIDO EMBUTIDA SOBREPOR APARENTE MONTADO MONTADA LOCALIZADO LOCALIZADA POSICIONADO POSICIONADA PROXIMO PROXIMA JUNTO ACIMA ABAIXO ALTURA DIM EM NA NO NAS NOS COM H ATE TETO LAJE FORRO PAREDE PISO'.split(' '));
+const LINKS=new Set('DE DA DO DAS DOS E PARA A TIPO'.split(' '));
+const plainWord=w=>w.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ºª°.]/g,' ').toUpperCase().trim().split(/\s+/).join(' ');
+export function deviceName(text){
+ let t=String(text).split(/\s+/).join(' ').trim().replace(/^[-–—•·*. ]+/,'');
+ for(const cut of [',',';',':','(','=',' - ',' – '])t=t.split(cut)[0];
+ let words=t.split(' ').filter(Boolean);
+ const stop=words.findIndex((w,n)=>{const word=plainWord(w),next=words[n+1]||'';return n>0&&(INSTALL.has(word)||(word==='A'&&(/^\d/.test(next)||plainWord(next)==='H')));});
+ if(stop>0)words=words.slice(0,stop);
+ while(words.length>1&&LINKS.has(plainWord(words.at(-1))))words.pop();
+ return words.join(' ').slice(0,80).trim();
+}
 function legendRow(line,decided,index){
  const ai=line.equipamento&&line.equipamento!=='nenhum',current=decided?(decided.equipamento||SKIP):ai&&line.sugerida?line.equipamento:LATER;
  const said=line.caixa?(ai?`IA: ${line.nome} (${percent(line.confianca)}%)${line.motivo?' · '+line.motivo:''}`:'IA: não reconheceu'+(line.motivo?' · '+line.motivo:'')):'Decidida antes';
- return `<div class="legend-line" data-line="${index}">${line.caixa?symbolImage(line):'<span class="legend-symbol"></span>'}<div><b>${esc(line.texto)}</b><small>${esc(said)}</small>${decided?`<small>Sua decisão: ${esc(decided.equipamento?decided.nome||decided.equipamento:'não usar')}</small>`:''}</div>
-  <select aria-label="Equipamento de ${esc(line.texto)}"><option value="${LATER}"${current===LATER?' selected':''}>${decided?'Retirar a decisão':'Decidir depois'}</option><option value="${SKIP}"${current===SKIP?' selected':''}>Não usar esta linha</option>${equipmentOptions(current)}</select></div>`;
+ const name=deviceName(line.texto);
+ return `<div class="legend-line" data-line="${index}">${line.caixa?symbolImage(line):'<span class="legend-symbol"></span>'}<div><b>${esc(name)}</b>${name!==line.texto?`<small>${esc(line.texto)}</small>`:''}<small>${esc(said)}</small>${decided?`<small>Sua decisão: ${esc(decided.equipamento?decided.nome||decided.equipamento:'não usar')}</small>`:''}</div>
+  <div class="legend-choice"><select aria-label="Equipamento de ${esc(line.texto)}"><option value="${LATER}"${current===LATER?' selected':''}>${decided?'Retirar a decisão':'Decidir depois'}</option><option value="${SKIP}"${current===SKIP?' selected':''}>Não usar esta linha</option><option value="${NEW}">+ Novo equipamento…</option>${equipmentOptions(current)}</select>
+  <input class="legend-new" hidden maxlength="80" value="${esc(name)}" aria-label="Nome do equipamento novo de ${esc(line.texto)}" placeholder="Ex.: DETECTOR MULTICRITÉRIO"></div></div>`;
 }
 // The user approves, changes or refuses each proposal. Decisions stay in the project and count from the next survey on.
 async function openLegendApproval(survey){
@@ -189,18 +203,32 @@ async function openLegendApproval(survey){
   ${counts.unknown?`<details><summary>A IA não reconheceu (${counts.unknown})</summary><div class="legend-lines">${unknown}</div></details>`:''}
   ${counts.old?`<details><summary>Decididas antes (${counts.old})</summary><div class="legend-lines">${old}</div></details>`:''}
   ${rerun?'<label class="checkline"><input id="legendRerun" type="checkbox" checked> Levantar de novo agora, no mesmo escopo</label>':''}
-  <p class="muted">Cada decisão fica no Histórico. Os símbolos aprovados também aparecem em Meus símbolos.</p>`,async()=>{
+  <p class="muted">Equipamento que não está na lista: escolha “+ Novo equipamento” e confira o nome, só o do dispositivo, sem a instalação (por exemplo, DETECTOR MULTICRITÉRIO). Ele entra no catálogo e o símbolo dessa linha passa a ser procurado na planta. Cada decisão fica no Histórico; os símbolos aprovados também aparecem em Meus símbolos.</p>`,async()=>{
   const itens=[];
   for(const element of $('dialogContent').querySelectorAll('[data-line]')){
    const line=lines[Number(element.dataset.line)],decided=byKey.get(line.chave),value=element.querySelector('select').value;
-   const before=decided?(decided.equipamento||SKIP):LATER;
+   const before=decided?(decided.equipamento||SKIP):LATER,suggestion=line.caixa&&line.equipamento!=='nenhum'?{sugestao:{equipamento:line.equipamento,confianca:line.confianca}}:{};
+   if(value===NEW){
+    const name=deviceName(element.querySelector('.legend-new').value);
+    if(!name){element.querySelector('.legend-new').focus();throw Error('Escreva o nome do equipamento novo, por exemplo: DETECTOR MULTICRITÉRIO.');}
+    itens.push({texto:line.texto,novo:name,...suggestion});continue;
+   }
    if(value===before)continue;
-   itens.push({texto:line.texto,equipamento:value===LATER?'esquecer':value===SKIP?null:value,...(line.caixa&&line.equipamento!=='nenhum'?{sugestao:{equipamento:line.equipamento,confianca:line.confianca}}:{})});
+   itens.push({texto:line.texto,equipamento:value===LATER?'esquecer':value===SKIP?null:value,...suggestion});
   }
   const rerunNow=rerun&&$('legendRerun').checked;
-  if(itens.length){const done=await api(`/projects/${project}/legend-links`,{method:'POST',body:JSON.stringify({itens})});toast(`${count(done.mudou,'linha da legenda decidida','linhas da legenda decididas')}.`);}
+  if(itens.length){
+   const done=await api(`/projects/${project}/legend-links`,{method:'POST',body:JSON.stringify({itens})});
+   if(done.criados?.length){state.catalog=await api('/catalog');renderCatalog();}
+   toast(`${count(done.mudou,'linha da legenda decidida','linhas da legenda decididas')}.${done.criados?.length?` ${count(done.criados.length,'equipamento novo no catálogo','equipamentos novos no catálogo')}: ${done.criados.map(c=>c.nome).join(', ')}.`:''}`);
+  }
   if(rerunNow)watch(await api(`/projects/${project}/surveys`,{method:'POST',body:JSON.stringify({escopo:survey.escopo})}));
  },'Salvar decisões');
+ // "+ Novo equipamento" opens the name box, already filled with the device name.
+ for(const box of $('dialogContent').querySelectorAll('.legend-choice')){
+  const select=box.querySelector('select'),input=box.querySelector('.legend-new');
+  select.addEventListener('change',()=>{input.hidden=select.value!==NEW;input.required=!input.hidden;if(!input.hidden)input.select();});
+ }
 }
 const list=(title,items)=>items.length?`<h3>${title}</h3><ul>${items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:'';
 
@@ -218,7 +246,7 @@ async function openSurveySummary(id){
   ${list('Na legenda, mas fora do catálogo',r.sem_catalogo)}${r.sem_catalogo.length?'<p class="muted">Cadastre o equipamento com o nome da legenda e rode de novo.</p>':''}
   ${list('Blocos sem equipamento',blocks.slice(0,40))}${blocks.length?'<p class="muted">Não deu para saber o que são. Se algum for de SDAI, classifique com Buscar iguais: o próximo levantamento usa a sua escolha.</p>':''}
   ${r.etapas.leitor?legendReader(r.etapas.leitor):''}
-  ${compared?`<h3>Agente e regras</h3><p>O agente conferiu ${count(compared.analisados,'achado','achados')} e concordou com as regras em ${compared.iguais.toLocaleString('pt-BR')}. ${count(check.chamadas,'chamada','chamadas')}, US$ ${check.custo_usd.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4})}.${compared.modelos?.length?` Modelo: ${esc(compared.modelos.join(', '))}.`:''}${compared.revisao?` Revisão dos duvidosos: ${compared.revisao.feitos.toLocaleString('pt-BR')} de ${compared.revisao.pedidos.toLocaleString('pt-BR')}.${compared.revisao.aviso?' '+esc(compared.revisao.aviso):''}`:''}</p>${list('Avisos da IA',compared.avisos||[])}${compared.exemplos.length?`<details><summary>Onde discordaram</summary><ul>${compared.exemplos.map(e=>`<li><b>${esc(e.equipamento)}</b>: regras, ${esc(e.regras)} (${esc(e.motivo_regras)}); agente, ${esc(e.agente)} (${esc(e.motivo_agente)})</li>`).join('')}</ul></details>`:''}`:''}
+  ${compared?`<h3>Agente e regras</h3><p>O agente conferiu ${count(compared.analisados,'achado','achados')} e concordou com as regras em ${compared.iguais.toLocaleString('pt-BR')}. ${count(check.chamadas,'chamada','chamadas')}.${compared.modelos?.length?` Modelo: ${esc(compared.modelos.join(', '))}.`:''}${compared.revisao?` Revisão dos duvidosos: ${compared.revisao.feitos.toLocaleString('pt-BR')} de ${compared.revisao.pedidos.toLocaleString('pt-BR')}.${compared.revisao.aviso?' '+esc(compared.revisao.aviso):''}`:''}</p>${list('Avisos da IA',compared.avisos||[])}${compared.exemplos.length?`<details><summary>Onde discordaram</summary><ul>${compared.exemplos.map(e=>`<li><b>${esc(e.equipamento)}</b>: regras, ${esc(e.regras)} (${esc(e.motivo_regras)}); agente, ${esc(e.agente)} (${esc(e.motivo_agente)})</li>`).join('')}</ul></details>`:''}`:''}
   <details><summary>Como cada número foi formado</summary>${list('Motivos para revisar ou rejeitar',Object.entries(r.regras).map(([rule,n])=>`${RULES[rule]||rule}: ${n.toLocaleString('pt-BR')}`))}${list('Pontos ignorados',ignored)}<h3>Símbolos usados</h3><p>${count(r.biblioteca.legenda,'símbolo lido da legenda','símbolos lidos da legenda')} e ${count(r.biblioteca.amostras,'amostra sua','amostras suas')}. ${r.biblioteca.novos?`${count(r.biblioteca.novos,'símbolo novo foi','símbolos novos foram')} para Meus símbolos.`:'Nenhum símbolo novo.'}</p></details>
   ${survey.estado==='completed'?'<p><button type="button" id="surveyUndo">Desfazer este levantamento</button></p>':''}`,review?()=>{$('dialog').close();return nextReview(true);}:null,'Revisar');
  if($('surveyUndo'))$('surveyUndo').onclick=()=>undo(survey);

@@ -18,7 +18,7 @@ from .. import graphics, servidor
 from ..floors import plain
 from . import agent, contracts, names, servidor_ia
 
-VERSAO = 'servidor · legenda-1'
+VERSAO = 'servidor · legenda-2'
 LOTE = 30                                      # O servidor aceita até 30 linhas por chamada.
 MAX_EQUIPAMENTOS, MAX_TEXTO = 200, 300
 LADO = 140                                     # Recorte do símbolo, em pixels.
@@ -31,10 +31,13 @@ def chave(texto):
     return plain(texto)[:MAX_TEXTO]
 
 
+dispositivo = names.dispositivo
+
+
 def pendentes(planta, catalogo, pular=()):
     """Linhas da legenda com símbolo que as regras não ligaram ao catálogo: [(índice, linha)]."""
     return [(n, item) for n, item in enumerate((planta.get('leitura') or {}).get('itens') or [])
-            if n not in pular and item.get('simbolos') and not names.equipamento(item['texto'], catalogo)]
+            if n not in pular and item.get('simbolos') and not names.da_legenda(item['texto'], catalogo)]
 
 
 def equipamentos(catalogo):
