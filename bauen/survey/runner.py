@@ -18,7 +18,8 @@ from .. import settings, zones
 from ..db import USER, audit, connect, now, uid
 from ..storage import digest
 from ..tasks import Cancelled, portion, progress
-from . import agent, contracts, counter, legenda_ia, library, names, stages, store
+from ..sheet import open_sheet
+from . import agent, aprender, contracts, counter, legenda_ia, library, names, stages, store
 
 ETAPAS = tuple(stages.ETAPAS)
 MAX_PENDENTES = 60                     # Linhas da legenda que esperam aprovação, no resumo.
@@ -339,6 +340,14 @@ class Executor:
             nota['pendentes'].append({**linha, 'equipamento': p['equipamento'], 'nome': nomes.get(p['equipamento'], ''),
                                       'confianca': p['confianca'], 'motivo': p['motivo'][:200], 'sugerida': legenda_ia.sugerido(p)})
 
+    def _cinza(self, origem, pagina, caixa):
+        """Desenho guardado que é só arquitetura cinza numa planta de equipamentos coloridos (ver aprender.cinza)."""
+        try:
+            with self.motor:
+                return aprender.cinza(open_sheet(*origem[:1], pagina, origem[1]), caixa)
+        except (OSError, ValueError, RuntimeError):
+            return False
+
     def _amostras(self, dados, plantas, arquivos, legenda, avisos):
         """Amostras do usuário primeiro; depois as legendas lidas agora e as guardadas de outras plantas."""
         todos, amostras, guardados = {a['id']: a for a, *_ in dados['paginas']}, [], []
@@ -347,6 +356,12 @@ class Executor:
             if not arquivo or arquivo['kind'] != 'pdf' or a['origin'] == 'legenda' and chave in plantas:
                 continue
             if not self._origem(arquivos, arquivo, avisos):
+                continue
+            caixa = {k: a[k] for k in ('x', 'y', 'width', 'height')}
+            if a['origin'] == aprender.ORIGEM and self._cinza(arquivos[a['file_id']], a['page'], caixa):
+                nome = next((c['name'] for c in dados['catalogo'] if c['id'] == a['category_id']), 'um equipamento')
+                avisos.append(f'Um desenho aprendido da marcação à mão de {nome} é cinza, da arquitetura (pilar, parede), e ficou fora '
+                              'deste levantamento. Apague-o em Meus símbolos.')
                 continue
             (guardados if a['origin'] == 'legenda' else amostras).append(
                 {'id': f"{a['origin']}:{a['id']}", 'fonte': a['origin'], 'equipamento': a['category_id'], 'planta': a['file_id'], 'pagina': a['page'],

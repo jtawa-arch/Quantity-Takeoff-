@@ -74,6 +74,10 @@ renumerar os demais. Na tela, `floors.js` cuida da pergunta na importação, do 
 planta e do arraste; `quantities.js`, do filtro, dos grupos e da matriz, que só redesenham
 as contagens já recebidas.
 
+Desenho só de traços cinzas numa planta de equipamentos coloridos é arquitetura (pilar, porta):
+`aprender.cinza` recusa ensiná-lo pela marcação à mão ou pelo cadastro, `aprender.perto` prefere o
+símbolo colorido ao lado, e o levantamento deixa de fora, com aviso, um desenho cinza aprendido antes.
+
 Cadastrar equipamento aceita o símbolo escolhido na planta aberta (`POST /catalog` com `symbol`).
 Um clique vira retângulo por `GET /files/<id>/symbol`, o mesmo encaixe da marcação à mão
 (`aprender.perto`). Em planta vetorial, `aprender.conferir` recusa desenho simples demais ou já

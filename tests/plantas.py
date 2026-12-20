@@ -38,6 +38,13 @@ def simbolo(page, tipo, x, y):
         forma.draw_circle((x, y), 2)
         forma.finish(color=(.8, 0, 0), fill=(.8, 0, 0), width=.6)
         forma.commit()
+    elif tipo == 'pilar':                      # Arquitetura: pilar cinza, dois quadrados com os cantos ligados.
+        cinza = dict(color=(.45, .45, .45), width=.5)
+        page.draw_rect((x-8, y-8, x+8, y+8), **cinza)
+        page.draw_rect((x-6, y-6, x+6, y+6), **cinza)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                page.draw_line((x+8*sx, y+8*sy), (x+6*sx, y+6*sy), **cinza)
     elif tipo == 'central':
         page.draw_rect((x-11, y-7, x+11, y+7), **vermelho)
         for dx in (-5, 0, 5):

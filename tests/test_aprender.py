@@ -1,5 +1,7 @@
 """Marcação à mão vira amostra: o desenho em volta do clique passa a ser procurado no levantamento."""
+from contextlib import closing
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 
@@ -41,6 +43,20 @@ class CaixaTest(unittest.TestCase):
         self.assertIsNone(aprender.caixa(folha, 80/L, 300/A))
         self.assertIsNone(aprender.caixa(folha, 500/L, 600/A))
 
+    def test_gray_architecture_is_not_a_symbol_when_devices_are_colored(self):
+        folha = self.folha(PONTOS+[('ponto', 450, 300), ('pilar', 469, 300), ('pilar', 600, 600)])
+        pilar = aprender.caixa(folha, 600/L, 600/A)
+        self.assertIsNotNone(pilar)                          # Ele se separa da planta como um símbolo...
+        self.assertTrue(aprender.cinza(folha, pilar))         # ...mas é só traço cinza.
+        self.assertEqual(aprender.conferir(folha, pilar, 'SDAI-003', [])['motivo'], aprender.CINZA)
+        self.assertFalse(aprender.cinza(folha, aprender.caixa(folha, 450/L, 300/A)))
+        # Clique no pilar encostado no acionador: vale o símbolo colorido ao lado.
+        x0, _, x1, _ = self.emPontos(aprender.perto(folha, 466/L, 300/A))
+        self.assertTrue(x0 < 450 < x1, (x0, x1))
+        # Planta toda em preto: a cor não diz nada, e o desenho cinza pode ser ensinado.
+        preta = self.folha([('pilar', 600, 600)])
+        self.assertFalse(aprender.cinza(preta, aprender.caixa(preta, 600/L, 600/A)))
+
 
 class MarcacaoTest(Caso):
     def marcar(self, arquivo, x, y, equipamento='SDAI-003'):
@@ -52,6 +68,27 @@ class MarcacaoTest(Caso):
         r = self.post(f"/marks/{marca['id']}/amostra")
         self.assertEqual(r.status_code, 200, r.json)
         return r.json
+
+    def test_a_gray_drawing_learned_before_stays_out_of_the_survey(self):
+        arquivo = self.importar('TER.pdf', plantas.planta(COM_PONTO+[('pilar', 600, 600), ('pilar', 800, 600)]))
+        caixa = self.get(f'/files/{arquivo}/symbol?page=0&x={600/L}&y={600/A}').json['caixa']
+        with closing(sqlite3.connect(self.pasta/'quantitativos.sqlite3')) as db, db:   # Aprendido antes desta regra.
+            db.execute("INSERT INTO symbol_templates(id,project_id,file_id,page,category_id,x,y,width,height,created,origin) VALUES('velho',?,?,0,'SDAI-003',?,?,?,?,'2026-01-01','marcacao')",
+                       (self.projeto, arquivo, caixa['x'], caixa['y'], caixa['width'], caixa['height']))
+        r = self.levantar()
+        self.assertFalse([m for m in self.marcas(arquivo) if m['source'] != 'manual' and round(m['y']*A) == 600])
+        avisos = [a for p in r['resumo']['plantas'] for a in p.get('avisos', [])]+r['resumo'].get('avisos', [])
+        self.assertTrue(any('cinza' in a for a in avisos), avisos)
+
+    def test_a_point_on_a_pillar_teaches_nothing(self):
+        arquivo = self.importar('TER.pdf', plantas.planta(COM_PONTO+[('pilar', 600, 600)]))
+        r = self.ensinar(self.marcar(arquivo, 600, 600))
+        self.assertEqual((r['guardada'], r['motivo']), (False, aprender.CINZA))
+        self.assertEqual([a for a in self.amostras() if a['origin'] == aprender.ORIGEM], [])
+        caixa = self.get(f'/files/{arquivo}/symbol?page=0&x={600/L}&y={600/A}').json['caixa']
+        r = self.post('/catalog', dict(name='Pilar', symbol=dict(file_id=arquivo, page=0, **caixa)))
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('cinza', r.json['error'])
 
     def aprendidas(self):
         return [(a['category_id'], a['origin']) for a in self.amostras() if a['origin'] == aprender.ORIGEM]

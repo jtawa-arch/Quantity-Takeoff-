@@ -19,6 +19,27 @@ POR_EQUIPAMENTO = 8                        # Desenhos aprendidos assim, no máxi
 RAIO = 15.                                 # Clique a até esta distância do símbolo encaixa nele, em pontos.
 TENTATIVAS = 4                             # Traços mais perto do clique tentados como símbolo.
 ORIGEM = 'marcacao'                        # Valor de symbol_templates.origin das amostras aprendidas.
+COR = .20                                  # Croma a partir do qual o traço é colorido, como em signature.Model.
+COLORIDA = 30                              # Traços coloridos na página para dizer que os equipamentos são coloridos.
+CINZA = ('O desenho neste ponto é cinza, da arquitetura (pilar, parede, porta). Os equipamentos desta '
+         'planta são coloridos: clique em cima do símbolo.')
+
+
+def _coloridos(folha, linhas):
+    """Quantos dos traços ``linhas`` são coloridos."""
+    cor = folha.palette.max(axis=1)-folha.palette.min(axis=1)
+    return int((cor[folha.tone[linhas]] >= COR).sum())
+
+
+def cinza(folha, quadro):
+    """O desenho do quadro é só de traços cinzas numa planta cujos equipamentos são coloridos.
+
+    Um pilar ou uma porta se separam da planta como um símbolo; guardados como amostra, o levantamento
+    passaria a contar a arquitetura."""
+    if _coloridos(folha, np.arange(len(folha))) < COLORIDA:
+        return False                           # Planta toda em preto: a cor não diz nada.
+    modelo = Model(folha, quadro)
+    return bool(modelo.usable and not _coloridos(folha, modelo.rows))
 
 
 def _quadro(folha, cx, cy, meio):
@@ -86,14 +107,17 @@ def perto(folha, x, y):
 
     Tenta o ponto do clique e depois os traços mais próximos, até ``RAIO``; os coloridos primeiro,
     porque a arquitetura cinza é fundo. Sem símbolo que se separe da planta, devolve None."""
-    quadro = caixa(folha, x, y)
-    if quadro or not len(folha):
-        return quadro
+    clicado = caixa(folha, x, y)
+    if not len(folha) or clicado and not cinza(folha, clicado):
+        return clicado
+    # No clique, nada; ou só arquitetura cinza (um pilar ao lado do acionador): o colorido mais perto vale mais.
     cx, cy = x*folha.width, y*folha.height
     distancia = np.hypot(folha.middle[:, 0]-cx, folha.middle[:, 1]-cy)
     perto = np.flatnonzero(distancia <= RAIO)
     cor = folha.palette.max(axis=1)-folha.palette.min(axis=1)
-    coloridos = perto[cor[folha.tone[perto]] >= .20]
+    coloridos = perto[cor[folha.tone[perto]] >= COR]
+    if clicado and not len(coloridos):
+        return clicado
     perto = coloridos if len(coloridos) else perto
     tentados = []
     for i in perto[np.argsort(distancia[perto])]:
@@ -103,8 +127,8 @@ def perto(folha, x, y):
         tentados.append((px, py))
         quadro = caixa(folha, px/folha.width, py/folha.height)
         if quadro or len(tentados) >= TENTATIVAS:
-            return quadro
-    return None
+            return quadro or clicado
+    return clicado
 
 
 def assinatura(folha, quadro):
@@ -129,6 +153,8 @@ def amostra(caminho, sha, pagina, x, y, equipamento, conhecidos):
 
 def conferir(folha, quadro, equipamento, conhecidos):
     """Se o desenho do quadro pode ser guardado: {'caixa'}, ou {'motivo'} (e {'outro'}), como em ``amostra``."""
+    if cinza(folha, quadro):
+        return {'motivo': CINZA}
     minha = assinatura(folha, quadro)
     if not minha:
         return {'motivo': 'O desenho neste ponto é simples demais para ser procurado.'}
