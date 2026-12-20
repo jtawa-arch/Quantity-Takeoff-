@@ -9,6 +9,7 @@ register({closeQuickMenus,executeQuickAction,openQuickActions,paintQuickActions,
 const quickActions=[
  ...($('sheetsBtn')?[['Importar do acervo','Plantas técnicas de referência','sheetsBtn']]:[]),
  ['Levantamento automático','Contar sozinho legenda agentes IA revisar resumo desfazer','surveyBtn'],
+ ['Limpar levantamento da planta','Zerar apagar todos pontos contagem recomeçar','clearPlantBtn'],
  ['Marcar equipamentos','Contagem manual adicionar ponto',()=>mode('count'),'C'],
  ['Buscar iguais','Símbolos blocos amostra quantificar reconhecimento','autoBtn'],
  ['Símbolo + texto','Etiqueta nomenclatura TM1 TM2 OCR validar conferir textos','symbolTextBtn'],
@@ -38,7 +39,7 @@ const triggerOf=menu=>menu.trigger||document.querySelector(`[popovertarget="${me
 function positionQuickMenu(menu){
  const trigger=triggerOf(menu);if(!trigger)return;
  const rect=trigger.getBoundingClientRect(),w=menu.offsetWidth;
- const left=Math.max(8,Math.min(innerWidth-w-8,menu.id==='toolsMenu'?rect.left:rect.right-w));
+ const left=Math.max(8,Math.min(innerWidth-w-8,['toolsMenu','surveyMenu'].includes(menu.id)?rect.left:rect.right-w));
  // A trigger at the bottom of the screen opens its menu upwards.
  const below=innerHeight-rect.bottom-16,above=rect.top-16,up=below<Math.min(menu.scrollHeight,160)&&above>below;
  menu.style.maxHeight=Math.max(100,up?above:below)+'px';

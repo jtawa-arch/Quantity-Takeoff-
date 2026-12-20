@@ -112,9 +112,9 @@ def register(app, banco, motor, Problem, data, project_row, original, regras):
                     # Equipamento que não estava no catálogo: entra com o nome do dispositivo, sem a instalação.
                     nome = legenda_ia.dispositivo(novo) if isinstance(novo, str) else ''
                     if not nome:
-                        raise Problem('Escreva o nome do equipamento novo, por exemplo: DETECTOR MULTICRITÉRIO.')
+                        raise Problem('Escreva o nome do equipamento novo, por exemplo: Detector multicritério.')
                     equipamento = store.equipamento_novo(db, id, app.config['SCOPE'].disciplines[0], nome)
-                    criados.append(dict(id=equipamento, nome=nome))
+                    criados.append(dict(id=equipamento, nome=db.execute('SELECT name FROM catalog WHERE id=?', (equipamento,)).fetchone()[0]))
                 elif equipamento not in (None, 'esquecer') and not app.config['SCOPE'].category(db, equipamento):
                     raise Problem('Equipamento fora do catálogo.')
                 sugestao = item.get('sugestao')

@@ -126,6 +126,31 @@ def dispositivo(texto):
     return ' '.join(palavras)[:MAX_NOME].strip()
 
 
+# Siglas que continuam em maiúsculas no nome do equipamento, como no catálogo (Fonte auxiliar 24 VDC).
+SIGLAS = {'PNE', 'PCD', 'SDAI', 'VESDA', 'VDC', 'VCA', 'VAC', 'AC', 'DC', 'CDI', 'LED', 'IP', 'CFTV', 'RCE', 'SCA', 'BMS',
+          'UPS', 'RF', 'GLP', 'CO', 'CO2', 'NBR', 'ABNT', 'PCI', 'POE', 'NVR', 'DVR', 'PTZ', 'CA', 'CC', 'USB', 'TV', 'QDC',
+          'QGBT', 'RJ', 'UTP', 'HDMI', 'IR', 'GPS', 'NA', 'NF', 'AM', 'AV', 'DF', 'MM', 'MC', 'MR', 'TM', 'SPK', 'ID'}
+MINUSCULAS = {'DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'EM', 'NA', 'NO', 'NAS', 'NOS', 'A', 'O', 'AS', 'OS', 'AO', 'AOS',
+              'COM', 'SEM', 'POR', 'PARA', 'OU', 'UM', 'UMA'}
+
+
+def padrao(nome):
+    """Nome de equipamento no padrão do catálogo: só a primeira letra maiúscula, siglas e códigos como estão.
+
+    "ACIONADOR DE EMERGÊNCIA PNE" vira "Acionador de emergência PNE". Nome já escrito com
+    maiúsculas e minúsculas fica como a pessoa escreveu, só com a primeira letra maiúscula."""
+    nome = ' '.join(str(nome).split())
+    if nome.upper() == nome:
+        palavras = []
+        for n, palavra in enumerate(nome.split()):
+            limpa = re.sub(r'[^A-Z0-9]', '', plain(palavra))
+            sigla = (any(c.isdigit() for c in palavra) or (limpa in SIGLAS and not (n and limpa in MINUSCULAS))
+                     or (len(limpa) == 1 and n and limpa not in MINUSCULAS))
+            palavras.append(palavra if sigla else palavra.lower())
+        nome = ' '.join(palavras)
+    return nome[:1].upper()+nome[1:]
+
+
 def da_legenda(texto, catalogo):
     """Equipamento de uma linha da legenda: pelo texto inteiro e, se não der, só pelo nome do dispositivo.
 

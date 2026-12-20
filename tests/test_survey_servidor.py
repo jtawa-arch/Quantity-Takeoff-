@@ -90,12 +90,29 @@ class InspetorServidorTest(Caso):
         nota = r['resumo']['etapas']['validador']
         self.assertEqual(nota['comparacao']['revisao'], dict(pedidos=1, feitos=1))
         self.assertEqual(nota['comparacao']['modelos'], ['gemini-3.5-flash-lite', 'gemini-3.6-flash'])
+        # O desenho é idêntico ao da legenda: mesmo com as duas IAs dizendo que não, ele vai para a revisão do projetista.
         marcas = {m['category_id']: m for m in self.marcas(self.arquivo)}
-        self.assertEqual((marcas['SDAI-003']['status'], marcas['SDAI-003']['attrs']['survey']['motivo']), ('rejected', 'É uma porta.'))
+        self.assertEqual(marcas['SDAI-003']['status'], 'pending')
+        self.assertEqual(marcas['SDAI-003']['attrs']['survey']['motivo'],
+                         'Para a IA, não é este equipamento (É uma porta), mas o desenho é idêntico ao símbolo da legenda (100%). Confira.')
         # Já revisado: na próxima vez não vai nem para a primeira etapa nem para a revisão.
         self.desfazer(r)
         self.com(falso)
         self.assertEqual(len(falso.pedidos), 2)
+
+    def test_an_identical_drawing_rejected_with_confidence_gets_a_second_look(self):
+        # O caso real: a IA rápida disse, com certeza, que o detector idêntico ao da legenda não é equipamento nenhum.
+        def responder(etapa, n, texto):
+            atribuido = re.search(r'SDAI-\d+', texto)[0]
+            if atribuido == 'SDAI-001' and etapa == 'validador':
+                return dict(equipamento='nenhum', resultado='rejeitado', confianca=99, motivo='O desenho não corresponde a nenhum equipamento da lista')
+            return dict(equipamento=atribuido, resultado='valido', confianca=97, motivo='Igual à referência')
+        falso = ServidorFalso(responder)
+        r = self.com(falso)
+        self.assertEqual([p['etapa'] for p in falso.pedidos], ['validador', 'validador_revisao'])
+        self.assertEqual(len(falso.pedidos[1]['candidatos']), 4)
+        self.assertEqual(self.por_equipamento(self.arquivo, 'confirmed').get('SDAI-001'), 4)
+        self.assertEqual(r['andamento']['etapas']['validador']['resultados']['rejeitado'], 0)
 
     def test_a_failed_review_keeps_the_first_opinion(self):
         def responder(etapa, n, texto):

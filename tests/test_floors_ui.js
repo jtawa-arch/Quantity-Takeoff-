@@ -1,4 +1,4 @@
-// Plants by floor: the question at import, groups, menu, dragging, filter, matrix and export.
+// Plants by discipline folder and floor: the question at import, groups, menu, dragging, filter, matrix and export.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net');
 const {spawn,spawnSync}=require('node:child_process'),assert=require('node:assert/strict');
 const {chromium}=require('playwright'),support=require('./browser_support'),root=path.resolve(__dirname,'..');
@@ -23,6 +23,7 @@ for n,name in enumerate(sys.argv[1:]):
  p.on('pageerror',e=>errors.push(e.message));p.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+': '+r.url());});
  const text=id=>p.locator('#'+id).textContent(),idle=()=>p.waitForFunction(()=>!state.busy&&!$('dialog').open);
  const groups=()=>p.locator('#files .floor').evaluateAll(list=>list.map(g=>[g.querySelector('summary span').textContent,Number(g.querySelector('summary small').textContent),[...g.querySelectorAll('.plant')].map(row=>row.querySelector('.file-info').firstChild.textContent)]));
+ const folders=()=>p.locator('#files .discipline').evaluateAll(list=>list.map(g=>[g.querySelector(':scope>summary span').textContent,Number(g.querySelector(':scope>summary small').textContent)]));
  const table=()=>p.locator('#summary tr').evaluateAll(list=>list.map(row=>[...row.children].map(cell=>cell.textContent)));
  const plant=name=>p.locator('#files .plant',{hasText:name}),moved=name=>p.waitForFunction(text=>$('toast').textContent===text,name);
  await p.goto(url);await p.waitForFunction(()=>state.catalog.length>0);
@@ -53,6 +54,8 @@ for n,name in enumerate(sys.argv[1:]):
  await p.evaluate(()=>setSidebarCollapsed(false));
  const order=[['Subsolo 1',1,[names[2]]],['Térreo',1,[names[1]]],['Pavimento 1',1,[names[0]]],['Sem pavimento',1,[names[3]]]];
  assert.deepEqual(await groups(),order);
+ // The plants of one discipline share a folder; with no code in the name, the only discipline in use.
+ assert.deepEqual(await folders(),[['SDAI',4]]);
 
  // Groups fold, stay folded when the list is drawn again, and open for the plant that is opened.
  await p.locator('#files .floor[data-floor="Térreo"] summary').click();assert.equal(await plant(names[1]).isVisible(),false);
@@ -62,9 +65,9 @@ for n,name in enumerate(sys.argv[1:]):
  // The menu belongs to the plant of the button, even when another menu was open.
  await plant(names[3]).locator('[popovertarget]').click();await plant(names[2]).locator('[popovertarget]').click();
  const menu=p.locator('#floorMenu');assert.equal(await menu.isVisible(),true);
- assert.deepEqual(await menu.locator('button').allTextContents(),['Subsolo 1','Térreo','Pavimento 1','Sem pavimento','Outro pavimento…']);
- assert.equal(await menu.locator('[aria-pressed=true]').textContent(),'Subsolo 1');
- await p.keyboard.press('ArrowDown');assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Subsolo 1');
+ assert.deepEqual(await menu.locator('button').allTextContents(),['Subsolo 1','Térreo','Pavimento 1','Sem pavimento','Outro pavimento…','SDAI','Sem disciplina']);
+ assert.deepEqual(await menu.locator('[aria-pressed=true]').allTextContents(),['Subsolo 1','SDAI']);
+  await p.keyboard.press('ArrowDown');assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Subsolo 1');
  await p.keyboard.press('Escape');assert.equal(await menu.isVisible(),false);
  assert.equal(await plant(names[2]).locator('[popovertarget]').evaluate(button=>button===document.activeElement),true);
  await plant(names[3]).locator('[popovertarget]').click();await menu.locator('[data-floor="Térreo"]').click();await moved('detalhes.pdf: Térreo.');
@@ -80,6 +83,15 @@ for n,name in enumerate(sys.argv[1:]):
  await p.locator('#floorName').selectOption('*');await p.locator('#dialogSubmit').click();assert.equal(await p.locator('#dialog').isVisible(),true,'a new floor needs a name');
  await p.locator('#floorNew').fill('Casa de bombas');await p.locator('#floorAfter').selectOption('Subsolo 1');await p.locator('#dialogSubmit').click();await moved('detalhes.pdf: Casa de bombas.');
  assert.deepEqual((await groups()).map(([name])=>name),['Subsolo 1','Casa de bombas','Térreo','Pavimento 1']);
+ // Another folder from the menu; dragging onto a folder brings the plant back, on the same floor.
+ await plant(names[3]).locator('[popovertarget]').click();await menu.locator('[data-discipline=""]').click();await moved('detalhes.pdf: pasta Sem disciplina.');
+ assert.deepEqual(await folders(),[['SDAI',3],['Sem disciplina',1]]);
+ assert.deepEqual(await p.locator('#files .discipline[data-discipline=""] .floor').evaluateAll(list=>list.map(g=>g.dataset.floor)),['Casa de bombas']);
+ await plant(names[3]).dragTo(p.locator('#files .discipline[data-discipline="SDAI"]>summary'));await moved('detalhes.pdf: pasta SDAI.');
+ assert.deepEqual(await folders(),[['SDAI',4]]);assert.deepEqual((await groups()).map(([name])=>name),['Subsolo 1','Casa de bombas','Térreo','Pavimento 1']);
+ // A folder folds like a floor.
+ await p.locator('#files .discipline>summary').click();assert.equal(await plant(names[1]).isVisible(),false);
+ await p.evaluate(()=>renderFiles());assert.equal(await plant(names[1]).isVisible(),false);await p.locator('#files .discipline>summary').click();
 
  // Quantities: each floor with its subtotal, and the project total at the end.
  const all=[['SDAI','Conf.','Pend.'],['Subsolo 1','0','0'],['Nada contado neste pavimento.'],['Casa de bombas','1','0'],['Central de alarme','1','0'],['Térreo','3','1'],['Acionador manual','0','1'],['Detector de fumaça','3','0'],['Pavimento 1','2','1'],['Detector de fumaça','2','1'],['Total do projeto','6','2']];
@@ -106,6 +118,6 @@ for n,name in enumerate(sys.argv[1:]):
  // Everything above was saved.
  await p.reload();await p.waitForFunction(()=>state.files.length===4&&!state.busy);assert.deepEqual((await groups()).map(([name,count])=>[name,count]),[['Subsolo 1',1],['Casa de bombas',1],['Térreo',1],['Pavimento 1',1]]);
  assert.deepEqual(errors,[]);
- console.log('PASS: floor suggestion at import, groups, menu, dragging, own floors, subtotals, matrix, filter, filtered export and reload.');
+ console.log('PASS: floor suggestion at import, discipline folders, groups, menu, dragging, own floors, subtotals, matrix, filter, filtered export and reload.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(server&&server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r));}fs.rmSync(tmp,{recursive:true,force:true});});

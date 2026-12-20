@@ -175,10 +175,10 @@ etiqueta de outro equipamento, desenho parecido com outro, mais de uma central n
 projeto, acionador sem avisador a até 5 metros e símbolo com tamanho ou cor diferente
 do da legenda. O que repete ou cai em cima de um ponto que você já decidiu é rejeitado.
 
-**Para revisar:** em Ocorrências, o filtro **Para revisar** traz primeiro os de menor
-confiança. C confirma, Del exclui, e o próximo já fica selecionado. **Próxima planta**
-leva à planta seguinte com algo pendente. O filtro **Rejeitados** mostra o que ficou
-de fora e por quê; dá para reabrir.
+**Para conferir:** em Ocorrências, o filtro **Pendentes** traz primeiro os de menor
+confiança, venham do levantamento, de Buscar iguais ou da marcação à mão. C confirma, Del exclui, e o próximo já fica selecionado. **Próxima planta**
+leva à planta seguinte com algo pendente. O filtro **Excluídos** mostra também o que o
+levantamento deixou de fora, e por quê; dá para reabrir.
 
 **Para desfazer:** o resumo tem **Desfazer este levantamento**. Ele volta tudo ao que era
 antes, com a opção de manter o que você já revisou. Os últimos 12 levantamentos ficam
@@ -218,10 +218,30 @@ No Inspetor, cada recorte vai com um círculo verde em volta do ponto exato do a
 julga só o que está dentro dele. Assim, um achado que caiu num fio ou numa parede, ao lado de
 um símbolo de verdade, é rejeitado, em vez de ser confundido com o símbolo vizinho.
 
+A IA não descarta sozinha um símbolo **idêntico** ao da legenda, de Meus símbolos ou ensinado
+por você (desenho inteiro, 98% ou mais, sem traço a mais). Se a IA rápida o rejeitar, o modelo de
+revisão, mais forte, olha de novo. Se ele também rejeitar, o ponto fica para você revisar, com o
+motivo "Para a IA, não é este equipamento (…), mas o desenho é idêntico ao símbolo da legenda".
+Nada que o Contador achou com certeza some sem você ver.
+
 O Contador também manda para a IA os **quase iguais**: lugares onde o desenho do símbolo está
 inteiro, mas há traço a mais em volta. Pode ser outro símbolo encostado (um avisador em cima de
 um acionador) ou um símbolo diferente que contém o mesmo desenho. A IA olha e decide; sem IA, o
 ponto fica para revisar, com o motivo "Desenho completo, com traços a mais em volta".
+
+**Marcar à mão ensina o desenho.** Quando o projetista desenha um equipamento diferente da legenda
+(o acionador PNE como círculo com ponto, e não com quadrado), o levantamento não o encontra. Marque
+esse ponto à mão: o desenho em volta do clique é guardado em Meus símbolos ("aprendido da sua
+marcação") e o próximo levantamento procura os iguais em todas as plantas do projeto. Aparece um
+aviso só quando um desenho novo é guardado. Um clique em parede, num desenho já conhecido ou num
+desenho guardado para outro equipamento não guarda nada. Excluir ou desfazer o ponto não apaga o
+desenho aprendido (para tirá-lo, use Excluir amostra em Meus símbolos); trocar o equipamento do
+ponto troca o da amostra.
+
+O clique à mão encaixa no símbolo: caindo ao lado dele (até 15 pontos do desenho), o ponto vai para
+o centro do símbolo mais perto. Um segundo ponto do mesmo equipamento no mesmo símbolo é recusado
+("Este símbolo já tem um ponto de…"), então um clique errado não conta duas vezes. Longe de qualquer
+símbolo, ou em planta escaneada, o ponto fica onde foi clicado.
 
 O **Leitor de legenda** com IA ajuda quando a legenda chama um equipamento por outro nome
 ("DET. ÓPTICO ENDEREÇÁVEL", "SENSOR PONTUAL"): as regras continuam lendo a legenda, e a IA diz
@@ -342,8 +362,11 @@ certo. Em `SDAI-EX-1005-TER-R00`, o quarto trecho indica o pavimento:
 
 Outros nomes, como Casa de máquinas, entram em **Outro…**, com a posição na ordem.
 
-- Em **Projetos e arquivos**, cada pavimento é um grupo que abre e fecha. Para trocar
-  uma planta de pavimento, arraste-a para outro grupo ou use o menu **⋯** dela.
+- Em **Projetos e arquivos**, as plantas ficam em uma pasta por disciplina (**SDAI**…) e,
+  dentro dela, em um grupo por pavimento. Pastas e grupos abrem e fecham. A disciplina vem
+  do código do arquivo (`BC-SDAI-PE-1000…`); sem código, vai para a única disciplina em uso.
+  Para trocar o pavimento ou a pasta de uma planta, arraste-a para outro grupo ou pasta, ou
+  use o menu **⋯** dela.
 - Em **Quantidades**, o filtro mostra todos os pavimentos ou um só. Com todos, cada
   pavimento tem seu subtotal, e o total do projeto fica no fim. O botão ao lado do
   filtro troca a lista por uma matriz: equipamentos nas linhas e pavimentos nas colunas.
@@ -360,18 +383,19 @@ não multiplica pelo número de repetições.
 |---|---|---|
 | Levantamento automático | Barra da planta | Conta os equipamentos, confere e separa o que precisa de revisão |
 | Desfazer um levantamento | Levantamento automático → Levantamentos anteriores → Ver resumo | Volta tudo ao que era antes dele |
+| Limpar levantamento da planta | Setinha ao lado de Levantamento automático | Zera a contagem da planta aberta: pontos do levantamento e marcados à mão. Pede confirmação; os desenhos ensinados ficam em Meus símbolos e o Histórico guarda cada ponto |
 | Buscar iguais | Ferramentas → Busca | Acha os símbolos iguais a uma amostra; no DXF, escolhe blocos por nome e atributos, com prévia |
 | Símbolo + texto | Ferramentas → Busca | Acha símbolos pela etiqueta ao lado ou confere os pontos já marcados |
 | Precisão | Ferramentas → Busca | Sensibilidade, limiar e medição com gabarito |
 | Áreas excluídas | Ferramentas → Busca | Desenhar, redesenhar ou remover áreas por página |
-| Meus símbolos | Ferramentas → Biblioteca | Aplicar ou excluir as amostras guardadas no projeto |
-| Referências | Ferramentas → Biblioteca | Consultar símbolos de legendas já identificadas |
-| Cadastrar equipamento | Ferramentas → Biblioteca | Incluir um item no catálogo |
+| Meus símbolos | BQ → Avançado | Aplicar ou excluir as amostras guardadas no projeto, inclusive as aprendidas das marcações à mão |
+| Cadastrar equipamento | Ferramentas → Biblioteca | Incluir um item no catálogo. Em **Símbolo → Selecionar na planta**, clique no desenho (ou arraste em volta dele) na planta aberta: o levantamento já procura os iguais. Um desenho que já é de outro equipamento é recusado |
 | Gerenciar plantas e projetos | Ferramentas → Arquivo | Renomear, remover, arquivar e restaurar |
 | Detalhes do arquivo | Ferramentas → Arquivo | Critérios da leitura, layers e texto do PDF |
 | Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
 | Importar planta, equipamento ativo, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
 | Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
+| Disciplina da planta | Projetos e arquivos → ⋯ da planta, ou arrastar para a pasta | Muda a pasta da planta (SDAI, CFTV…) |
 | Exibir marcações, estilo e tamanho | Barra da planta → Personalizar marcadores | Muda só a aparência |
 | Tamanho do texto, dados e backup | BQ, no cabeçalho | Ver pasta fixa, criar/baixar ZIP e importar base anterior |
 

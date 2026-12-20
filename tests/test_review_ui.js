@@ -42,7 +42,7 @@ const server=http.createServer(async(req,res)=>{
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];await require('./browser_support')(page);
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelectorAll('[data-check]').length===200&&document.querySelector('#summary table'));
+  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelectorAll('[data-row]').length===200&&document.querySelector('#summary table'));
   // Quantities: the only discipline is the header; equipment and project total agree.
   assert.deepEqual(await page.locator('#summary tr').evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent))),[
    ['SDAI','Conf.','Pend.'],[catalog[0].name,'0','205'],['Total do projeto','0','205'],
@@ -55,11 +55,11 @@ const server=http.createServer(async(req,res)=>{
   const current=()=>page.evaluate(()=>document.activeElement.id==='occurrences'&&$('occurrences').getAttribute('aria-activedescendant'));
   assert.equal(await bar.isVisible(),false);
   // Each item has two lines: name and state, then where it came from, without repeating the only discipline.
-  const item=await row(0).evaluate(tr=>{const box=i=>tr.cells[i].getBoundingClientRect();return {name:box(1).toJSON(),state:box(2).toJSON(),details:box(4).toJSON(),text:tr.cells[4].textContent};});
+  const item=await row(0).evaluate(tr=>{const box=i=>tr.cells[i].getBoundingClientRect();return {name:box(0).toJSON(),state:box(1).toJSON(),details:box(3).toJSON(),text:tr.cells[3].textContent};});
   assert.ok(Math.abs((item.name.top+item.name.bottom)-(item.state.top+item.state.bottom))<4&&item.details.top>=item.name.bottom-1);
   assert.equal(item.text,'ManualEquipamento 1');
   // The bar appears with the selection, at the foot of the panel, and covers no item.
-  await page.locator('[data-check="m0"]').check();
+  await page.locator('[data-row=\"m0\"] td:first-child').click({modifiers:['Control']});
   assert.equal(await bar.isVisible(),true);assert.equal(await current(),'row-m0');
   assert.deepEqual(await bar.locator('button').evaluateAll(all=>all.map(b=>b.textContent.trim()||b.getAttribute('aria-label'))),['Confirmar','Excluir','Mais ações','Limpar seleção']);
   const foot=await page.evaluate(()=>{
@@ -68,7 +68,7 @@ const server=http.createServer(async(req,res)=>{
    return {height:bar.height,gap:box.bottom-bar.bottom,fixed:box.bottom-fixed.bottom,free:fixed.top-last.bottom};
   });
   assert.ok(foot.height<=56&&Math.abs(foot.gap)<1&&Math.abs(foot.fixed)<1&&foot.free>=0,JSON.stringify(foot));
-  await page.locator('[data-check="m1"]').check();
+  await page.locator('[data-row=\"m1\"] td:first-child').click({modifiers:['Control']});
   assert.equal(await page.locator('#selectionCount').textContent(),'2 selecionados');assert.equal(await current(),'row-m1');
   await page.evaluate(()=>renderCatalog('two'));
   async function action(id,updates,{menu=false,dialog=false}={}){
@@ -89,8 +89,8 @@ const server=http.createServer(async(req,res)=>{
   await action('rejectBtn',{status:'rejected'});
   await action('pendingBtn',{status:'pending'},{menu:true});
   await action('noteBtn',{note:'Revisado em conjunto'},{menu:true,dialog:true});
-  await page.locator('[data-check="m1"]').uncheck();assert.deepEqual(await selection(),['m0']);
-  await page.locator('[data-check="m0"]').uncheck();assert.equal(await bar.isVisible(),false);
+  await page.locator('[data-row=\"m1\"] td:first-child').click({modifiers:['Control']});assert.deepEqual(await selection(),['m0']);
+  await page.locator('[data-row=\"m0\"] td:first-child').click({modifiers:['Control']});assert.equal(await bar.isVisible(),false);
 
   // Keyboard: arrows walk, Shift takes an interval, Esc clears, and C confirms instead of starting a count.
   await row(3).click();assert.deepEqual(await selection(),['m3']);
@@ -144,17 +144,17 @@ const server=http.createServer(async(req,res)=>{
   const rejected=marks.filter(m=>m.status==='rejected').length;
   await page.locator('#rejectBtn').click();await saved();assert.equal(patches.at(-1).changes.length,205-rejected);
   await page.locator('#clearBtn').click();assert.equal(await bar.isVisible(),false);
-  await page.locator('#statusFilter').selectOption('rejected');await page.locator('[data-check="m0"]').check();
+  await page.locator('#statusFilter').selectOption('rejected');await page.locator('[data-row=\"m0\"] td:first-child').click({modifiers:['Control']});
   await page.locator('#batchMenuBtn').click();await page.locator('#pendingBtn').click();await saved();
-  assert.equal(await page.locator('[data-check="m0"]').count(),0);assert.equal(await bar.isVisible(),false,'what leaves the list leaves the selection');
+  assert.equal(await page.locator('[data-row=\"m0\"]').count(),0);assert.equal(await bar.isVisible(),false,'what leaves the list leaves the selection');
   await page.locator('#statusFilter').selectOption('all');
   await page.evaluate(()=>{state.selected=new Set(['m204']);renderRows();});
-  assert.equal(await page.locator('[data-check="m204"]').count(),1);assert.equal(await bar.isVisible(),true);
+  assert.equal(await page.locator('[data-row=\"m204\"]').count(),1);assert.equal(await bar.isVisible(),true);
   await page.locator('#search').fill('Equipamento 1');assert.equal(await bar.isVisible(),false);
   await page.locator('#search').fill('');
-  await page.locator('[data-check="m0"]').check();
+  await page.locator('[data-row=\"m0\"] td:first-child').click({modifiers:['Control']});
   await page.locator('#pageSelect').selectOption('1');assert.equal(await bar.isVisible(),false);
-  await page.locator('#pageSelect').selectOption('0');await page.locator('[data-check="m0"]').check();
+  await page.locator('#pageSelect').selectOption('0');await page.locator('[data-row=\"m0\"] td:first-child').click({modifiers:['Control']});
   const handle=page.locator('#reviewResizeHandle');
   async function drag(delta){const b=await handle.boundingBox();await page.mouse.move(b.x+3,b.y+100);await page.mouse.down();await page.mouse.move(b.x+3+delta,b.y+100,{steps:8});await page.mouse.up();}
   const beforeView=await page.evaluate(()=>({...state.view}));
@@ -175,7 +175,7 @@ const server=http.createServer(async(req,res)=>{
   assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),600);
   await page.locator('#reviewToggle').click();assert.equal(await handle.isVisible(),false);await page.locator('#reviewToggle').click();
   assert.equal(await page.locator('#reviewPanel').evaluate(e=>e.offsetWidth),600);
-  await page.locator('#occurrencesTab').click();await page.locator('[data-check="m0"]').check();
+  await page.locator('#occurrencesTab').click();await page.locator('[data-row=\"m0\"] td:first-child').click({modifiers:['Control']});
   await page.locator('#focusBtn').click();assert.equal(await page.locator('#reviewPanel').isVisible(),false);await page.locator('#focusBtn').click();
   // Minimum/maximum width at each breakpoint, including large text.
   for(const viewport of [1440,1100,900,650,375]){

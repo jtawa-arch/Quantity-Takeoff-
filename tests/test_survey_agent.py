@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import plantas
-from bauen.survey import agent, contracts, stages
+from bauen.survey import agent, contracts, stages, validator
 from test_survey import PONTOS, TERREO, Caso
 
 
@@ -80,6 +80,15 @@ class AgenteTest(Caso):
         self.assertEqual(self.com(cliente)['resumo']['etapas']['validador']['chamadas'], 0)
         self.assertEqual(len(cliente.pedidos), 1)
 
+    def test_only_a_complete_identical_drawing_is_protected(self):
+        base = dict(metodo='vetor', medidas=dict(fonte='legenda', score=.999, coverage=1., precision=1.))
+        mudar = lambda **m: dict(base, medidas=dict(base['medidas'], **m))
+        self.assertTrue(validator.identico(base))
+        self.assertTrue(validator.identico(mudar(fonte='marcacao')))
+        for caso in (mudar(score=.95), mudar(precision=.93), mudar(quase=True), mudar(ausente=True), mudar(fonte='referencia'), dict(base, metodo='imagem')):
+            with self.subTest(caso):
+                self.assertFalse(validator.identico(caso))
+
     def test_doubt_rejection_and_another_equipment(self):
         def responder(n, texto):
             atribuido = re.search(r'SDAI-\d+', texto)[0]
@@ -93,7 +102,8 @@ class AgenteTest(Caso):
         r = self.com(Falso(responder))
         marcas = {m['category_id']: m for m in self.marcas(self.arquivo)}
         parecer = {k: (m['status'], m['attrs']['survey']['motivo']) for k, m in marcas.items()}
-        self.assertEqual(parecer['SDAI-003'], ('rejected', 'É uma porta.'))
+        # O acionador é idêntico ao da legenda: a rejeição do agente não o tira, vai para a revisão.
+        self.assertEqual(parecer['SDAI-003'], ('pending', 'Para a IA, não é este equipamento (É uma porta), mas o desenho é idêntico ao símbolo da legenda (100%). Confira.'))
         self.assertEqual(parecer['SDAI-004'], ('pending', 'Para o agente, é Módulo de comando. Quadrado com R.'))
         self.assertEqual(parecer['SDAI-005'][0], 'pending')
         self.assertEqual(parecer['SDAI-001'][0], 'confirmed')

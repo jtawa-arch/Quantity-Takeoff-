@@ -1,5 +1,7 @@
 """Leitor de legenda pela IA do servidor, com o servidor simulado: nada sai deste computador."""
 import base64
+from contextlib import closing
+import sqlite3
 import json
 import unittest
 from unittest.mock import patch
@@ -147,6 +149,22 @@ class LeitorTest(Caso):
         # Emergência continua descartando: pode ser iluminação ou bomba; essa fica para a aprovação.
         self.assertIsNone(names.da_legenda('- SIRENE DE EMERGÊNCIA PNE INSTALADA NA PAREDE', catalogo))
 
+    def test_equipment_names_follow_the_catalog_style(self):
+        for nome, certo in (('ACIONADOR DE EMERGÊNCIA PNE', 'Acionador de emergência PNE'), ('DETECTOR MULTICRITÉRIO', 'Detector multicritério'),
+                            ('FONTE AUXILIAR 24 VDC', 'Fonte auxiliar 24 VDC'), ('CONDULETE MÚLTIPLO X DE ALUMÍNIO', 'Condulete múltiplo X de alumínio'),
+                            ('CÂMERA BULLET IP66', 'Câmera bullet IP66'), ('PAINEL VESDA', 'Painel VESDA'),
+                            ('Sirene PNE', 'Sirene PNE'), ('sirene audiovisual', 'Sirene audiovisual'), ('  DETECTOR   LINEAR ', 'Detector linear')):
+            with self.subTest(nome):
+                self.assertEqual(names.padrao(nome), certo)
+        # Cadastrar equipamento também segue o padrão, e o que já estava em maiúsculas é corrigido ao abrir.
+        r = self.post('/catalog', dict(name='BOTOEIRA DE BOMBA', discipline='SDAI'))
+        self.assertEqual(r.status_code, 201, r.json)
+        self.assertEqual(next(c['name'] for c in self.get('/catalog').json if c['id'] == r.json['id']), 'Botoeira de bomba')
+        with closing(sqlite3.connect(self.pasta/'quantitativos.sqlite3')) as db, db:
+            db.execute("UPDATE catalog SET name='ACIONADOR DE EMERGÊNCIA PNE' WHERE id=?", (r.json['id'],))
+        self.abrir()
+        self.assertEqual(next(c['name'] for c in self.get('/catalog').json if c['id'] == r.json['id']), 'Acionador de emergência PNE')
+
     def test_new_equipment_from_the_legend_is_searched(self):
         # A linha não é de nada do catálogo: o usuário cadastra o equipamento ali mesmo, com o nome do dispositivo.
         caminho = f'/projects/{self.projeto}/legend-links'
@@ -154,11 +172,12 @@ class LeitorTest(Caso):
         r = self.post(caminho, dict(itens=[dict(texto=ESTRANHO, novo=ESTRANHO+' INSTALADO NA LAJE EM CAIXA OCTOGONAL')]))
         self.assertEqual(r.status_code, 200, r.json)
         [novo] = r.json['criados']
-        self.assertEqual((novo['nome'], r.json['mudou']), (ESTRANHO, 1))
+        # O nome segue o padrão do catálogo: só a primeira letra maiúscula, códigos como estão.
+        self.assertEqual((novo['nome'], r.json['mudou']), ('Sensor pontual tipo S1', 1))
         catalogo = {c['id']: c for c in self.get('/catalog').json}
-        self.assertEqual((catalogo[novo['id']]['name'], catalogo[novo['id']]['discipline']), (ESTRANHO, 'SDAI'))
+        self.assertEqual((catalogo[novo['id']]['name'], catalogo[novo['id']]['discipline']), ('Sensor pontual tipo S1', 'SDAI'))
         self.assertRegex(catalogo[novo['id']]['color'], r'^#[0-9a-f]{6}$')
-        self.assertEqual([(l['texto'], l['equipamento'], l['nome']) for l in r.json['linhas']], [(ESTRANHO, novo['id'], ESTRANHO)])
+        self.assertEqual([(l['texto'], l['equipamento'], l['nome']) for l in r.json['linhas']], [(ESTRANHO, novo['id'], 'Sensor pontual tipo S1')])
         # O mesmo nome de novo não duplica o catálogo.
         outra = self.post(caminho, dict(itens=[dict(texto=ESTRANHO+' B', novo=ESTRANHO.lower())])).json
         self.assertEqual(outra['criados'][0]['id'], novo['id'])

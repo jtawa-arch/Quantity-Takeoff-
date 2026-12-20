@@ -395,6 +395,12 @@ def _compor(candidatos, contexto, regras, vistos, nome=NOME, versao=VERSAO):
         resultado = v['resultado']
         if resultado == VALIDO and v['equipamento'] != c['equipamento']:
             resultado = SUSPEITO               # A resposta se contradiz: vai para a revisão.
+        # Outro equipamento visto no lugar fica com _outro_equipamento.
+        if resultado == REJEITADO and v['equipamento'] in ('nenhum', c['equipamento']) and validator.identico(c):
+            # O desenho é o do símbolo, traço por traço: a IA errou ou viu algo que o projetista precisa ver.
+            resultado = SUSPEITO
+            motivo = (f"Para a IA, não é este equipamento ({motivo.rstrip('.!?')}), mas o desenho é idêntico "
+                      f"{validator.FONTES_DO_DESENHO[c['medidas']['fonte']]} ({c['medidas']['score']:.0%}). Confira")
         p.anota(resultado, 'agente', motivo if motivo[-1] in '.!?' else motivo+'.', v['confianca'])
     for chave, grupo in folhas.items():
         planta, juiz = contexto['plantas'][chave], [p for p in grupo if p.candidato['id'] in vistos]

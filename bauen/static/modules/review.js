@@ -1,4 +1,4 @@
-import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName, refused, toReview } from './context.js';
+import { $, state, ns, statusNames, statusTone, esc, icon, count, percent, settings, disciplines, equipmentName, refused, sureness, toReview } from './context.js';
 import {register,useActions} from './registry.js';
 const {api,applyView,enqueue,hasManualWrites,modal,recordEdit,renderSummary,renderZones,saveSettings,setReviewCollapsed,showReviewTab,syncManualUI,toast}=useActions(["api", "applyView", "enqueue", "hasManualWrites", "modal", "recordEdit", "renderSummary", "renderZones", "saveSettings", "setReviewCollapsed", "showReviewTab", "syncManualUI", "toast"]);
 export function initialize(){
@@ -8,7 +8,8 @@ for(const [id,key] of [['markerStyle','style'],['markerSize','size'],['markerLab
 register({category,changeMarks,pickMark:pick,renderMarkers,renderRows,showMark:show,visibleMarks});
 function category(mark){return state.catalog.find(c=>c.id===mark.category_id);}
 // What the survey rejected has its own filter and stays out of the others.
-const filters={all:m=>!refused(m),review:toReview,pending:m=>m.status==='pending',confirmed:m=>m.status==='confirmed',rejected:m=>m.status==='rejected'&&!refused(m),refused};
+const filters={all:m=>!refused(m),pending:toReview,confirmed:m=>m.status==='confirmed',rejected:m=>m.status==='rejected'};
+// What the survey excluded on its own stays out of "Todos" (it never counted) and is listed in Excluídos.
 const score=m=>m.attrs?.survey?.confianca??m.attrs?.score;
 function visibleMarks(){
  const search=$('search').value.toLocaleLowerCase('pt-BR'),status=$('statusFilter').value,layer=$('layerFilter').value,wanted=filters[status]||filters.all;
@@ -17,12 +18,12 @@ function visibleMarks(){
   if(!search)return true;
   const c=category(m);return [m.block,m.layer,m.note,c&&equipmentName(c),JSON.stringify(m.attrs)].join(' ').toLocaleLowerCase('pt-BR').includes(search);
  });
- return status==='review'?rows.sort((a,b)=>score(a)-score(b)):rows;
+ return status==='pending'?rows.sort((a,b)=>sureness(a)-sureness(b)):rows;
 }
 // Who found an occurrence, how sure it is and why the survey did not confirm it.
 const origin=m=>m.source==='manual'?'Manual':m.attrs?.survey?.origem?.startsWith('agente')?'Validado por IA':'Automático';
 const sure=m=>score(m)&&!refused(m)?`${percent(score(m))}% de ${m.attrs.survey||m.source==='pdf-text'?'confiança':'semelhança'}`:'';
-const reason=m=>refused(m)||toReview(m)?m.attrs.survey.motivo:'';
+const reason=m=>m.status!=='confirmed'&&m.attrs?.survey?.motivo||'';
 function evidence(m){
  const a=m.attrs||{};
  if(!a.score||a.coverage===undefined)return '';
@@ -106,17 +107,17 @@ function renderRows(){
  $('visibleCount').textContent=rows.length;
  $('rows').innerHTML=rendered.map(m=>{
   const on=selected.has(m.id),name=[m.attrs?.nomenclature_validation?.code,category(m)?.name||'Classificar equipamento'].filter(Boolean).join(' · ');
-  const badges=`${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}<span class="badge ${statusTone[m.status]}">${refused(m)?'Rejeitado':statusNames[m.status]}</span>`;
-  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td><input type="checkbox" data-check="${m.id}" tabindex="-1" ${on?'checked':''} aria-label="Selecionar ${esc(name)}"></td><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}"><span class="badge${origin(m)==='Validado por IA'?' ai':''}">${origin(m)}</span>${esc(details(m))}</td></tr>`;
+  const badges=`${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>`;
+  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}"><span class="badge${origin(m)==='Validado por IA'?' ai':''}">${origin(m)}</span>${esc(details(m))}</td></tr>`;
  }).join('');
- const filter=$('statusFilter').value,hidden=filter==='refused'?0:state.marks.filter(m=>m.page===state.page&&refused(m)).length;
+ const filter=$('statusFilter').value,hidden=filter==='rejected'?0:state.marks.filter(m=>m.page===state.page&&refused(m)).length;
  // In the queue and among the rejected, the whole reason is readable.
- $('occurrences').classList.toggle('reasons',['review','refused'].includes(filter));
- $('tableEmpty').textContent={review:'Nada para revisar nesta planta.',refused:'O levantamento não rejeitou nada nesta planta.'}[filter]||'Nenhuma ocorrência nesta visualização. Use Marcar ou Levantamento automático, acima da planta.';
+ $('occurrences').classList.toggle('reasons',['pending','rejected'].includes(filter));
+ $('tableEmpty').textContent={pending:'Nada pendente nesta planta.',rejected:'Nada excluído nesta planta.'}[filter]||'Nenhuma ocorrência nesta visualização. Use Marcar ou Levantamento automático, acima da planta.';
  $('tableEmpty').hidden=!!rows.length;renderConfidence(rows);
  $('selectAll').checked=rows.length>0&&rows.every(m=>selected.has(m.id));
  $('selectAll').indeterminate=rows.some(m=>selected.has(m.id))&&!$('selectAll').checked;
- $('tableFoot').textContent=`${Math.min(state.limit,rows.length)} de ${rows.length} ocorrências nesta página${hidden?` · ${count(hidden,'rejeitada','rejeitadas')} à parte, no filtro Rejeitados`:''}`;
+ $('tableFoot').textContent=`${Math.min(state.limit,rows.length)} de ${rows.length} ocorrências nesta página${hidden?` · ${count(hidden,'excluída pelo levantamento','excluídas pelo levantamento')} à parte, no filtro Excluídos`:''}`;
  $('moreRows').hidden=rows.length<=state.limit;
  $('batchActions').hidden=!selected.size;
  $('selectionCount').innerHTML=`${selected.size.toLocaleString('pt-BR')}<span> ${selected.size===1?'selecionado':'selecionados'}</span>`;
@@ -177,7 +178,7 @@ $('rows').onmousedown=e=>{if(e.shiftKey)e.preventDefault();}; // Shift + click t
 $('rows').onclick=e=>{
  const id=e.target.closest('[data-row]')?.dataset.row;if(!id)return;
  if(e.target.closest('[data-focus]'))locate(id);
- else pick(id,{shift:e.shiftKey,toggle:e.ctrlKey||e.metaKey||e.target.matches('[data-check]')});
+ else pick(id,{shift:e.shiftKey,toggle:e.ctrlKey||e.metaKey});
  backToList();
 };
 // With the list in focus, C confirms instead of starting a manual count.

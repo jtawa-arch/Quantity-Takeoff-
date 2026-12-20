@@ -12,9 +12,14 @@ export const percent=score=>Math.floor((score||0)*100+1e-6);
 export const count=(n,one,many)=>`${n.toLocaleString('pt-BR')} ${n===1?one:many}`;
 // state.floor: the floor shown in the quantities and exported. null is all of them; '' is the plants without one.
 export const floorName=name=>name||'Sem pavimento';
+// The folder of a plant in the panel: the discipline read from its file code.
+export const disciplineName=name=>name||'Sem disciplina';
 // What the automatic survey decided stays with the occurrence. A rejected one is kept only to be checked.
 export const refused=m=>m.status==='rejected'&&m.attrs?.survey?.acao==='rejeitar';
-export const toReview=m=>m.status==='pending'&&m.attrs?.survey?.acao==='revisar';
+// Pending is what waits for a person, whatever made it: survey, Buscar iguais, a manual point or a DXF.
+export const toReview=m=>m.status==='pending';
+// Least sure first; what has no score (a manual point) goes last.
+export const sureness=m=>m.attrs?.survey?.confianca??m.attrs?.score??2;
 // Search sensitivity, confidence threshold and who runs each stage belong to the project.
 export const settings=()=>state.projects.find(p=>p.id===state.project)?.settings||{sensitivity:.86,threshold:.9,contador:'regras',validador:'servidor',confirmador:'regras',leitor:'servidor',agente_segundos:120,agente_usd:1};
 // The server lists only the disciplines in use. The name is enough while there is just one.

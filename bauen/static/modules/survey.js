@@ -1,6 +1,6 @@
-import {$,state,esc,icon,count,percent,settings,floorName,toReview,equipmentOptions} from './context.js';
+import {$,state,esc,icon,count,percent,settings,floorName,sureness,toReview,equipmentOptions} from './context.js';
 import {useActions} from './registry.js';
-const {api,enqueue,loadPage,modal,openSheet,pickMark,renderCatalog,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,toast}=useActions(['api','enqueue','loadPage','modal','openSheet','pickMark','renderCatalog','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','toast']);
+const {api,awaitManualWrites,enqueue,historyFor,loadPage,modal,openSheet,pickMark,renderCatalog,renderMarkers,renderRows,renderSummary,report,requestPlant,run,saveSettings,setFocus,setReviewCollapsed,showMark,showReviewTab,syncManualUI,toast}=useActions(['api','awaitManualWrites','enqueue','historyFor','loadPage','modal','openSheet','pickMark','renderCatalog','renderMarkers','renderRows','renderSummary','report','requestPlant','run','saveSettings','setFocus','setReviewCollapsed','showMark','showReviewTab','syncManualUI','toast']);
 // Counter, validator and confirmer run on the server. This module starts a survey, follows it,
 // shows its summary, undoes it and walks through what was left for review.
 const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Inspetor',confirmador:'Aprovador'};
@@ -17,16 +17,18 @@ const live=survey=>['queued','running'].includes(survey.estado);
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const when=date=>new Date(date).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
 const scopeName=scope=>scope.tipo==='projeto'?'Projeto inteiro':scope.tipo==='pavimento'?floorName(scope.pavimento):scope.nome+(scope.pagina?`, página ${scope.pagina+1}`:'');
-const totals=t=>[count(t.confirmados,'confirmado','confirmados'),`${t.revisar.toLocaleString('pt-BR')} para revisar`,count(t.rejeitados,'rejeitado','rejeitados'),t.ja_marcados&&count(t.ja_marcados,'já marcado','já marcados')].filter(Boolean).join(' · ');
+const totals=t=>[count(t.confirmados,'confirmado','confirmados'),count(t.revisar,'pendente','pendentes'),count(t.rejeitados,'excluído','excluídos'),t.ja_marcados&&count(t.ja_marcados,'já marcado','já marcados')].filter(Boolean).join(' · ');
 // The browser remembers the survey it follows, to show how it ended after a reload.
 const remember=value=>localStorage.setItem(STORED,value);
 
 export function initialize(){
  const panel=document.createElement('aside');panel.id='surveyPanel';panel.className='task-panel';panel.hidden=true;
  panel.setAttribute('aria-label','Levantamento automático');
- panel.innerHTML=`<b id="surveyTitle"></b><span id="surveyStage" role="status" aria-live="polite"></span><button id="surveyResult" type="button" hidden>Ver resumo</button><button id="surveyLegend" type="button" hidden>Aprovar legenda</button><button id="surveyCancel" type="button">Cancelar</button><button id="surveyAgain" type="button" hidden>Reexecutar</button><button id="surveyClose" class="icon-btn" type="button" hidden title="Fechar" aria-label="Fechar levantamento">${icon('x')}</button><ol id="surveySteps" class="steps"></ol>`;
+ // Three columns: the line of execution, one short sentence and the buttons, always together.
+ panel.innerHTML=`<b id="surveyTitle" class="sr-only"></b><ol id="surveySteps" class="steps"></ol><span id="surveyStage" role="status" aria-live="polite"></span><div class="task-actions"><button id="surveyLegend" class="primary" type="button" hidden>Aprovar legenda</button><button id="surveyResult" type="button" hidden>Ver resumo</button><button id="surveyCancel" type="button">Cancelar</button><button id="surveyAgain" type="button" hidden>Reexecutar</button><button id="surveyClose" class="icon-btn" type="button" hidden title="Fechar" aria-label="Fechar levantamento">${icon('x')}</button></div>`;
  document.querySelector('.canvas-workbench').append(panel);
  $('surveyBtn').onclick=()=>run(openSurvey,'Preparando o levantamento…');
+ $('clearPlantBtn').onclick=()=>clearPlant();
  $('surveyCancel').onclick=async()=>{$('surveyCancel').disabled=true;try{await api('/surveys/'+shown.id,{method:'DELETE'});}catch(error){report(error);}};
  $('surveyAgain').onclick=()=>again(shown).catch(report);
  $('surveyResult').onclick=()=>openSurveySummary(shown.id).catch(report);
@@ -40,18 +42,20 @@ export function initialize(){
 
 // ---- Progress ----
 
-function step(key,stage,number){
- const {estado,progresso,itens,resultados:r}=stage,done=estado==='feito';
- const text=estado==='espera'?'Aguardando':!done?(key==='contador'?`${count(itens||0,'achado','achados')} até agora`:'Em andamento')
+// A line of execution: one dot per stage and the line fills as it works. The numbers are in the
+// summary; who did each stage (rules or AI) and its result stay in the tooltip.
+function step(key,stage){
+ const {estado,progresso,itens,resultados:r}=stage,done=estado==='feito',who=stage.implementacao==='regras'?'por regras':'agente de IA';
+ const full=estado==='espera'?'Aguardando':!done?(key==='contador'?`${count(itens||0,'achado','achados')} até agora`:'Em andamento')
   :key==='contador'?count(itens,'candidato','candidatos'):key==='validador'?`${count(r.valido,'válido','válidos')} · ${count(r.suspeito,'suspeito','suspeitos')} · ${count(r.rejeitado,'rejeitado','rejeitados')}`:totals(r);
- return `<li data-step="${key}" data-state="${estado}"><b>${number}. ${STAGES[key]}</b><small>${stage.implementacao==='regras'?'por regras':'agente de IA'}</small><span>${esc(text)}</span><progress max="100" value="${progresso}" aria-label="Progresso do ${STAGES[key]}"></progress>${stage.aviso?`<small class="warn">${esc(stage.aviso)}</small>`:''}</li>`;
+ return `<li data-step="${key}" data-state="${estado}" title="${esc(`${STAGES[key]} · ${who}\n${full}`)}"><i class="dot" aria-hidden="true"></i><progress max="100" value="${done?100:progresso}" aria-label="Progresso do ${STAGES[key]}"></progress><b>${STAGES[key]}</b>${stage.aviso?`<small class="warn">${esc(stage.aviso)}</small>`:''}</li>`;
 }
 function paint(survey){
  const running=live(survey),now=survey.andamento||{},waiting=proposals(survey);shown=survey;
  $('surveyPanel').hidden=false;
  $('surveyTitle').textContent=(running?'Levantamento automático':`Levantamento ${STATES[survey.estado].toLowerCase()}`)+' · '+scopeName(survey.escopo);
- $('surveyStage').textContent=running?now.rotulo||'Na fila…':survey.resumo?(survey.resumo.total.revisar?`${count(survey.resumo.total.revisar,'ocorrência espera','ocorrências esperam')} a sua revisão.`:'Nada ficou para revisar.')+(waiting?` A IA propôs ${count(waiting,'linha da legenda','linhas da legenda')}: aprove antes de usar.`:''):survey.estado==='interrupted'?'O programa fechou antes do fim. Nada mudou no levantamento.':now.rotulo||'';
- $('surveySteps').innerHTML=now.etapas?Object.keys(STAGES).map((key,i)=>step(key,now.etapas[key],i+1)).join(''):'';
+ $('surveyStage').textContent=running?now.rotulo||'Na fila…':survey.resumo?(survey.resumo.total.revisar?`${count(survey.resumo.total.revisar,'ocorrência espera','ocorrências esperam')} a sua revisão.`:'Nada ficou pendente.')+(waiting&&survey.estado!=='completed'?` A IA propôs ${count(waiting,'linha da legenda','linhas da legenda')}.`:''):survey.estado==='interrupted'?'O programa fechou antes do fim. Nada mudou no levantamento.':now.rotulo||'';
+ $('surveySteps').innerHTML=now.etapas?Object.keys(STAGES).map(key=>step(key,now.etapas[key])).join(''):'';
  $('surveySteps').hidden=!now.etapas;
  $('surveyCancel').hidden=!running;$('surveyCancel').disabled=now.rotulo==='Cancelando…';
  $('surveyResult').hidden=!survey.resumo;$('surveyClose').hidden=running;
@@ -138,6 +142,29 @@ async function openSurvey(){
  };
 }
 
+// ---- Clear the plant ----
+// Every point of the open page goes: the survey's and the manual ones. The drawings taught stay in
+// Meus símbolos and the History keeps each point, but Ctrl+Z cannot bring them back, so it asks first.
+function clearPlant(){
+ const file=state.file,page=state.page;
+ if(!file){toast('Abra uma planta para limpar.');return;}
+ const shownMarks=state.marks.filter(m=>m.page===page&&m.status!=='rejected'),manual=shownMarks.filter(m=>m.source==='manual').length;
+ if(!shownMarks.length){toast('Esta planta não tem pontos para limpar.');return;}
+ const pages=(file.metadata?.pages||[]).length>1?`, página ${page+1}`:'';
+ modal('Limpar levantamento da planta',`<p>Saem <b>${count(shownMarks.length,'ponto','pontos')}</b> de <b>${esc(file.name)}</b>${pages}: ${manual===shownMarks.length?(manual>1?'todos marcados à mão':'marcado à mão'):manual?`os do levantamento e ${count(manual,'marcado à mão','marcados à mão')}`:'todos do levantamento'}. A contagem da planta volta a zero.</p>
+  <p class="muted">Os desenhos que você ensinou continuam em Meus símbolos, e o Histórico guarda cada ponto. Isto não volta com Ctrl+Z.</p>`,async()=>{
+  await awaitManualWrites();
+  const done=await api(`/files/${file.id}/clear-marks`,{method:'POST',body:JSON.stringify({page})});
+  if(state.file?.id===file.id){
+   state.marks=state.marks.filter(m=>m.page!==page);state.selected=new Set();
+   const h=historyFor(file.id);h.undo=[];h.redo=[];
+   renderRows();renderMarkers();await renderSummary();syncManualUI();
+  }
+  refreshQueue();
+  toast(`Planta limpa: ${count(done.apagadas,'ponto saiu','pontos saíram')}.`);
+ },'Limpar planta');
+}
+
 // ---- Summary and undo ----
 
 const equipment=id=>state.catalog.find(c=>c.id===id)?.name||id;
@@ -148,7 +175,7 @@ function difference(change){
 }
 function table(rows,total){
  const numbers=r=>['confirmados','revisar','rejeitados','ja_marcados'].map(key=>`<td class="num">${r[key].toLocaleString('pt-BR')}</td>`).join('');
- return `<div class="survey-table"><table><thead><tr><th>${total?'Pavimento':'Planta'}</th><th class="num">Confirmados</th><th class="num">Para revisar</th><th class="num">Rejeitados</th><th class="num">Já marcados</th><th>Desde o anterior</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td>${numbers(r)}<td>${esc(difference(r.diferenca))}</td></tr>`).join('')}</tbody>${total&&rows.length>1?`<tfoot><tr><th>Total</th>${numbers(total)}<td></td></tr></tfoot>`:''}</table></div>`;
+ return `<div class="survey-table"><table><thead><tr><th>${total?'Pavimento':'Planta'}</th><th class="num">Confirmados</th><th class="num">Pendentes</th><th class="num">Excluídos</th><th class="num">Já marcados</th><th>Desde o anterior</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td>${numbers(r)}<td>${esc(difference(r.diferenca))}</td></tr>`).join('')}</tbody>${total&&rows.length>1?`<tfoot><tr><th>Total</th>${numbers(total)}<td></td></tr></tfoot>`:''}</table></div>`;
 }
 // The legend reader: what the user approved is used; what the AI proposed waits for approval.
 const proposals=survey=>(survey.resumo?.etapas?.leitor?.pendentes||[]).filter(l=>l.equipamento!=='nenhum').length;
@@ -171,6 +198,16 @@ const LATER='',SKIP='nao',NEW='novo';
 const INSTALL=new Set('INSTALADO INSTALADA INSTALADOS INSTALADAS INSTALACAO FIXADO FIXADA FIXACAO EMBUTIDO EMBUTIDA SOBREPOR APARENTE MONTADO MONTADA LOCALIZADO LOCALIZADA POSICIONADO POSICIONADA PROXIMO PROXIMA JUNTO ACIMA ABAIXO ALTURA DIM EM NA NO NAS NOS COM H ATE TETO LAJE FORRO PAREDE PISO'.split(' '));
 const LINKS=new Set('DE DA DO DAS DOS E PARA A TIPO'.split(' '));
 const plainWord=w=>w.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ºª°.]/g,' ').toUpperCase().trim().split(/\s+/).join(' ');
+// Equipment names follow the catalog: first letter upper case, acronyms and codes as they are
+// (Acionador de emergência PNE, Fonte auxiliar 24 VDC). Same rule as names.padrao on the server.
+const ACRONYMS=new Set('PNE PCD SDAI VESDA VDC VCA VAC AC DC CDI LED IP CFTV RCE SCA BMS UPS RF GLP CO CO2 NBR ABNT PCI POE NVR DVR PTZ CA CC USB TV QDC QGBT RJ UTP HDMI IR GPS NA NF AM AV DF MM MC MR TM SPK ID'.split(' '));
+const LOWER=new Set('DE DA DO DAS DOS E EM NA NO NAS NOS A O AS OS AO AOS COM SEM POR PARA OU UM UMA'.split(' '));
+export function equipmentStyle(name){
+ let t=String(name).split(/\s+/).join(' ').trim();
+ if(t===t.toUpperCase())t=t.split(' ').map((w,n)=>{const bare=plainWord(w).replace(/[^A-Z0-9]/g,'');
+  return /\d/.test(w)||(ACRONYMS.has(bare)&&!(n&&LOWER.has(bare)))||(bare.length===1&&n&&!LOWER.has(bare))?w:w.toLowerCase();}).join(' ');
+ return t.charAt(0).toUpperCase()+t.slice(1);
+}
 export function deviceName(text){
  let t=String(text).split(/\s+/).join(' ').trim().replace(/^[-–—•·*. ]+/,'');
  for(const cut of [',',';',':','(','=',' - ',' – '])t=t.split(cut)[0];
@@ -186,7 +223,7 @@ function legendRow(line,decided,index){
  const name=deviceName(line.texto);
  return `<div class="legend-line" data-line="${index}">${line.caixa?symbolImage(line):'<span class="legend-symbol"></span>'}<div><b>${esc(name)}</b>${name!==line.texto?`<small>${esc(line.texto)}</small>`:''}<small>${esc(said)}</small>${decided?`<small>Sua decisão: ${esc(decided.equipamento?decided.nome||decided.equipamento:'não usar')}</small>`:''}</div>
   <div class="legend-choice"><select aria-label="Equipamento de ${esc(line.texto)}"><option value="${LATER}"${current===LATER?' selected':''}>${decided?'Retirar a decisão':'Decidir depois'}</option><option value="${SKIP}"${current===SKIP?' selected':''}>Não usar esta linha</option><option value="${NEW}">+ Novo equipamento…</option>${equipmentOptions(current)}</select>
-  <input class="legend-new" hidden maxlength="80" value="${esc(name)}" aria-label="Nome do equipamento novo de ${esc(line.texto)}" placeholder="Ex.: DETECTOR MULTICRITÉRIO"></div></div>`;
+  <input class="legend-new" hidden maxlength="80" value="${esc(equipmentStyle(name))}" aria-label="Nome do equipamento novo de ${esc(line.texto)}" placeholder="Ex.: Detector multicritério"></div></div>`;
 }
 // The user approves, changes or refuses each proposal. Decisions stay in the project and count from the next survey on.
 async function openLegendApproval(survey){
@@ -203,14 +240,14 @@ async function openLegendApproval(survey){
   ${counts.unknown?`<details><summary>A IA não reconheceu (${counts.unknown})</summary><div class="legend-lines">${unknown}</div></details>`:''}
   ${counts.old?`<details><summary>Decididas antes (${counts.old})</summary><div class="legend-lines">${old}</div></details>`:''}
   ${rerun?'<label class="checkline"><input id="legendRerun" type="checkbox" checked> Levantar de novo agora, no mesmo escopo</label>':''}
-  <p class="muted">Equipamento que não está na lista: escolha “+ Novo equipamento” e confira o nome, só o do dispositivo, sem a instalação (por exemplo, DETECTOR MULTICRITÉRIO). Ele entra no catálogo e o símbolo dessa linha passa a ser procurado na planta. Cada decisão fica no Histórico; os símbolos aprovados também aparecem em Meus símbolos.</p>`,async()=>{
+  <p class="muted">Equipamento que não está na lista: escolha “+ Novo equipamento” e confira o nome, só o do dispositivo, sem a instalação (por exemplo, Detector multicritério). Ele entra no catálogo e o símbolo dessa linha passa a ser procurado na planta. Cada decisão fica no Histórico; os símbolos aprovados também aparecem em Meus símbolos.</p>`,async()=>{
   const itens=[];
   for(const element of $('dialogContent').querySelectorAll('[data-line]')){
    const line=lines[Number(element.dataset.line)],decided=byKey.get(line.chave),value=element.querySelector('select').value;
    const before=decided?(decided.equipamento||SKIP):LATER,suggestion=line.caixa&&line.equipamento!=='nenhum'?{sugestao:{equipamento:line.equipamento,confianca:line.confianca}}:{};
    if(value===NEW){
     const name=deviceName(element.querySelector('.legend-new').value);
-    if(!name){element.querySelector('.legend-new').focus();throw Error('Escreva o nome do equipamento novo, por exemplo: DETECTOR MULTICRITÉRIO.');}
+    if(!name){element.querySelector('.legend-new').focus();throw Error('Escreva o nome do equipamento novo, por exemplo: Detector multicritério.');}
     itens.push({texto:line.texto,novo:name,...suggestion});continue;
    }
    if(value===before)continue;
@@ -247,7 +284,7 @@ async function openSurveySummary(id){
   ${list('Blocos sem equipamento',blocks.slice(0,40))}${blocks.length?'<p class="muted">Não deu para saber o que são. Se algum for de SDAI, classifique com Buscar iguais: o próximo levantamento usa a sua escolha.</p>':''}
   ${r.etapas.leitor?legendReader(r.etapas.leitor):''}
   ${compared?`<h3>Agente e regras</h3><p>O agente conferiu ${count(compared.analisados,'achado','achados')} e concordou com as regras em ${compared.iguais.toLocaleString('pt-BR')}. ${count(check.chamadas,'chamada','chamadas')}.${compared.modelos?.length?` Modelo: ${esc(compared.modelos.join(', '))}.`:''}${compared.revisao?` Revisão dos duvidosos: ${compared.revisao.feitos.toLocaleString('pt-BR')} de ${compared.revisao.pedidos.toLocaleString('pt-BR')}.${compared.revisao.aviso?' '+esc(compared.revisao.aviso):''}`:''}</p>${list('Avisos da IA',compared.avisos||[])}${compared.exemplos.length?`<details><summary>Onde discordaram</summary><ul>${compared.exemplos.map(e=>`<li><b>${esc(e.equipamento)}</b>: regras, ${esc(e.regras)} (${esc(e.motivo_regras)}); agente, ${esc(e.agente)} (${esc(e.motivo_agente)})</li>`).join('')}</ul></details>`:''}`:''}
-  <details><summary>Como cada número foi formado</summary>${list('Motivos para revisar ou rejeitar',Object.entries(r.regras).map(([rule,n])=>`${RULES[rule]||rule}: ${n.toLocaleString('pt-BR')}`))}${list('Pontos ignorados',ignored)}<h3>Símbolos usados</h3><p>${count(r.biblioteca.legenda,'símbolo lido da legenda','símbolos lidos da legenda')} e ${count(r.biblioteca.amostras,'amostra sua','amostras suas')}. ${r.biblioteca.novos?`${count(r.biblioteca.novos,'símbolo novo foi','símbolos novos foram')} para Meus símbolos.`:'Nenhum símbolo novo.'}</p></details>
+  <details><summary>Como cada número foi formado</summary>${list('Motivos para revisar ou excluir',Object.entries(r.regras).map(([rule,n])=>`${RULES[rule]||rule}: ${n.toLocaleString('pt-BR')}`))}${list('Pontos ignorados',ignored)}<h3>Símbolos usados</h3><p>${count(r.biblioteca.legenda,'símbolo lido da legenda','símbolos lidos da legenda')} e ${count(r.biblioteca.amostras,'amostra sua','amostras suas')}. ${r.biblioteca.novos?`${count(r.biblioteca.novos,'símbolo novo foi','símbolos novos foram')} para Meus símbolos.`:'Nenhum símbolo novo.'}</p></details>
   ${survey.estado==='completed'?'<p><button type="button" id="surveyUndo">Desfazer este levantamento</button></p>':''}`,review?()=>{$('dialog').close();return nextReview(true);}:null,'Revisar');
  if($('surveyUndo'))$('surveyUndo').onclick=()=>undo(survey);
  if($('surveyLegendOpen'))$('surveyLegendOpen').onclick=()=>openLegendApproval(survey).catch(report);
@@ -263,7 +300,7 @@ function undo(survey){
 
 // ---- Review queue ----
 
-const reviewing=()=>$('statusFilter').value==='review';
+const reviewing=()=>$('statusFilter').value==='pending';
 const elsewhere=queue=>queue.filter(q=>q.arquivo!==state.file?.id||q.pagina!==state.page);
 async function refreshQueue(){
  $('queueBar').hidden=!reviewing();if(!reviewing())return;
@@ -277,12 +314,12 @@ async function nextReview(stay=false){
  const queue=await api(`/projects/${state.project}/review-queue`),here=queue.find(q=>!elsewhere([q]).length);
  const at=state.files.findIndex(f=>f.id===state.file?.id),place=q=>state.files.findIndex(f=>f.id===q.arquivo);
  const after=elsewhere(queue),target=stay&&here?here:after.find(q=>place(q)>at||place(q)===at&&q.pagina>state.page)||after[0]||here;
- if(!target){toast('Nada mais para revisar neste projeto.');return;}
+ if(!target){toast('Nada mais pendente neste projeto.');return;}
  if(target.arquivo!==state.file?.id)await openSheet(target.arquivo);
  if(target.arquivo!==state.file?.id)return;
  if(target.pagina!==state.page){state.page=target.pagina;$('pageSelect').value=target.pagina;loadPage();}
- $('statusFilter').value='review';$('layerFilter').value='';$('search').value='';
+ $('statusFilter').value='pending';$('layerFilter').value='';$('search').value='';
  setFocus(false);setReviewCollapsed(false);showReviewTab(false);refreshQueue();renderRows();renderMarkers();
- const first=state.marks.filter(m=>m.page===state.page&&toReview(m)).sort((a,b)=>a.attrs.survey.confianca-b.attrs.survey.confianca)[0];
+ const first=state.marks.filter(m=>m.page===state.page&&toReview(m)).sort((a,b)=>sureness(a)-sureness(b))[0];
  if(first){pickMark(first.id);showMark(first);$('occurrences').focus({preventScroll:true});}
 }

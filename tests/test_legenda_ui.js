@@ -60,7 +60,7 @@ async function main(){
  assert.equal(await p.locator('[data-stage=leitor]').inputValue(),'servidor');
  assert.match(await p.locator('#surveyAgent').textContent(),/espera a sua aprovação/);
  await p.locator('#dialogSubmit').click();await ended();
- assert.match(await text('surveyStage'),/A IA propôs 2 linhas da legenda: aprove antes de usar\./);
+ assert.doesNotMatch(await text('surveyStage'),/legenda/);   // O botão Aprovar legenda já diz isso.
  assert.equal(await p.locator('#surveyLegend').innerText(),'Aprovar legenda (2)');
  const before=await confirmed();assert.ok(!before.includes('SDAI-001')&&!before.includes('SDAI-005'),before.join());
 
@@ -85,14 +85,14 @@ async function main(){
  assert.equal(await multi.locator('.legend-new').isHidden(),true);
  await multi.locator('select').selectOption('novo');
  assert.equal(await multi.locator('.legend-new').isVisible(),true);
- assert.equal(await multi.locator('.legend-new').inputValue(),'DETECTOR MULTICRITÉRIO');
+ assert.equal(await multi.locator('.legend-new').inputValue(),'Detector multicritério');
  assert.equal(await p.locator('#legendRerun').isChecked(),true);
  const first=await p.evaluate(()=>localStorage.getItem('bauen-q-survey'));
  await p.locator('#dialogSubmit').click();
  await p.waitForFunction(first=>{const now=localStorage.getItem('bauen-q-survey');return now&&now!==first;},first);
  await ended();
  assert.equal(await p.locator('#surveyLegend').isHidden(),true);
- const created=(await call('GET','/catalog')).find(c=>c.name==='DETECTOR MULTICRITÉRIO');
+ const created=(await call('GET','/catalog')).find(c=>c.name==='Detector multicritério');
  assert.ok(created&&created.id.startsWith('CUSTOM-'));
  assert.ok(await p.evaluate(id=>state.catalog.some(c=>c.id===id),created.id));
  const after=await confirmed();

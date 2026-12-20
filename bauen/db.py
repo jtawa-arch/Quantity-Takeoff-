@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
-from . import floors
+from . import disciplines, floors
 
 CATALOG = [
  ('SDAI-001','SDAI','Detector de fumaça','#2563eb'),
@@ -76,6 +76,15 @@ def juntar(db):
                   reason='Módulo relé e Módulo de comando de sirenes têm a mesma função: agora são o Módulo de comando.')
     for id,(antes,depois) in RENOMEADOS.items():
         db.execute('UPDATE catalog SET name=? WHERE id=? AND name=?',(depois,id,antes))
+    padronizar(db)
+
+def padronizar(db):
+    """Equipamento cadastrado todo em maiúsculas passa ao padrão do catálogo (Acionador de emergência PNE)."""
+    from .survey.names import padrao
+    for r in db.execute("SELECT id,name FROM catalog WHERE id LIKE 'CUSTOM-%'").fetchall():
+        nome=padrao(r['name'])
+        if nome!=r['name']:
+            db.execute('UPDATE catalog SET name=? WHERE id=?',(nome,r['id']))
 
 def referencias(db):
     """Grava no banco as Referências que vêm com o programa e ainda não estão lá."""
@@ -92,8 +101,9 @@ ADDED = {'audit':{'author':"TEXT NOT NULL DEFAULT 'Usuário'",'reason':'TEXT','r
          'projects':{'archived':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
                      'settings':"TEXT NOT NULL DEFAULT '{}'"},
          'files':{'removed':'INTEGER NOT NULL DEFAULT 0','version':'INTEGER NOT NULL DEFAULT 1',
-                  'pavimento':"TEXT NOT NULL DEFAULT ''",'pavimento_ordem':'REAL NOT NULL DEFAULT 0'},
-         'symbol_templates':{'origin':"TEXT NOT NULL DEFAULT 'amostra'"}}
+                  'pavimento':"TEXT NOT NULL DEFAULT ''",'pavimento_ordem':'REAL NOT NULL DEFAULT 0',
+                  'disciplina':"TEXT NOT NULL DEFAULT ''"},
+         'symbol_templates':{'origin':"TEXT NOT NULL DEFAULT 'amostra'",'mark_id':'TEXT'}}
 
 USER = 'Usuário'               # Autor das ações da pessoa; etapas e agentes assinam com o próprio nome.
 
@@ -186,6 +196,7 @@ def schema(db):
         if table=='files' and 'pavimento' not in existing:
             for project,id,file,floor in floors.fill(db):
                 audit(db,project,'file.floor',id,{'name':file,'pavimento':''},{'name':file,'pavimento':floor,'origem':'código do arquivo'},author='Sistema')
+        if table=='files' and 'disciplina' not in existing:disciplines.fill(db)
     db.execute('CREATE INDEX IF NOT EXISTS audit_project ON audit(project_id,run_id,id)')
 
 def init(path):

@@ -14,6 +14,7 @@ from ..sheet import open_sheet
 from . import legend, names
 
 POR_EQUIPAMENTO = 4            # Desenhos diferentes do mesmo equipamento em uma legenda.
+DO_USUARIO = ('amostra', 'marcacao')   # Ensinados pela pessoa: em Meus símbolos ou marcando à mão.
 
 
 def _versao():
@@ -83,7 +84,7 @@ def da_legenda(planta, catalogo, decididas=None):
 
 def para_planta(simbolos, planta):
     """Símbolos que valem para a planta: amostras, a legenda dela e, do que falta nela, a das outras."""
-    amostras = [s for s in simbolos if s['fonte'] == 'amostra']
+    amostras = [s for s in simbolos if s['fonte'] in DO_USUARIO]
     propria = [s for s in simbolos if s['fonte'] == 'legenda' and s['planta'] == planta['id'] and s['pagina'] == planta['pagina']]
     tem = {s['equipamento'] for s in propria}
     outras = [s for s in simbolos if s['fonte'] == 'legenda' and s not in propria and s['equipamento'] not in tem]

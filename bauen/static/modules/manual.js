@@ -43,9 +43,27 @@ function queueManualPoint(p){
     $('showMarks').checked=true;$('statusFilter').value='all';$('layerFilter').value='';$('search').value='';
     renderRows();renderMarkers();await renderSummary();
    }
-  }catch(error){manualSaveFailed=true;toast('Ponto não salvo: '+error.message);}
+   learn(m);
+  }catch(error){
+   // The symbol already has this point (or the spot is excluded): nothing was lost, it is only said.
+   if(error.status===409)toast(error.message);
+   else{manualSaveFailed=true;toast('Ponto não salvo: '+error.message);}
+  }
   finally{manualPending--;}
  });
+}
+// The drawing under a manual point becomes a sample, so the next survey finds the same drawing
+// by itself. It runs beside the queue: the points keep saving while the drawing is read.
+// Only good news is shown; a point on a plain wall or a known drawing teaches nothing, quietly.
+function learn(m){
+ api(`/marks/${m.id}/amostra`,{method:'POST',body:'{}'}).then(r=>{
+  if(r.guardada){
+   const name=state.catalog.find(c=>c.id===m.category_id)?.name||'o equipamento';
+   toast(`Desenho novo guardado para ${name}: o próximo levantamento procura os iguais.`);
+  }else if(r.outro){
+   toast(r.motivo);
+  }
+ }).catch(()=>{});
 }
 async function removePoint(id){
  await run(async()=>{await changeMarks([id],{status:'rejected'});toast('Ponto excluído da contagem. O histórico foi mantido.');},'Excluindo ponto…');
@@ -69,7 +87,7 @@ async function replayEdit(direction){
   if(state.page!==page){state.page=page;$('pageSelect').value=page;loadPage();}
   // The list keeps its filter, unless it would hide what has just changed.
   const listed=new Set(visibleMarks().map(m=>m.id));
-  if(entry.items.some(item=>!listed.has(item.id))){$('statusFilter').value=state.marks.some(m=>state.selected.has(m.id)&&refused(m))?'refused':'all';$('search').value='';$('layerFilter').value='';}
+  if(entry.items.some(item=>!listed.has(item.id))){$('statusFilter').value=state.marks.some(m=>state.selected.has(m.id)&&refused(m))?'rejected':'all';$('search').value='';$('layerFilter').value='';}
   $('showMarks').checked=true;
   renderRows();renderMarkers();await renderSummary();$('saveStatus').textContent='Tudo salvo';
   toast((undo?'Desfeito: ':'Refeito: ')+entry.label+'.');

@@ -13,6 +13,7 @@ from functools import wraps
 from pathlib import Path
 from flask import Flask, request, jsonify, send_file, render_template, g
 from . import __version__, cad_search, floors, servidor, settings, storage, zones
+from . import disciplines as plant_disciplines
 from .management import register as register_management
 from .cad_review import register as register_cad
 from .symbol_text import register as register_symbol_text
@@ -20,11 +21,12 @@ from .tasks import register as register_tasks, partial, portion
 from .quality import register as register_quality
 from PIL import Image
 from werkzeug.exceptions import HTTPException
-from .survey import references as survey_references
+from .survey import aprender, names as survey_names, references as survey_references
 from .db import connect, init, outdated, uid, now, audit
 from .scope import ACTIVE, Scope
 from .importers import pdf_import, dxf_import, convert_dwg, converter_status
 from .symbol_search import search, search_labelled
+from .sheet import open_sheet
 from .labels import reading_score
 from .match_merge import merge_new_matches
 from .text_validation import default_rules, valid_pattern, valid_region, extract_labels, reconcile
@@ -248,18 +250,63 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     def catalog():
         with connect(dbpath) as db:return jsonify([dict(r) for r in db.execute(f'SELECT * FROM catalog WHERE id IN ({scope.categories}) ORDER BY discipline,name')])
 
+    def chosen_symbol(db,symbol):
+        """Planta, página e retângulo do símbolo escolhido para um equipamento novo, conferidos."""
+        if not isinstance(symbol,dict):raise Problem('Símbolo inválido.')
+        file=file_row(db,str(symbol.get('file_id','')));pages=json.loads(file['metadata']).get('pages',[]);page=symbol.get('page')
+        if file['kind']!='pdf' or file['status']!='ready':raise Problem('Escolha o símbolo em uma planta em PDF.')
+        if type(page)!=int or not 0<=page<len(pages):raise Problem('Página inválida.')
+        try:box={k:float(symbol[k]) for k in ('x','y','width','height')}
+        except (KeyError,TypeError,ValueError) as exc:raise Problem('Retângulo do símbolo inválido.') from exc
+        if not all(math.isfinite(v) for v in box.values()) or not (box['x']>=0 and box['y']>=0 and box['width']>0 and box['height']>0
+                and box['x']+box['width']<=1.000001 and box['y']+box['height']<=1.000001):
+            raise Problem('O símbolo precisa estar dentro da página.')
+        return file,page,box
+
     @app.post('/api/v1/catalog')
     def add_category():
-        b=data();name=text(b.get('name'),'Equipamento');disc=b.get('discipline',scope.disciplines[0]);color=b.get('color','#2563eb')
+        """Equipamento novo. Com ``symbol``, o desenho escolhido na planta já vira amostra do projeto dela."""
+        b=data();name=survey_names.padrao(text(b.get('name'),'Equipamento'));disc=b.get('discipline',scope.disciplines[0]);color=b.get('color','#2563eb')
         if disc not in scope.disciplines:raise Problem('Disciplina fora de uso. Use: '+', '.join(scope.disciplines)+'.')
         if not isinstance(color,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',color):raise Problem('Cor inválida.')
+        def same_name(db):
+            same=next((r['name'] for r in db.execute('SELECT name FROM catalog WHERE discipline=?',(disc,)) if floors.plain(r['name'])==floors.plain(name)),None)
+            if same:raise Problem(f'O equipamento "{same}" já está no catálogo.',409)
+        symbol=None
+        if b.get('symbol') is not None:
+            with connect(dbpath) as db:
+                same_name(db);file,page,box=chosen_symbol(db,b['symbol'])
+                known=[(original(dict(id=t['file_id'],path=t['path'])),t['sha256'],t['page'],{k:t[k] for k in ('x','y','width','height')},t['category_id'])
+                       for t in db.execute("SELECT t.*,f.path,f.sha256 FROM symbol_templates t JOIN files f ON f.id=t.file_id WHERE t.project_id=? AND f.kind='pdf' AND f.removed=0",(file['project_id'],))]
+            # Planta desenhada: o desenho precisa ser procurável e não pode ser o de outro equipamento.
+            if json.loads(file['metadata'])['pages'][page].get('content_mode')=='vetorial':
+                try:found=aprender.conferir(open_sheet(original(file),page,file['sha256']),box,None,known)
+                except (OSError,ValueError,RuntimeError) as exc:raise Problem(f'Não deu para ler o símbolo: {exc}') from exc
+                if found.get('outro'):
+                    with connect(dbpath) as db:other=db.execute('SELECT name FROM catalog WHERE id=?',(found['outro'],)).fetchone()
+                    raise Problem(f"Este símbolo já é de {other['name'] if other else 'outro equipamento'}. Escolha esse equipamento na lista ou outro símbolo.",409)
+                if 'caixa' not in found:raise Problem(found['motivo'].replace('neste ponto','escolhido'))
+            symbol=(file,page,box)
         id='CUSTOM-'+uid()[:12]
         with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE')
-            same=next((r['name'] for r in db.execute('SELECT name FROM catalog WHERE discipline=?',(disc,)) if floors.plain(r['name'])==floors.plain(name)),None)
-            if same:raise Problem(f'O equipamento "{same}" já está no catálogo.',409)
+            same_name(db)
             db.execute('INSERT INTO catalog VALUES(?,?,?,?)',(id,disc,name,color))
-        return jsonify(id=id),201
+            if symbol:
+                file,page,box=symbol;file=file_row(db,file['id']);template=uid()
+                db.execute("INSERT INTO symbol_templates(id,project_id,file_id,page,category_id,x,y,width,height,created,origin) VALUES(?,?,?,?,?,?,?,?,?,?,'amostra')",
+                           (template,file['project_id'],file['id'],page,id,box['x'],box['y'],box['width'],box['height'],now()))
+                audit(db,file['project_id'],'catalog.create',id,after={'name':name,'discipline':disc,'color':color,'template':template,'file_id':file['id'],'page':page,**box})
+        return jsonify(id=id,amostra=bool(symbol)),201
+
+    @app.get('/api/v1/files/<id>/symbol')
+    def symbol_under(id):
+        """Símbolo em volta de um clique, para escolher o desenho de um equipamento: {caixa} ou {caixa: null}."""
+        try:page=int(request.args['page']);x=float(request.args['x']);y=float(request.args['y'])
+        except (KeyError,TypeError,ValueError) as exc:raise Problem('Ponto inválido.') from exc
+        with connect(dbpath) as db:file=file_row(db,id)
+        if not 0<=page<len(json.loads(file['metadata']).get('pages',[])) or not (0<=x<=1 and 0<=y<=1):raise Problem('Ponto inválido.')
+        return jsonify(caixa=symbol_at(file,page,x,y))
 
     def nomenclature_rules(db, project):
         """Padrões básicos + sobreposições deste projeto, só de equipamentos em uso."""
@@ -451,6 +498,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                 db.execute('INSERT INTO files(id,project_id,name,kind,sha256,path,converted_path,status,metadata,created) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     (id,project,sheet['filename'],'pdf',digest,str(copy),None,'ready',json.dumps(meta,ensure_ascii=False),now()))
                 floors.assign(db,{'id':id,'project_id':project},floors.suggest(sheet['filename']))
+                db.execute('UPDATE files SET disciplina=? WHERE id=?',(plant_disciplines.suggest(sheet["filename"],disciplines),id))
                 save_marks(db,id,marks)
                 audit(db,project,'reference_sheet.import',id,after={'sheet_id':sheet['id'],'sha256':digest,'candidates':len(marks)})
             return jsonify(id=id,status='ready',candidates=len(marks),source='biblioteca_pranchas'),201
@@ -469,6 +517,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         if kind not in ('pdf','dwg','dxf'):raise Problem('Formato permitido: PDF, DWG ou DXF.')
         # Sem o campo, vale o pavimento escrito no código do arquivo.
         floor=request.form.get('pavimento',floors.suggest(name));after=request.form.get('depois_de')
+        try:discipline=plant_disciplines.valid(request.form.get('disciplina',plant_disciplines.suggest(name,disciplines)))
+        except ValueError as exc:raise Problem(str(exc)) from exc
         with connect(dbpath) as db:
             project_row(db,project)
             try:floors.place(db,project,floor,after)
@@ -494,7 +544,8 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             with connect(dbpath) as db:
                 db.execute('INSERT INTO files(id,project_id,name,kind,sha256,path,converted_path,status,metadata,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(id,project,name,kind,digest,str(source),str(converted) if converted else None,status,json.dumps(meta,ensure_ascii=False),now()))
                 floor=floors.assign(db,{'id':id,'project_id':project},floor,after)
-                save_marks(db,id,marks);audit(db,project,'file.import',id,after={'name':name,'sha256':digest,'candidates':len(marks),'status':status,'pavimento':floor})
+                db.execute('UPDATE files SET disciplina=? WHERE id=?',(discipline,id))
+                save_marks(db,id,marks);audit(db,project,'file.import',id,after={'name':name,'sha256':digest,'candidates':len(marks),'status':status,'pavimento':floor,'disciplina':discipline})
             return jsonify(id=id,status=status,candidates=len(marks)),201
         except Exception as exc:
             shutil.rmtree(folder,ignore_errors=True)
@@ -688,6 +739,13 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         total=sum(row['new'] for row in per_type)
         return jsonify(found=total,pending=total,processed=len(computed),per_type=per_type,skipped=skipped)
 
+    def symbol_at(file,page,x,y):
+        """Símbolo em volta do clique numa planta vetorial em PDF: a caixa dele, ou None (ponto livre)."""
+        pages=json.loads(file['metadata']).get('pages',[])
+        if file['kind']!='pdf' or file['status']!='ready' or pages[page].get('content_mode')!='vetorial':return None
+        try:return aprender.perto(open_sheet(original(file),page,file['sha256']),x,y)
+        except (OSError,ValueError,RuntimeError):return None
+
     @app.post('/api/v1/files/<id>/marks')
     def mark(id):
         b=data()
@@ -697,7 +755,19 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             if type(page)!=int or not 0<=page<len(pages):raise Problem('Página inválida.')
             if any(type(v) not in (float,int) or not math.isfinite(v) or not 0<=v<=1 for v in [x,y]):raise Problem('Marque um ponto dentro da planta.')
             if not scope.category(db,cat):raise Problem('Selecione um equipamento.')
+        # O clique encaixa no símbolo: do lado dele, o ponto vai para o centro, e o mesmo símbolo não conta duas vezes.
+        box=symbol_at(row,page,x,y)
+        if box:x,y=box['x']+box['width']/2,box['y']+box['height']/2
+        with connect(dbpath) as db:
+            row=file_row(db,id)
+            if not scope.category(db,cat):raise Problem('Selecione um equipamento.')
             if zones.inside(zones.load(db,id,page),x,y):raise Problem('Esta posição está em uma área excluída.',409)
+            if box:
+                duplicate=db.execute('SELECT id FROM marks WHERE file_id=? AND page=? AND category_id=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND status!=?',
+                                     (id,page,cat,box['x'],box['x']+box['width'],box['y'],box['y']+box['height'],'rejected')).fetchone()
+                if duplicate:
+                    name=db.execute('SELECT name FROM catalog WHERE id=?',(cat,)).fetchone()
+                    raise Problem(f"Este símbolo já tem um ponto de {name['name'] if name else 'este equipamento'}.",409)
             duplicate=db.execute('SELECT id FROM marks WHERE file_id=? AND page=? AND category_id=? AND abs(x-?)<0.001 AND abs(y-?)<0.001 AND status!=?',(id,page,cat,x,y,'rejected')).fetchone()
             if duplicate:raise Problem('Já existe uma marcação deste equipamento neste ponto.',409)
             status=b.get('status','pending')
@@ -706,6 +776,74 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             save_marks(db,id,[m]);created=db.execute('SELECT * FROM marks WHERE file_id=? AND source_key=?',(id,key)).fetchone()
             audit(db,row['project_id'],'mark.create',created['id'],after=dict(created))
         return jsonify(dict(created)),201
+
+    def learned_follow(db,row,after):
+        """A amostra aprendida muda de equipamento com a marcação à mão que a ensinou.
+
+        Excluir o ponto não apaga o desenho: excluir é sobre a contagem, e o que foi ensinado continua
+        valendo. Um desenho ensinado por engano sai em Meus símbolos."""
+        if row['source']=='manual' and after['category_id'] and after['category_id']!=row['category_id']:
+            db.execute('UPDATE symbol_templates SET category_id=? WHERE mark_id=? AND origin=?',(after['category_id'],row['id'],aprender.ORIGEM))
+
+    @app.post('/api/v1/marks/<id>/amostra')
+    def learn_from_mark(id):
+        """Marcação à mão vira amostra do equipamento: o próximo levantamento procura os desenhos iguais."""
+        def no(motivo,**extra):return jsonify(guardada=False,motivo=motivo,**extra)
+        with connect(dbpath) as db:
+            row=db.execute(f"SELECT m.*,f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.id=? AND {scope.marks('m.category_id')}",(id,)).fetchone()
+            if not row:raise Problem('Marcação não encontrada.',404)
+            file=file_row(db,row['file_id'])
+            if row['source']!='manual' or row['status']=='rejected' or not row['category_id']:return no('Só uma marcação à mão ensina um desenho.')
+            if file['kind']!='pdf' or file['status']!='ready':return no('Só plantas em PDF ensinam desenhos.')
+            if db.execute('SELECT 1 FROM symbol_templates WHERE mark_id=?',(id,)).fetchone():return no('Este ponto já ensinou o desenho dele.')
+            if db.execute('SELECT COUNT(*) FROM symbol_templates WHERE project_id=? AND category_id=? AND origin=?',
+                          (row['project_id'],row['category_id'],aprender.ORIGEM)).fetchone()[0]>=aprender.POR_EQUIPAMENTO:
+                return no('Este equipamento já aprendeu desenhos demais pelas marcações. Confira em Meus símbolos.')
+            known=[(original(dict(id=t['file_id'],path=t['path'])),t['sha256'],t['page'],{k:t[k] for k in ('x','y','width','height')},t['category_id'])
+                   for t in db.execute("SELECT t.*,f.path,f.sha256 FROM symbol_templates t JOIN files f ON f.id=t.file_id WHERE t.project_id=? AND f.kind='pdf' AND f.removed=0",(row['project_id'],))]
+        try:
+            found=aprender.amostra(original(file),file['sha256'],row['page'],row['x'],row['y'],row['category_id'],known)
+        except (OSError,ValueError,RuntimeError) as exc:
+            return no(f'Não deu para ler o desenho: {exc}')
+        if 'caixa' not in found:
+            if found.get('outro'):
+                with connect(dbpath) as db:
+                    other=db.execute('SELECT name FROM catalog WHERE id=?',(found['outro'],)).fetchone()
+                return no(f"Este desenho já está guardado como {other['name'] if other else 'outro equipamento'}.",outro=found['outro'])
+            return no(found['motivo'])
+        box=found['caixa']
+        with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT * FROM marks WHERE id=?',(id,)).fetchone()
+            if not row or row['status']=='rejected' or db.execute('SELECT 1 FROM symbol_templates WHERE mark_id=?',(id,)).fetchone():
+                return no('A marcação mudou enquanto o desenho era lido.')
+            template=uid()
+            db.execute('INSERT INTO symbol_templates(id,project_id,file_id,page,category_id,x,y,width,height,created,origin,mark_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (template,file['project_id'],file['id'],row['page'],row['category_id'],box['x'],box['y'],box['width'],box['height'],now(),aprender.ORIGEM,id))
+            audit(db,file['project_id'],'symbol_template.learn',template,after={'mark_id':id,'category_id':row['category_id'],'file_id':file['id'],'page':row['page'],**box})
+        return jsonify(guardada=True,id=template,caixa=box)
+
+    @app.post('/api/v1/files/<id>/clear-marks')
+    def clear_marks(id):
+        """Zera a contagem de uma página: saem os pontos do levantamento e os marcados à mão.
+
+        Os desenhos ensinados continuam em Meus símbolos; cada ponto apagado fica no Histórico."""
+        page=data().get('page')
+        with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
+            file=file_row(db,id);pages=json.loads(file['metadata']).get('pages',[])
+            if type(page)!=int or not 0<=page<len(pages):raise Problem('Página inválida.')
+            if db.execute("SELECT 1 FROM survey_runs WHERE project_id=? AND status IN ('queued','running')",(file['project_id'],)).fetchone():
+                raise Problem('Espere o levantamento em andamento terminar para limpar a planta.',409)
+            rows=[dict(r) for r in db.execute(f'SELECT * FROM marks WHERE file_id=? AND page=? AND {scope.marks()}',(id,page))]
+            for r in rows:
+                db.execute('UPDATE symbol_templates SET mark_id=NULL WHERE mark_id=?',(r['id'],))   # O desenho ensinado fica.
+                db.execute('DELETE FROM marks WHERE id=?',(r['id'],))
+                audit(db,file['project_id'],'mark.delete',r['id'],before=r,reason='Planta limpa.')
+            shown=sum(r['status']!='rejected' for r in rows)
+            audit(db,file['project_id'],'plant.clear',id,after={'page':page,'apagadas':shown,'manuais':sum(r['source']=='manual' and r['status']!='rejected' for r in rows),'com_historico':len(rows)},
+                  reason=f"Contagem da planta {file['name']}, página {page+1}, zerada.")
+        return jsonify(apagadas=shown,total=len(rows))
 
     @app.patch('/api/v1/marks')
     def update_marks():
@@ -727,6 +865,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                 allowed_mark(db,row,after['status'])
                 if after['status']=='confirmed' and not after['category_id']:raise Problem('Classifique o equipamento antes de confirmar.')
                 db.execute('UPDATE marks SET '+','.join(f'{k}=?' for k in updates)+',version=version+1,updated=? WHERE id=?',[*updates.values(),now(),row['id']])
+                learned_follow(db,row,after)
                 audit(db,row['project_id'],'mark.update',row['id'],dict(row),after)
         return jsonify(updated=len(changes))
 
@@ -757,6 +896,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                     if duplicate:raise Problem('Já existe outro ponto deste equipamento na posição. A ação foi cancelada.',409)
                 db.execute('UPDATE marks SET '+','.join(f'{k}=?' for k in values)+',version=version+1,updated=? WHERE id=?',[*values.values(),now(),row['id']])
                 current=dict(db.execute('SELECT * FROM marks WHERE id=?',(row['id'],)).fetchone())
+                learned_follow(db,row,current)
                 audit(db,file['project_id'],'mark.update',row['id'],dict(row),current)
                 current['attrs']=json.loads(current['attrs']);restored.append(current)
         return jsonify(marks=restored)

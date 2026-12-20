@@ -14,6 +14,7 @@
 
 <!-- Ícones Lucide (licença ISC). Só os usados; cada um é desenhado uma vez e reaproveitado com <use>. -->
 <svg class="sprite" aria-hidden="true">
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
 <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
 <symbol id="i-map-pin-plus" viewBox="0 0 24 24"><path d="M19.914 11.105A7 7 0 0 0 20 10a8 8 0 0 0-16 0c0 4.993 5.539 10.193 7.399 11.799a1 1 0 0 0 1.202 0 32 32 0 0 0 .824-.738"/><circle cx="12" cy="10" r="3"/><path d="M16 18h6"/><path d="M19 15v6"/></symbol>
 <symbol id="i-circle-question-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
@@ -70,6 +71,10 @@
   <p class="menu-label">Arquivo</p>
   <button id="manageFilesBtn" title="Renomear, remover, arquivar e restaurar">Gerenciar plantas e projetos</button>
   <button id="infoBtn" title="Detalhes e critérios do arquivo">Detalhes do arquivo</button>
+</div>
+
+<div id="surveyMenu" class="quick-menu" popover="auto">
+  <button id="clearPlantBtn" title="Tira todos os pontos da planta aberta: os do levantamento e os marcados à mão">Limpar levantamento da planta</button>
 </div>
 
 <div id="batchMenu" class="quick-menu" popover="auto">
@@ -141,7 +146,7 @@
             <button data-mode="count" title="Marcar equipamentos (C)" aria-label="Marcar equipamentos (C)"><svg class="i" aria-hidden="true"><use href="#i-map-pin-plus"/></svg><span>Marcar</span></button>
             <button data-mode="select" title="Selecionar pontos (S)" aria-label="Selecionar pontos (S)"><svg class="i" aria-hidden="true"><use href="#i-square-dashed-mouse-pointer"/></svg></button>
           </div>
-          <button id="surveyBtn" title="Contar sozinho os equipamentos e separar o que precisa de revisão"><svg class="i" aria-hidden="true"><use href="#i-wand-sparkles"/></svg><span>Levantamento<span class="more"> automático</span></span></button>
+          <span class="split"><button id="surveyBtn" title="Contar sozinho os equipamentos e separar o que precisa de revisão"><svg class="i" aria-hidden="true"><use href="#i-wand-sparkles"/></svg><span>Levantamento<span class="more"> automático</span></span></button><button id="surveyMenuBtn" popovertarget="surveyMenu" aria-expanded="false" aria-controls="surveyMenu" title="Mais opções do levantamento" aria-label="Mais opções do levantamento"><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button></span>
           <button id="toolsMenuBtn" popovertarget="toolsMenu" aria-expanded="false" aria-controls="toolsMenu">Ferramentas<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="toolbar-end">
             <button id="undoManual" class="icon-btn" disabled title="Desfazer alteração de marcações (Ctrl+Z)" aria-label="Desfazer (Ctrl+Z)"><svg class="i" aria-hidden="true"><use href="#i-undo-2"/></svg></button>
@@ -206,7 +211,7 @@
           <div id="occurrencesPane" hidden>
             <div class="filters">
               <input id="search" type="search" placeholder="Buscar ocorrências…" title="Buscar equipamento, bloco ou layer" aria-label="Buscar ocorrências">
-              <select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="review">Para revisar</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option><option value="refused">Rejeitados</option></select>
+              <select id="statusFilter" aria-label="Estado"><option value="all">Todos os estados</option><option value="pending">Pendentes</option><option value="confirmed">Confirmados</option><option value="rejected">Excluídos</option></select>
               <select id="layerFilter" aria-label="Filtrar ocorrências por layer"><option value="">Todos os layers</option></select>
             </div>
             <div id="queueBar" class="confidence" hidden><span id="queueText" role="status"></span><button id="queueNext" hidden>Próxima planta</button></div>

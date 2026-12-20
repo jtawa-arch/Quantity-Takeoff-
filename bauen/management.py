@@ -10,7 +10,7 @@ import zipfile
 
 from flask import jsonify, request, send_file
 from .db import connect, audit, uid, now
-from . import floors, project_package, settings, storage, zones
+from . import disciplines, floors, project_package, settings, storage, zones
 
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
@@ -47,8 +47,8 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
     @app.patch('/api/v1/files/<id>')
     def file_manage(id):
         body=data()
-        if set(body)-{'version','name','removed','confirm_name','pavimento','depois_de'} or not ({'name','removed','pavimento'}&set(body)):
-            raise Problem('Informe nome, pavimento ou remoção da planta.')
+        if set(body)-{'version','name','removed','confirm_name','pavimento','depois_de','disciplina'} or not ({'name','removed','pavimento','disciplina'}&set(body)):
+            raise Problem('Informe nome, pavimento, disciplina ou remoção da planta.')
         with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE');row=file_row(db,id,allow_removed=True);version(body,row)
             name=text(body['name'],'Nome') if 'name' in body else row['name']
@@ -62,16 +62,23 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
                 try:floor=floors.assign(db,row,body['pavimento'],body.get('depois_de'))
                 except ValueError as exc:raise Problem(str(exc)) from exc
                 audit(db,row['project_id'],'file.floor',id,{'name':name,'pavimento':row['pavimento']},{'name':name,'pavimento':floor})
+            if 'disciplina' in body:
+                if not isinstance(body['disciplina'],str):raise Problem('Disciplina inválida.')
+                try:discipline=disciplines.valid(body['disciplina'])
+                except ValueError as exc:raise Problem(str(exc)) from exc
+                db.execute('UPDATE files SET disciplina=? WHERE id=?',(discipline,id))
+                audit(db,row['project_id'],'file.discipline',id,{'name':name,'disciplina':row['disciplina']},{'name':name,'disciplina':discipline})
             result=db.execute('SELECT * FROM files WHERE id=?',(id,)).fetchone()
             if {'name','removed'}&set(body):audit(db,row['project_id'],'file.manage',id,parsed_file(row),parsed_file(result))
         return jsonify(parsed_file(result))
 
     @app.get('/api/v1/projects/<id>/floors')
     def list_floors(id):
-        """Pavimentos para escolher e, com ?file=, o sugerido pelo nome do arquivo."""
+        """Pavimentos e disciplinas para escolher e, com ?file=, os sugeridos pelo nome do arquivo."""
         with connect(dbpath) as db:
-            project_row(db,id)
-            return jsonify(options=floors.options(db,id),in_use=list(floors.in_use(db,id)),suggestion=floors.suggest(request.args.get('file','')))
+            project_row(db,id);file=request.args.get('file','')
+            return jsonify(options=floors.options(db,id),in_use=list(floors.in_use(db,id)),suggestion=floors.suggest(file),
+                           disciplines=disciplines.options(db,id,scope.disciplines),discipline=disciplines.suggest(file,scope.disciplines) if file else '')
 
     @app.get('/api/v1/files/<id>/zones')
     def list_zones(id):

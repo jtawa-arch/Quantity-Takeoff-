@@ -12,7 +12,7 @@ import numpy as np
 from .. import cad_search, floors, zones
 from ..db import USER, audit, now, uid
 from ..sheet import Grid
-from . import contracts, stages, validator
+from . import contracts, names, stages, validator
 
 SISTEMA = 'Sistema'
 ESTADO = {'confirmar': 'confirmed', 'revisar': 'pending', 'rejeitar': 'rejected'}
@@ -55,11 +55,11 @@ def marcas(db, projeto, scope):
 
 
 def fila(db, projeto, scope):
-    """Ocorrências que esperam revisão, por planta e página, na ordem dos pavimentos."""
+    """Ocorrências pendentes (de qualquer origem), por planta e página, na ordem dos pavimentos."""
     return [dict(r) for r in db.execute(f"""
         SELECT f.id AS arquivo, f.name AS nome, f.pavimento, m.page AS pagina, count(*) AS quantidade
         FROM marks m JOIN files f ON f.id=m.file_id
-        WHERE f.project_id=? AND f.removed=0 AND f.status='ready' AND m.status='pending' AND json_extract(m.attrs,'$.survey.acao')='revisar'
+        WHERE f.project_id=? AND f.removed=0 AND f.status='ready' AND m.status='pending'
           AND {scope.marks('m.category_id')} GROUP BY f.id,m.page ORDER BY {floors.ORDER},m.page""", (projeto,))]
 
 
@@ -353,6 +353,7 @@ def equipamento_novo(db, projeto, disciplina, nome):
     """Cadastra no catálogo o equipamento que a legenda mostrou e que não estava lá. Devolve o id.
 
     Se já há um com o mesmo nome (sem acento e maiúsculas), usa ele."""
+    nome = names.padrao(nome)
     igual = next((r['id'] for r in db.execute('SELECT id,name FROM catalog WHERE discipline=?', (disciplina,))
                   if floors.plain(r['name']) == floors.plain(nome)), None)
     if igual:

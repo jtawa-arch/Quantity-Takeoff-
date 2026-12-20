@@ -52,7 +52,7 @@ async function main(){
  assert.match(await p.locator('#taskStage').textContent(),/^8 símbolos novos em [\d,]+ s, por assinatura vetorial\. Entram como pendentes\.$/);
  await p.locator('#taskResult').click();
  assert.equal(await p.locator('#taskPanel').isVisible(),false);assert.equal(await p.locator('#statusFilter').inputValue(),'pending');
- assert.equal(await p.locator('#rows [data-check]').count(),8);assert.match(await p.locator('#rows').textContent(),/\d+% de semelhança/);
+ assert.equal(await p.locator('#rows [data-row]').count(),8);assert.match(await p.locator('#rows').textContent(),/\d+% de semelhança/);
  // Confirm everything above the threshold. The threshold is saved with the project; Ctrl+Z undoes it.
  assert.equal(await p.locator('#confidence').inputValue(),'90');
  const floor=Math.min(...saved.map(m=>Math.floor(m.attrs.score*100+1e-6)));

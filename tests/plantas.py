@@ -32,6 +32,12 @@ def simbolo(page, tipo, x, y):
     elif tipo == 'caixa':                      # Peça de outro desenho, encostada embaixo de um símbolo.
         page.draw_rect((x-7, y-7, x+7, y+7), **vermelho)
         page.draw_circle((x, y), 2, **vermelho)
+    elif tipo == 'ponto':                      # O mesmo acionador desenhado diferente da legenda: círculo com ponto cheio.
+        page.draw_circle((x, y), 6, color=(.8, 0, 0), width=1.2)
+        forma = page.new_shape()
+        forma.draw_circle((x, y), 2)
+        forma.finish(color=(.8, 0, 0), fill=(.8, 0, 0), width=.6)
+        forma.commit()
     elif tipo == 'central':
         page.draw_rect((x-11, y-7, x+11, y+7), **vermelho)
         for dx in (-5, 0, 5):

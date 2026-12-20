@@ -151,6 +151,9 @@ class ExecucaoTest(Caso):
         self.assertEqual((marca['attrs']['survey']['resultado'], marca['attrs']['survey']['confianca']), ('suspeito', .8))
         self.mudar(marca, status='confirmed')
         self.assertEqual(fila(), [(pv1, 0, 'Pavimento 1', 2)])
+        # Pendente de qualquer origem entra na fila: um ponto marcado à mão como pendente também.
+        self.post(f'/files/{terreo}/marks', dict(page=0, x=.9, y=.9, category_id='SDAI-001', status='pending'))
+        self.assertEqual(fila(), [(terreo, 0, 'Térreo', 1), (pv1, 0, 'Pavimento 1', 2)])
         self.assertEqual(self.get('/projects/outro/review-queue').status_code, 404)
 
     def test_nothing_is_confirmed_below_the_threshold(self):

@@ -19,7 +19,7 @@ from ..tasks import portion, progress
 from . import contracts, legend, library, names, references
 
 NOME, VERSAO = contracts.REGRA, 'contador-regras-1'
-FONTES = {'amostra': 'de Meus símbolos', 'legenda': 'da legenda', 'referencia': 'das Referências'}
+FONTES = {'amostra': 'de Meus símbolos', 'marcacao': 'que você ensinou marcando à mão', 'legenda': 'da legenda', 'referencia': 'das Referências'}
 QUASE_TETO = .85                     # Confiança máxima de um quase igual: abaixo da sensibilidade, para o Inspetor conferir.
 # Confiança de cada forma de reconhecer um bloco do DXF.
 BLOCO = {'classificado': .99, 'legenda': .97, 'etiqueta': .92, 'nome': .90, 'abreviado': .78}

@@ -375,7 +375,7 @@ class Executor:
         resumo = store.resumo(db, id, projeto, plantas, registros, destino, relatorios)
         total = resumo['total']
         resumo.update(geral, escopo=json.loads(run['scope_json']), limiar=json.loads(run['options_json'])['limiar'],
-                      biblioteca={'legenda': len(legenda), 'novos': novos, 'amostras': sum(s['fonte'] == 'amostra' for s in biblioteca['simbolos'])})
+                      biblioteca={'legenda': len(legenda), 'novos': novos, 'amostras': sum(s['fonte'] in library.DO_USUARIO for s in biblioteca['simbolos'])})
         quem = lambda etapa, origem=None: store.autor(etapa, origem or contracts.REGRA)
         ia = next((p['origem'] for _, p, _ in registros if p['origem'] != contracts.REGRA), None)
         audit(db, projeto, 'survey.count', id, after=dict(escopo=resumo['escopo'], plantas=len(plantas), candidatos=len(registros), por_metodo=dict(Counter(c['metodo'] for c, *_ in registros)), simbolos_da_legenda=len(legenda)),

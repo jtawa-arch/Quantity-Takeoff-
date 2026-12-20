@@ -6,7 +6,8 @@ O servidor monta a pergunta, escolhe o modelo (hoje, o Gemini no plano grátis) 
 pareceres. Vão os recortes em volta dos candidatos e dos símbolos, os textos ao lado e os nomes dos
 equipamentos; a prancha inteira, o nome do projeto e o nome dos arquivos não vão.
 
-Os duvidosos (suspeitos ou com pouca confiança) vão uma segunda vez, para a etapa de revisão, que
+Os duvidosos (suspeitos, com pouca confiança ou que rejeitaram um desenho idêntico ao do símbolo) vão uma
+segunda vez, para a etapa de revisão, que
 usa um modelo mais forte. Se a revisão falhar, fica o primeiro parecer.
 """
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -135,6 +136,11 @@ def _duvida(parecer):
     return not parecer.get('revisado') and (parecer['resultado'] == SUSPEITO or parecer['confianca'] < REVISAR_ABAIXO)
 
 
+def _descartou_identico(parecer, candidatos):
+    """A IA rejeitou um desenho igual ao do símbolo: o modelo mais forte olha de novo."""
+    return not parecer.get('revisado') and parecer['resultado'] == REJEITADO and any(validator.identico(c) for c in candidatos)
+
+
 def validar(candidatos, contexto, limites):
     """Mesma entrada e mesma saída do Inspetor por regras, com o olhar da IA no que depende de olhar."""
     if candidatos and not servidor.ativado():
@@ -154,7 +160,7 @@ def validar(candidatos, contexto, limites):
             referencias = _referencias(contexto, livres)
             with portion(20, 80):
                 prontos.update(_consultar(ETAPA, novas, equipamentos, referencias, limites, guardados.gravar, avisos))
-        duvidas = [p for p in perguntas if _duvida(prontos[p[0]])]
+        duvidas = [p for p in perguntas if _duvida(prontos[p[0]]) or _descartou_identico(prontos[p[0]], p[3])]
         if duvidas and limites.tempo() > FOLGA_REVISAO:
             try:
                 with portion(80, 95):

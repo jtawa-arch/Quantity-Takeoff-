@@ -29,7 +29,7 @@ with fitz.open() as d:
 
  // What is on the screen, and where.
  assert.deepEqual(await labels('.nav-rail button'),['Projetos e arquivos','Ajuda']);
- assert.deepEqual(await labels('.toolbar .tabs button,.toolbar>button'),['Navegar (V)','Marcar','Selecionar pontos (S)','Levantamento automático','Ferramentas']);
+ assert.deepEqual(await labels('.toolbar .tabs button,.toolbar>button,.toolbar>.split>button'),['Navegar (V)','Marcar','Selecionar pontos (S)','Levantamento automático','Mais opções do levantamento','Ferramentas']);
  const tools=await labels('#toolsMenu>*');
  assert.deepEqual(tools,['Busca','Buscar iguais','Símbolo + texto','Precisão','Áreas excluídas','Biblioteca','Cadastrar equipamento','Arquivo','Gerenciar plantas e projetos','Detalhes do arquivo']);
 

@@ -27,6 +27,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/settings.py` | Sensibilidade, limiar e quem faz cada etapa do levantamento, por projeto |
 | `bauen/survey/` | Levantamento automático em três etapas; ver [a seção dele](#levantamento-automático-v019) |
 | `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes e ordem |
+| `bauen/disciplines.py` | Disciplina de cada planta (pasta no painel): leitura do código do arquivo e nomes aceitos |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/project_package.py` | Projeto em arquivo `.qto`: exportar, conferir e importar (novo, cópia ou substituir) |
 | `bauen/templates/index.html` | Estrutura da aplicação |
@@ -46,7 +47,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 ## Modelo e regras de precisão
 
 - **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`).
-- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão, pavimento (`pavimento`) e posição dele (`pavimento_ordem`).
+- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão, pavimento (`pavimento`) e posição dele (`pavimento_ordem`), e disciplina (`disciplina`, a pasta no painel).
 - **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
 - **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
 - **audit**: ação, entidade, antes/depois, data UTC, quem fez (`author`: Usuário, Sistema ou a etapa do levantamento), motivo (`reason`) e execução (`run_id`). Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
@@ -72,6 +73,18 @@ pavimento conhecido uma posição fixa e encaixa os nomes novos entre dois exist
 renumerar os demais. Na tela, `floors.js` cuida da pergunta na importação, do menu da
 planta e do arraste; `quantities.js`, do filtro, dos grupos e da matriz, que só redesenham
 as contagens já recebidas.
+
+Cadastrar equipamento aceita o símbolo escolhido na planta aberta (`POST /catalog` com `symbol`).
+Um clique vira retângulo por `GET /files/<id>/symbol`, o mesmo encaixe da marcação à mão
+(`aprender.perto`). Em planta vetorial, `aprender.conferir` recusa desenho simples demais ou já
+guardado para outro equipamento. O desenho aceito entra em `symbol_templates` (origem `amostra`)
+do projeto da planta, junto com o equipamento, e vai para o Histórico como `catalog.create`.
+
+A disciplina também pertence ao arquivo. `disciplines.py` lê o trecho do código (SDAI, CFTV,
+TEL…); sem trecho e com uma só disciplina em uso, a planta é dela. Plantas de versões
+anteriores e de `.qto` antigos são preenchidas assim uma vez; depois, só o usuário muda
+(menu ⋯ ou arraste, registrado como `file.discipline`). No painel, cada disciplina é uma
+pasta com os grupos de pavimento dentro; quantidades e exportação seguem por pavimento.
 
 O hash do arquivo original bloqueia reimportação idêntica no mesmo projeto. Isso não detecta sobreposição entre revisões ou entre plantas. Uma marcação manual repetida da mesma categoria em até 0,001 da largura/altura normalizada é recusada; inspeção manual continua necessária para sobreposição com candidatos CAD não classificados.
 
@@ -167,7 +180,22 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   exato (`agent._circular`), e as instruções mandam julgar só o que está dentro dele. Os quase iguais: `signature._decide` separa em
   `report['quase']` os lugares com cobertura ≥ 97% e precisão entre 80% e o corte normal (traço a mais no quadro),
   só no tamanho dos achados; `counter._pdf` os transforma em candidatos com `medidas.quase` e confiança até
-  `QUASE_TETO`, onde não há achado de verdade; `validator._quase_iguais` os deixa suspeitos e a IA decide. Inspetor e Leitor usam o
+  `QUASE_TETO`, onde não há achado de verdade; `validator._quase_iguais` os deixa suspeitos e a IA decide.
+  `validator.identico` (vetor, nota, cobertura e precisão ≥ `IDENTICO`, fonte legenda, amostra ou marcação, sem quase nem
+  ausente): rejeição da IA vira dúvida em `servidor_ia._descartou_identico` (vai à revisão) e, se ficar, `agent._compor`
+  a troca por suspeito, com o motivo da IA e a nota do desenho.
+  Marcação à mão vira amostra (`survey/aprender.py`): depois de gravar o ponto, a tela chama
+  `POST /api/v1/marks/<id>/amostra`. `aprender.caixa` cresce caixas em volta do clique (`LADOS`) e fica com o maior
+  desenho que não muda entre duas caixas seguidas (até 40 pt), usando o `signature.Model` (só a cor do símbolo,
+  sem cabos nem pedaços de vizinhos); `_do_clique` separa dois símbolos encostados por uma linha divisória ou um vão.
+  A assinatura do desenho (`Model.signature['hash']`) é comparada com as amostras do projeto: igual à do mesmo
+  equipamento não guarda; igual à de outro equipamento também não, e a tela avisa. Fica em `symbol_templates` com
+  `origin='marcacao'` e `mark_id`; `learned_follow` troca o equipamento da amostra com o do ponto; excluir ou desfazer
+  o ponto não apaga a amostra (ela sai em Meus símbolos). Antes de gravar o ponto, `POST /files/<id>/marks` chama `aprender.perto` (o clique ou os traços
+  mais próximos, até `RAIO`, coloridos primeiro): achando o símbolo, o ponto vai para o centro dele e outro ponto do mesmo
+  equipamento dentro da caixa é recusado com 409, que a tela mostra só como aviso. `POST /files/<id>/clear-marks` (Limpar levantamento da planta) apaga todas as marcações da página, inclusive as
+  excluídas, com `mark.delete` por ponto e um `plant.clear`; solta o `mark_id` das amostras aprendidas para elas ficarem, e
+  recusa com 409 enquanto houver levantamento na fila ou em andamento. `library.DO_USUARIO` faz o Contador usá-las como as de Meus símbolos. Inspetor e Leitor usam o
   servidor por padrão (`settings.DEFAULTS`); o Claude, pago, fica em `stages.OCULTOS`, fora da tela, e as telas não
   mostram valores. Nos testes, `QTO_COFRE=memoria` impede o uso da ativação real do computador. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
   `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.da_legenda` não ligou e que o usuário

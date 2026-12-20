@@ -39,7 +39,7 @@ async function main(){
  const ready=()=>p.waitForFunction(()=>window.Bauen&&state.file?.status==='ready'&&!state.busy),text=id=>p.evaluate(id=>$(id).innerText.replace(/\s+/g,' ').trim(),id);
  const ended=()=>p.waitForFunction(()=>!$('surveyPanel').hidden&&$('surveyCancel').hidden&&!state.busy&&$('saveStatus').textContent==='Tudo salvo');
  const opened=()=>p.waitForFunction(()=>$('dialog').open&&!state.busy),closed=()=>p.waitForFunction(()=>!$('dialog').open&&!state.busy);
- const rows=()=>p.evaluate(()=>[...document.querySelectorAll('#rows tr')].map(tr=>({name:tr.cells[1].textContent,state:tr.cells[2].textContent.trim(),origin:tr.cells[4].querySelector('.badge').textContent,details:tr.cells[4].textContent})));
+ const rows=()=>p.evaluate(()=>[...document.querySelectorAll('#rows tr')].map(tr=>({name:tr.cells[0].textContent,state:tr.cells[1].textContent.trim(),origin:tr.cells[3].querySelector('.badge').textContent,details:tr.cells[3].textContent})));
  const filter=async value=>{await p.locator('#statusFilter').selectOption(value);await p.waitForTimeout(80);return rows();};
  await p.goto(url);await ready();
 
@@ -63,9 +63,11 @@ async function main(){
  await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>!$('surveyPanel').hidden);
  assert.equal(await p.evaluate(()=>state.busy),false); // The screen stays free while it runs.
  await ended();
- assert.deepEqual(await p.locator('#surveySteps b').allTextContents(),['1. Contador','2. Inspetor','3. Aprovador']);
+ assert.deepEqual(await p.locator('#surveySteps b').allTextContents(),['Contador','Inspetor','Aprovador']);
+ assert.deepEqual(await p.locator('#surveySteps li').evaluateAll(l=>l.map(e=>[e.dataset.state,e.querySelector('progress').value])),[['feito',100],['feito',100],['feito',100]]);
+ assert.match(await p.locator('[data-step=validador]').getAttribute('title'),/^Inspetor · por regras\n7 válidos · 1 suspeito · 1 rejeitado$/);
  assert.equal(await text('surveyTitle'),'Levantamento concluído · Projeto inteiro');assert.equal(await text('surveyStage'),'2 ocorrências esperam a sua revisão.');
- assert.deepEqual(await p.locator('#surveySteps li>span').allTextContents(),['9 candidatos','7 válidos · 1 suspeito · 1 rejeitado','6 confirmados · 2 para revisar · 1 rejeitado']);
+ assert.deepEqual(await p.locator('#surveySteps li').evaluateAll(l=>l.map(e=>e.title.split('\n')[1])),['9 candidatos','7 válidos · 1 suspeito · 1 rejeitado','6 confirmados · 2 pendentes · 1 excluído']);   // Os números ficam na dica e no resumo.
  // The open plant and the totals are already up to date: manual point, 4 confirmed here and 2 in the DXF.
  assert.equal(await text('confirmedCount'),'7');assert.equal(await p.evaluate(()=>state.marks.length),7);
 
@@ -77,21 +79,20 @@ async function main(){
  await p.locator('#dialogSubmit').click();await closed();await p.waitForFunction(()=>$('queueNext').offsetParent);
  let list=await rows();
  assert.equal(list.length,1);assert.equal(list[0].state,'Pendente');assert.equal(list[0].origin,'Automático');assert.match(list[0].details,/Não há avisador a até 5 metros deste acionador/);
- assert.match(await text('queueText'),/Mais 1 em 1 outra planta/);assert.equal(await p.evaluate(()=>state.selected.size),1);
+ assert.match(await text('queueText'),/Mais 2 em 1 outra planta/);   // The suspect one and the DXF block without equipment.assert.equal(await p.evaluate(()=>state.selected.size),1);
  // What is suspect never enters "confirm all above".
  assert.equal(await p.locator('#confidenceBar').isVisible(),false);
  // The person decides: C confirms, the list ends and the next plant is one click away.
  await p.keyboard.press('c');await p.waitForFunction(()=>$('saveStatus').textContent==='Tudo salvo'&&!document.querySelector('#rows tr'));
- assert.equal(await text('tableEmpty'),'Nada para revisar nesta planta.');
+ assert.equal(await text('tableEmpty'),'Nada pendente nesta planta.');
  await p.locator('#queueNext').click();await p.waitForFunction(id=>state.file.id===id&&!state.busy&&document.querySelector('#rows tr'),files[1]);
- list=await rows();assert.equal(list.length,1);assert.match(list[0].details,/DET_FUM.*Confiança de 78%, abaixo do limiar de 90%/);
+ list=await rows();assert.equal(list.length,2);assert.match(list[0].details,/DET_FUM.*Confiança de 78%, abaixo do limiar de 90%/);assert.equal(list[1].name,'Classificar equipamento');
  await p.waitForFunction(()=>$('queueNext').hidden);assert.match(await text('queueText'),/Não há mais em outras plantas/);
 
- // The rejected one is kept in its own filter; every occurrence says where it came from.
+ // What the survey left out is listed in Excluídos, not in Todos; every occurrence says where it came from.
  await p.evaluate(id=>Bauen.openSheet(id),files[0]);await p.waitForFunction(id=>state.file.id===id&&!state.busy,files[0]);
- list=await filter('refused');assert.equal(list.length,1);assert.equal(list[0].state,'Rejeitado');assert.match(list[0].details,/Está em cima de Avisador sonoro e visual, que você já confirmou/);
- assert.equal((await filter('rejected')).length,0);
- list=await filter('all');assert.equal(list.length,6);assert.ok(!list.some(r=>r.state==='Rejeitado'));assert.match(await text('tableFoot'),/1 rejeitada à parte/);
+ list=await filter('rejected');assert.equal(list.length,1);assert.equal(list[0].state,'Excluído');assert.match(list[0].details,/Está em cima de Avisador sonoro e visual, que você já confirmou/);
+ list=await filter('all');assert.equal(list.length,6);assert.ok(!list.some(r=>r.state==='Excluído'));assert.match(await text('tableFoot'),/1 excluída pelo levantamento à parte, no filtro Excluídos/);
  assert.deepEqual(list.map(r=>r.origin).sort(),[...Array(5).fill('Automático'),'Manual']);
  await p.evaluate(()=>{const m=state.marks.find(m=>m.attrs.survey?.acao==='confirmar');m.attrs.survey.origem='agente claude';Bauen.renderRows();});
  assert.equal((await rows()).filter(r=>r.origin==='Validado por IA').length,1);

@@ -1,4 +1,4 @@
-import { $, state, esc, icon, disciplines, equipmentOptions, floorName } from './context.js';
+import { $, state, esc, icon, disciplines, disciplineName, equipmentOptions, floorName } from './context.js';
 import {register,useActions} from './registry.js';
 const {askFloor,awaitManualWrites,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "syncManualUI", "toast"]);
 export function initialize(){
@@ -30,36 +30,79 @@ function renderTabs(){
 function openSheet(id){if(id===state.file?.id||!state.files.some(f=>f.id===id))return;return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;state.file=state.files.find(f=>f.id===id);state.page=tabPages.get(id)||0;state.selected.clear();renderFiles();await loadFile();},'Abrindo planta…');}
 function closeSheet(id){if(state.busy)return;if(id!==state.file?.id){openTabs=openTabs.filter(v=>v!==id);renderTabs();return;}return run(async()=>{await awaitManualWrites();rememberView();mode('pan');state.pdfAuto=null;const index=openTabs.indexOf(id);openTabs=openTabs.filter(v=>v!==id);const next=openTabs[Math.min(index,openTabs.length-1)];state.file=state.files.find(f=>f.id===next)||null;state.page=tabPages.get(next)||0;state.selected.clear();renderFiles();await loadFile();},'Fechando aba…');}
 
-register({openSheet,closeSheet,rememberView,activeCategory,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles,renderTitle});
+register({openSheet,closeSheet,rememberView,activeCategory,pickSymbol,cancelSymbolPick,chooseUpload,currentSearchRegion,init,loadFile,loadPage,loadProject,normalize,renderCatalog,renderFile,renderFiles,renderTitle});
 async function init(){const [projects,catalog]=await Promise.all([api('/projects'),api('/catalog')]);state.projects=projects;state.catalog=catalog;renderCatalog();const saved=localStorage.getItem('bauen-q-project');state.project=projects.some(p=>p.id===saved)?saved:projects[0]?.id;projectOptions();if(state.project)await loadProject();else renderFile();}
 function renderCatalog(id=$('category').value){$('category').innerHTML=equipmentOptions(id);syncManualUI();}
 $('newProject').onclick=()=>modal('Novo levantamento','<label>Nome do projeto<input id="projectName" required maxlength="200" placeholder="Ex.: Ourânia · Pavimento térreo" autofocus></label>',async()=>{const p=await api('/projects',{method:'POST',body:JSON.stringify({name:$('projectName').value})});state.projects.unshift(p);state.project=p.id;projectOptions();await loadProject();},'Criar projeto');
 $('projectSelect').onchange=()=>run(async()=>{state.project=$('projectSelect').value;projectOptions();await loadProject();});
-$('newCategory').onclick=()=>{
- const list=disciplines();
- modal('Cadastrar equipamento',`${list.length>1?`<label>Disciplina<select id="newDisc">${list.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`:''}<label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável"></label><label>Cor da marcação<input id="newColor" type="color" value="#195bdb"></label>`,async()=>{const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value})});state.catalog=await api('/catalog');renderCatalog(r.id);});
-};
+$('newCategory').onclick=()=>newCategory();
+// New equipment, optionally with its symbol picked on the open plant: the survey then looks for that drawing.
+// Picking closes the dialog; a click on the symbol or a box around it brings the dialog back with the crop.
+let symbolDraft=null;
+function symbolCrop(symbol){
+ const pad=Math.max(symbol.width,symbol.height)*.4,x=Math.max(0,symbol.x-pad),y=Math.max(0,symbol.y-pad);
+ const params=new URLSearchParams({x,y,width:Math.min(1,symbol.x+symbol.width+pad)-x,height:Math.min(1,symbol.y+symbol.height+pad)-y,scale:4});
+ return `<img class="legend-symbol" alt="Símbolo escolhido" src="/api/v1/files/${encodeURIComponent(symbol.file_id)}/pages/${symbol.page}/detail?${params}">`;
+}
+function newCategory(draft={}){
+ const list=disciplines(),pdf=state.file?.kind==='pdf'&&state.file.status==='ready',symbol=draft.symbol;
+ const field=`<fieldset class="symbol-field"><legend>Símbolo <span class="muted">(opcional)</span></legend><div class="symbol-pick">${symbol?symbolCrop(symbol):'<span class="symbol-empty" aria-hidden="true"></span>'}<div><p class="muted">${symbol?'O levantamento procura este desenho nas plantas.':pdf?'Escolha o desenho na planta aberta para o levantamento achar os iguais.':'Abra uma planta em PDF para escolher o desenho.'}</p><button type="button" id="newSymbol"${pdf?'':' disabled'}>${symbol?'Escolher outro':'Selecionar na planta'}</button>${symbol?' <button type="button" id="newSymbolClear">Tirar</button>':''}</div></div></fieldset>`;
+ modal('Cadastrar equipamento',`${list.length>1?`<label>Disciplina<select id="newDisc">${list.map(d=>`<option${d===draft.discipline?' selected':''}>${esc(d)}</option>`).join('')}</select></label>`:''}<label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável" value="${esc(draft.name||'')}"></label><label>Cor da marcação<input id="newColor" type="color" value="${esc(draft.color||'#195bdb')}"></label>${field}`,async()=>{
+  const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value,...(symbol?{symbol}:{})})});
+  state.catalog=await api('/catalog');renderCatalog(r.id);
+  if(r.amostra)toast('Equipamento cadastrado com o símbolo: o próximo levantamento procura os iguais.');
+ },'Cadastrar');
+ const values=()=>({discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value});
+ $('newSymbol').onclick=()=>{symbolDraft={...values(),file:state.file.id,page:state.page};$('dialog').close();mode('symbol');$('viewer').focus({preventScroll:true});$('viewerCaption').textContent='Clique no símbolo ou arraste em volta dele · Esc cancela';toast('Clique no símbolo do equipamento na planta, ou arraste em volta dele.');};
+ if(symbol)$('newSymbolClear').onclick=()=>{const v=values();$('dialog').close();newCategory(v);};
+ if(!draft.name)$('newName').focus();
+}
+// Called by the plant in symbol mode: a click (point) or a dragged box, both as page fractions.
+async function pickSymbol({box,point}){
+ const draft=symbolDraft;if(!draft)return;
+ if(draft.file!==state.file?.id||draft.page!==state.page){cancelSymbolPick('A planta mudou. Escolha o símbolo de novo.');return;}
+ if(point){
+  const {caixa}=await api(`/files/${draft.file}/symbol?page=${draft.page}&x=${point.x}&y=${point.y}`);
+  if(!caixa){toast('Nenhum símbolo neste ponto. Clique sobre o desenho ou arraste em volta dele.');return;}
+  box=caixa;
+ }
+ const x=Math.max(0,box.x),y=Math.max(0,box.y),width=Math.min(1,box.x+box.width)-x,height=Math.min(1,box.y+box.height)-y;
+ if(width<.0005||height<.0005){toast('Arraste em volta do símbolo, dentro da página.');return;}
+ symbolDraft=null;mode('pan');
+ newCategory({...draft,symbol:{file_id:draft.file,page:draft.page,x,y,width,height}});
+}
+function cancelSymbolPick(message){const draft=symbolDraft;symbolDraft=null;mode('pan');if(message)toast(message);// After the key or click that ended the pick, so that Esc does not also close the dialog again.
+ if(draft)setTimeout(()=>newCategory(draft));}
 async function loadProject(){await awaitManualWrites();loadedViewKey=null;openTabs=[];tabViews.clear();tabPages.clear();mode('pan');localStorage.setItem('bauen-q-project',state.project);state.floor=null;state.files=await api(`/projects/${state.project}/files`);state.file=state.files[0]||null;state.page=0;state.selected.clear();fileList.replaceChildren();renderFiles();await loadFile();}
 function fileDetail(file){
  const pages=file.metadata.pages.length;
  return `${file.kind.toUpperCase()} · ${file.status==='awaiting_conversion'?'aguardando DXF':pages===1?'1 página':pages+' páginas'}`;
 }
 function renderTitle(){const f=state.file;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f)+(f.pavimento?' · '+f.pavimento:''):state.files.length?'Escolha uma planta para continuar':'Importe uma planta para começar';}
-// Plants come from the server in the order of their floors. Each one can be dragged to another group.
+// Plants come from the server in the order of their floors. A folder per discipline holds its floors;
+// each plant can be dragged to another floor or folder.
 function renderFiles(){
  const activeId=state.file?.id;
  const previousId=fileList.querySelector('.file.active')?.dataset.file;
  const focusedId=document.activeElement?.dataset?.file;
  const previousScroll=fileList.scrollTop;
- const folded=new Set([...fileList.querySelectorAll('.floor:not([open])')].map(group=>group.dataset.floor));
+ const key=(discipline,floor)=>floor===undefined?'d:'+discipline:'f:'+discipline+'\n'+floor;
+ const folded=new Set([...fileList.querySelectorAll('details:not([open])')].map(group=>key(group.closest('.discipline').dataset.discipline,group.dataset.floor)));
  $('fileCount').textContent=state.files.length;
- const floors=new Map();for(const file of state.files)floors.set(file.pavimento||'',[...(floors.get(file.pavimento||'')||[]),file]);
- if(activeId&&activeId!==previousId)folded.delete(state.file.pavimento||'');
+ const folders=new Map();
+ for(const file of state.files){
+  const floors=folders.get(file.disciplina||'')||new Map();folders.set(file.disciplina||'',floors);
+  floors.set(file.pavimento||'',[...(floors.get(file.pavimento||'')||[]),file]);
+ }
+ // Disciplines by name, the plants without one at the end.
+ const order=[...folders].sort(([a],[b])=>(a==='')-(b==='')||a.localeCompare(b,'pt-BR'));
+ if(activeId&&activeId!==previousId){const f=state.file;folded.delete(key(f.disciplina||''));folded.delete(key(f.disciplina||'',f.pavimento||''));}
  const plant=file=>{
   const active=file.id===activeId;
-  return `<div class="plant" data-plant="${esc(file.id)}" draggable="true"><button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button><button type="button" class="icon-btn" popovertarget="floorMenu" aria-expanded="false" title="Mudar pavimento" aria-label="Mudar o pavimento de ${esc(file.name)}">${icon('ellipsis')}</button></div>`;
+  return `<div class="plant" data-plant="${esc(file.id)}" draggable="true"><button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button><button type="button" class="icon-btn" popovertarget="floorMenu" aria-expanded="false" title="Mudar pavimento ou disciplina" aria-label="Mudar o pavimento ou a disciplina de ${esc(file.name)}">${icon('ellipsis')}</button></div>`;
  };
- fileList.innerHTML=[...floors].map(([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(floor)?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span><small>${files.length}</small></summary>${files.map(plant).join('')}</details>`).join('')||'<p class="muted">Nenhuma planta neste projeto.</p>';
+ const floor=discipline=>([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(key(discipline,floor))?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span><small>${files.length}</small></summary>${files.map(plant).join('')}</details>`;
+ fileList.innerHTML=order.map(([discipline,floors])=>`<details class="discipline" data-discipline="${esc(discipline)}"${folded.has(key(discipline))?'':' open'}><summary>${icon('folder')}${icon('folder-open')}<span>${esc(disciplineName(discipline))}</span><small>${[...floors.values()].flat().length}</small></summary>${[...floors].map(floor(discipline)).join('')}</details>`).join('')||'<p class="muted">Nenhuma planta neste projeto.</p>';
  fileList.scrollTop=previousScroll;
  fileList.querySelectorAll('[data-file]').forEach(button=>{
   const id=button.dataset.file;

@@ -71,6 +71,17 @@ def validar(candidatos, contexto):
     return [p.registro() for p in pareceres]
 
 
+IDENTICO = .98                 # Nota, cobertura e precisão a partir das quais o desenho é o mesmo do símbolo.
+FONTES_DO_DESENHO = {'legenda': 'ao símbolo da legenda', 'amostra': 'à amostra de Meus símbolos', 'marcacao': 'ao desenho que você ensinou'}
+
+
+def identico(candidato):
+    """Desenho inteiro e igual ao símbolo ensinado, traço por traço, sem tinta a mais: a IA não o descarta sozinha."""
+    m = candidato['medidas']
+    return (candidato['metodo'] == 'vetor' and m.get('fonte') in FONTES_DO_DESENHO and not m.get('quase') and not m.get('ausente')
+            and min(float(m.get(k) or 0) for k in ('score', 'coverage', 'precision')) >= IDENTICO)
+
+
 def nome(contexto, equipamento):
     return contexto['nomes'].get(equipamento, 'outro equipamento')
 
