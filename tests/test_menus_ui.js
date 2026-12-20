@@ -31,7 +31,7 @@ with fitz.open() as d:
  assert.deepEqual(await labels('.nav-rail button'),['Projetos e arquivos','Ajuda']);
  assert.deepEqual(await labels('.toolbar .tabs button,.toolbar>button,.toolbar>.split>button'),['Navegar (V)','Marcar','Selecionar pontos (S)','Levantamento automático','Mais opções do levantamento','Ferramentas']);
  const tools=await labels('#toolsMenu>*');
- assert.deepEqual(tools,['Busca','Buscar iguais','Símbolo + texto','Precisão','Áreas excluídas','Biblioteca','Cadastrar equipamento','Arquivo','Gerenciar plantas e projetos','Detalhes do arquivo']);
+ assert.deepEqual(tools,['Busca','Buscar iguais','Símbolo + texto','Precisão','Áreas excluídas','Biblioteca','Cadastrar equipamento','Juntar equipamentos','Arquivo','Gerenciar plantas e projetos','Detalhes do arquivo']);
 
  // Without a plant, every tool says what is missing and opens the panel. The only import button is in the middle.
  for(const id of ['autoBtn','symbolTextBtn','qualityBtn','zonesBtn','infoBtn']){

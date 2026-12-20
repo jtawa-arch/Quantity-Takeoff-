@@ -121,7 +121,7 @@ async function main(){
   const backup=path.join(tmp,'saved-backup.zip');await download.saveAs(backup);assert.ok(fs.statSync(backup).size>1000);
   await p.locator('#cancelDialog').click();
 
-  await p.locator('#railProject').click();await p.locator('#category').selectOption('SDAI-001');await p.locator('#railProject').click();
+  await p.evaluate(()=>renderCatalog('SDAI-001'));
   await require('./browser_support').importPlant(p,path.join(tmp,'drawing.dxf'));await p.waitForFunction(()=>state.file?.kind==='dxf'&&!state.busy);
   await p.locator('#toolsMenuBtn').click();await p.locator('#autoBtn').click();
   for(const checkbox of await p.locator('[data-cad-source]').all())await checkbox.check();

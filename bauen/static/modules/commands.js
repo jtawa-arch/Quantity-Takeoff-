@@ -17,6 +17,7 @@ const quickActions=[
  ['Áreas excluídas','Legenda carimbo detalhe excluir zona','zonesBtn'],
  ['Meus símbolos','Biblioteca amostras ensinadas modelos','symbolsBtn'],
  ['Cadastrar equipamento','Adicionar categoria catálogo','newCategory'],
+ ['Juntar equipamentos','Repetido duplicado duplicidade mesclar unir catálogo','mergeCategory'],
  ['Gerenciar plantas e projetos','Renomear remover arquivar restaurar arquivo','manageFilesBtn'],
  ['Detalhes do arquivo','Informações critérios layers SHA localizar texto','infoBtn'],
  ['Quantidades e ocorrências','Resultados totais revisão',openReview],

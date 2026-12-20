@@ -134,6 +134,21 @@ MINUSCULAS = {'DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'EM', 'NA', 'NO', 'NAS', 'NOS
               'COM', 'SEM', 'POR', 'PARA', 'OU', 'UM', 'UMA'}
 
 
+def _palavras(nome):
+    """Palavras que dizem o que é o equipamento: sem acento, sem conectivos e sem pontuação."""
+    return {p for p in re.findall(r'[A-Z0-9]+', plain(nome)) if p not in MINUSCULAS}
+
+
+def parecido(nome, outros):
+    """O primeiro dos ``outros`` com as mesmas palavras de ``nome``, uma lista dentro da outra, ou None."""
+    meu = _palavras(nome)
+    for outro in outros:
+        dele = _palavras(outro)
+        if meu and dele and (meu <= dele or dele <= meu):
+            return outro
+    return None
+
+
 def padrao(nome):
     """Nome de equipamento no padrão do catálogo: só a primeira letra maiúscula, siglas e códigos como estão.
 

@@ -22,7 +22,7 @@ from .quality import register as register_quality
 from PIL import Image
 from werkzeug.exceptions import HTTPException
 from .survey import aprender, names as survey_names, references as survey_references
-from .db import connect, init, outdated, uid, now, audit
+from .db import connect, init, outdated, uid, now, audit, passar_equipamento
 from .scope import ACTIVE, Scope
 from .importers import pdf_import, dxf_import, convert_dwg, converter_status
 from .symbol_search import search, search_labelled
@@ -35,7 +35,7 @@ from .exports import payload, workbook
 from .reference_corpus import sheets as reference_sheets, sheet_by_id, source_for, preview_for
 
 class Problem(Exception):
-    def __init__(self,message,status=400):self.message=message;self.status=status
+    def __init__(self,message,status=400,**extra):self.message=message;self.status=status;self.extra=extra
 
 def create_app(data_dir=None,disciplines=ACTIVE):
     app=Flask(__name__,static_folder='static',static_url_path='/static');scope=Scope(disciplines)
@@ -81,7 +81,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         return response
 
     @app.errorhandler(Problem)
-    def problem(e):return jsonify(error=e.message),e.status
+    def problem(e):return jsonify(error=e.message,**e.extra),e.status
 
     @app.errorhandler(HTTPException)
     def http_error(e):return jsonify(error='Arquivo maior que 100 MB.' if e.code==413 else e.description),e.code
@@ -270,8 +270,12 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         if disc not in scope.disciplines:raise Problem('Disciplina fora de uso. Use: '+', '.join(scope.disciplines)+'.')
         if not isinstance(color,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',color):raise Problem('Cor inválida.')
         def same_name(db):
-            same=next((r['name'] for r in db.execute('SELECT name FROM catalog WHERE discipline=?',(disc,)) if floors.plain(r['name'])==floors.plain(name)),None)
+            names=[r['name'] for r in db.execute('SELECT name FROM catalog WHERE discipline=?',(disc,))]
+            same=next((other for other in names if floors.plain(other)==floors.plain(name)),None)
             if same:raise Problem(f'O equipamento "{same}" já está no catálogo.',409)
+            # Acionador PNE e Acionador de emergência PNE: as mesmas palavras, uma dentro da outra.
+            like=None if b.get('parecido_ok') is True else survey_names.parecido(name,names)
+            if like:raise Problem(f'Já existe "{like}", com nome parecido. Se for o mesmo equipamento, use esse; se for outro, marque "É outro equipamento".',409,parecido=like)
         symbol=None
         if b.get('symbol') is not None:
             with connect(dbpath) as db:
@@ -298,6 +302,36 @@ def create_app(data_dir=None,disciplines=ACTIVE):
                            (template,file['project_id'],file['id'],page,id,box['x'],box['y'],box['width'],box['height'],now()))
                 audit(db,file['project_id'],'catalog.create',id,after={'name':name,'discipline':disc,'color':color,'template':template,'file_id':file['id'],'page':page,**box})
         return jsonify(id=id,amostra=bool(symbol)),201
+
+    @app.post('/api/v1/catalog/<id>/merge')
+    def merge_category(id):
+        """Equipamento cadastrado em dobro: pontos, desenhos e decisões dele passam para ``into``, e ele sai do catálogo.
+
+        Só um equipamento cadastrado pelo usuário pode sair; os do catálogo do programa voltariam na próxima abertura.
+        O ponto que já tinha um igual do outro equipamento no mesmo lugar sai da contagem, para não contar duas vezes."""
+        into=data().get('into')
+        with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
+            old,new=scope.category(db,id),scope.category(db,into) if isinstance(into,str) else None
+            if not old:raise Problem('Equipamento não encontrado.',404)
+            if not id.startswith('CUSTOM-'):raise Problem('Só um equipamento cadastrado por você pode sair do catálogo. Escolha-o como o repetido.')
+            if not new or into==id:raise Problem('Escolha o equipamento que fica.')
+            if db.execute("SELECT 1 FROM survey_runs WHERE status IN ('queued','running')").fetchone():
+                raise Problem('Espere o levantamento em andamento terminar para juntar equipamentos.',409)
+            old_name,new_name=old['name'],new['name']
+            repeated=0
+            for m in db.execute("SELECT m.*,f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.category_id=? AND m.status!='rejected'",(id,)).fetchall():
+                if db.execute("SELECT 1 FROM marks WHERE file_id=? AND page=? AND category_id=? AND status!='rejected' AND abs(x-?)<0.002 AND abs(y-?)<0.002",
+                              (m['file_id'],m['page'],into,m['x'],m['y'])).fetchone():
+                    note=f'Repetido ao juntar {old_name} em {new_name}.'
+                    db.execute("UPDATE marks SET status='rejected',note=?,version=version+1,updated=? WHERE id=?",(note,now(),m['id']))
+                    audit(db,m['project_id'],'mark.update',m['id'],{'status':m['status']},{'status':'rejected','note':note},reason=note)
+                    repeated+=1
+            projects=passar_equipamento(db,id,into)
+            for project in sorted(projects):
+                audit(db,project,'catalog.merge',id,{'equipamento':id,'nome':old_name},{'equipamento':into,'nome':new_name,'repetidos':repeated},
+                      reason=f'"{old_name}" era o mesmo equipamento que "{new_name}" e foi juntado nele.')
+        return jsonify(nome_antigo=old_name,nome=new_name,repetidos=repeated)
 
     @app.get('/api/v1/files/<id>/symbol')
     def symbol_under(id):

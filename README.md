@@ -296,7 +296,7 @@ de reserva da própria Anthropic responde no lugar.
 
 ## Buscar iguais
 
-1. Abra a planta, escolha o equipamento ativo e clique **Buscar iguais**.
+1. Abra a planta, clique **Buscar iguais** e escolha o equipamento.
 2. **No PDF**, clique **Escolher amostra** e arraste um retângulo em volta de um
    único símbolo, sem texto nem tubulação. A amostra pode vir da planta ou da
    legenda. Em **Onde buscar**, limite a busca à área visível ou a uma região que
@@ -389,11 +389,13 @@ não multiplica pelo número de repetições.
 | Precisão | Ferramentas → Busca | Sensibilidade, limiar e medição com gabarito |
 | Áreas excluídas | Ferramentas → Busca | Desenhar, redesenhar ou remover áreas por página |
 | Meus símbolos | BQ → Avançado | Aplicar ou excluir as amostras guardadas no projeto, inclusive as aprendidas das marcações à mão |
-| Cadastrar equipamento | Ferramentas → Biblioteca | Incluir um item no catálogo. Em **Símbolo → Selecionar na planta**, clique no desenho (ou arraste em volta dele) na planta aberta: o levantamento já procura os iguais. Um desenho que já é de outro equipamento é recusado |
+| Cadastrar equipamento | Ferramentas → Biblioteca | Incluir um item no catálogo. Em **Símbolo → Selecionar na planta**, clique no desenho (ou arraste em volta dele) na planta aberta: o levantamento já procura os iguais. Um desenho que já é de outro equipamento é recusado, e um nome parecido com um do catálogo (Acionador PNE e Acionador de emergência PNE) pede confirmação |
+| Juntar equipamentos | Ferramentas → Biblioteca | Equipamento cadastrado em dobro: pontos, desenhos e decisões da legenda passam para o que fica, e o repetido sai do catálogo. Ponto repetido no mesmo lugar sai da contagem |
 | Gerenciar plantas e projetos | Ferramentas → Arquivo | Renomear, remover, arquivar e restaurar |
 | Detalhes do arquivo | Ferramentas → Arquivo | Critérios da leitura, layers e texto do PDF |
 | Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
-| Importar planta, equipamento ativo, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
+| Importar planta, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
+| Equipamento da marcação | Barra de Marcar (tecla C) | Vale também para Aplicar equipamento ativo |
 | Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
 | Disciplina da planta | Projetos e arquivos → ⋯ da planta, ou arrastar para a pasta | Muda a pasta da planta (SDAI, CFTV…) |
 | Exibir marcações, estilo e tamanho | Barra da planta → Personalizar marcadores | Muda só a aparência |

@@ -46,7 +46,7 @@ class ScopeTest(unittest.TestCase):
         sdai = self.open()
         self.assertEqual({c['discipline'] for c in sdai.get('/api/v1/catalog').json}, {'SDAI'})
         page = sdai.get('/').data.decode()
-        self.assertIn('<span class="badge">SDAI</span>', page)
+        self.assertNotIn('Equipamento ativo <span', page)   # O equipamento da marcação fica só na barra de Marcar.
         # O acervo opcional só tem botão quando está instalado.
         self.assertEqual('id="sheetsBtn"' in page, bool(sdai.get('/api/v1/reference-sheets').json))
         created = sdai.post('/api/v1/catalog', headers=H, json={'name': 'Sirene externa'})

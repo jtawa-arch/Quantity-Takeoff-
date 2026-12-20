@@ -72,6 +72,18 @@ async function main(){
  const added=await p.evaluate(()=>state.catalog.find(c=>c.name==='Sensor de teste').id);
  assert.equal(await p.evaluate(()=>$('category').value),added);
  assert.deepEqual((await call('GET',`/projects/${project}/templates`)).filter(t=>t.category_id===added).map(t=>t.origin),['amostra']);
+ // A name like one in the catalog asks first; the same device registered twice is joined into the other.
+ await p.evaluate(()=>$('newCategory').click());await p.waitForFunction(()=>$('dialog').open&&$('newName'));
+ await p.locator('#newName').fill('SENSOR TESTE');await p.locator('#dialogSubmit').click();
+ await p.waitForFunction(()=>!$('newAnywayLine').hidden);assert.match(await p.evaluate(()=>$('toast').textContent),/Já existe "Sensor de teste"/);
+ await p.evaluate(()=>$('dialog').close());errors.splice(errors.findIndex(e=>/^409: .*\/catalog$/.test(e)),1);   // That refusal was expected.
+ await p.evaluate(()=>$('mergeCategory').click());await p.waitForFunction(()=>$('dialog').open&&$('mergeFrom'));
+ assert.equal(await p.locator('#mergeFrom').inputValue(),added);await p.locator('#mergeInto').selectOption('SDAI-003');
+ assert.match(await p.evaluate(()=>$('mergeNote').textContent),/de Sensor de teste passam para Acionador manual/);
+ await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>!$('dialog').open);
+ assert.match(await p.evaluate(()=>$('toast').textContent),/Sensor de teste juntado em Acionador manual/);
+ assert.equal(await p.evaluate(()=>state.catalog.some(c=>c.name==='Sensor de teste')),false);
+ assert.equal(await p.evaluate(()=>$('category').value),'SDAI-003');
  // Limpar levantamento da planta, in the menu beside the survey button: asks, then the count is zero.
  await p.locator('#surveyMenuBtn').click();await p.waitForFunction(()=>$('surveyMenu').matches(':popover-open'));
  await p.locator('#clearPlantBtn').click();await p.waitForFunction(()=>$('dialog').open);
@@ -83,6 +95,6 @@ async function main(){
  assert.equal((await call('GET',`/files/${(await p.evaluate(()=>state.file.id))}/marks`)).length,0);
  assert.equal((await learned()).length,1);
  assert.deepEqual(errors,[]);
- console.log('PASS manual point teaches its drawing; new equipment with its symbol picked on the plant; plant cleared from the survey menu');
+ console.log('PASS manual point teaches its drawing; new equipment with its symbol picked on the plant, similar name asked, repeated one joined; plant cleared from the survey menu');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await browser?.close();server?.kill();fs.rmSync(tmp,{recursive:true,force:true});});

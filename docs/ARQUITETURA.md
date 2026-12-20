@@ -79,6 +79,10 @@ Um clique vira retângulo por `GET /files/<id>/symbol`, o mesmo encaixe da marca
 (`aprender.perto`). Em planta vetorial, `aprender.conferir` recusa desenho simples demais ou já
 guardado para outro equipamento. O desenho aceito entra em `symbol_templates` (origem `amostra`)
 do projeto da planta, junto com o equipamento, e vai para o Histórico como `catalog.create`.
+Nome com as mesmas palavras de outro, uma lista dentro da outra (`names.parecido`), volta 409 com
+`parecido` até o usuário confirmar (`parecido_ok`). `POST /catalog/<id>/merge` junta um equipamento
+cadastrado pelo usuário em outro com `db.passar_equipamento` (o mesmo da migração de `JUNTADOS`);
+o ponto que já tinha um igual do outro equipamento no mesmo lugar sai da contagem.
 
 A disciplina também pertence ao arquivo. `disciplines.py` lê o trecho do código (SDAI, CFTV,
 TEL…); sem trecho e com uma só disciplina em uso, a planta é dela. Plantas de versões

@@ -57,20 +57,25 @@ JUNTADOS = {'SDAI-009': 'SDAI-008'}
 RENOMEADOS = {'SDAI-008': ('Módulo de comando de sirenes', 'Módulo de comando')}
 TABELAS_COM_EQUIPAMENTO = ('marks','symbol_templates','pilot_labels','nomenclature_rules','legend_links','survey_opinions')
 
+def passar_equipamento(db, antigo, novo):
+    """Tudo o que é do equipamento ``antigo`` passa para ``novo``, e o antigo sai do catálogo. Devolve os projetos tocados."""
+    projetos={r[0] for r in db.execute('SELECT DISTINCT f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.category_id=?',(antigo,))}
+    for tabela in ('symbol_templates','pilot_labels','nomenclature_rules','legend_links'):
+        projetos|={r[0] for r in db.execute(f'SELECT DISTINCT project_id FROM {tabela} WHERE category_id=?',(antigo,))}
+    for tabela in TABELAS_COM_EQUIPAMENTO:
+        db.execute(f'UPDATE {tabela} SET category_id=? WHERE category_id=?',(novo,antigo))
+    for r in db.execute('SELECT id,compatible_categories FROM nomenclature_rules').fetchall():
+        lista=json.loads(r['compatible_categories'] or '[]')
+        if antigo in lista:
+            db.execute('UPDATE nomenclature_rules SET compatible_categories=? WHERE id=?',(json.dumps(list(dict.fromkeys(novo if c==antigo else c for c in lista))),r['id']))
+    db.execute('DELETE FROM catalog WHERE id=?',(antigo,))
+    return projetos
+
 def juntar(db):
     """Passa tudo dos equipamentos juntados para o que fica e tira o antigo do catálogo. Vai para o Histórico."""
     for antigo,novo in JUNTADOS.items():
         if not db.execute('SELECT 1 FROM catalog WHERE id=?',(antigo,)).fetchone():continue
-        projetos={r[0] for r in db.execute('SELECT DISTINCT f.project_id FROM marks m JOIN files f ON f.id=m.file_id WHERE m.category_id=?',(antigo,))}
-        for tabela in ('symbol_templates','pilot_labels','nomenclature_rules','legend_links'):
-            projetos|={r[0] for r in db.execute(f'SELECT DISTINCT project_id FROM {tabela} WHERE category_id=?',(antigo,))}
-        for tabela in TABELAS_COM_EQUIPAMENTO:
-            db.execute(f'UPDATE {tabela} SET category_id=? WHERE category_id=?',(novo,antigo))
-        for r in db.execute('SELECT id,compatible_categories FROM nomenclature_rules').fetchall():
-            lista=json.loads(r['compatible_categories'] or '[]')
-            if antigo in lista:
-                db.execute('UPDATE nomenclature_rules SET compatible_categories=? WHERE id=?',(json.dumps(list(dict.fromkeys(novo if c==antigo else c for c in lista))),r['id']))
-        db.execute('DELETE FROM catalog WHERE id=?',(antigo,))
+        projetos=passar_equipamento(db,antigo,novo)
         for projeto in sorted(projetos):
             audit(db,projeto,'catalog.merge',antigo,{'equipamento':antigo},{'equipamento':novo},author='Sistema',
                   reason='Módulo relé e Módulo de comando de sirenes têm a mesma função: agora são o Módulo de comando.')

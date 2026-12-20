@@ -1,4 +1,4 @@
-import { $, state, esc, icon, disciplines, disciplineName, equipmentOptions, floorName } from './context.js';
+import { $, state, esc, icon, disciplines, disciplineName, equipmentName, equipmentOptions, floorName } from './context.js';
 import {register,useActions} from './registry.js';
 const {askFloor,awaitManualWrites,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "syncManualUI", "toast"]);
 export function initialize(){
@@ -36,6 +36,27 @@ function renderCatalog(id=$('category').value){$('category').innerHTML=equipment
 $('newProject').onclick=()=>modal('Novo levantamento','<label>Nome do projeto<input id="projectName" required maxlength="200" placeholder="Ex.: Ourânia · Pavimento térreo" autofocus></label>',async()=>{const p=await api('/projects',{method:'POST',body:JSON.stringify({name:$('projectName').value})});state.projects.unshift(p);state.project=p.id;projectOptions();await loadProject();},'Criar projeto');
 $('projectSelect').onchange=()=>run(async()=>{state.project=$('projectSelect').value;projectOptions();await loadProject();});
 $('newCategory').onclick=()=>newCategory();
+$('mergeCategory').onclick=()=>mergeCategory();
+// The same device registered twice: everything of the repeated one goes to the one that stays.
+function mergeCategory(){
+ const own=state.catalog.filter(c=>c.id.startsWith('CUSTOM-'));
+ if(!own.length){toast('Só um equipamento cadastrado por você pode ser juntado em outro. Ainda não há nenhum.');return;}
+ const options=(list,chosen)=>list.map(c=>`<option value="${esc(c.id)}"${c.id===chosen?' selected':''}>${esc(equipmentName(c))}</option>`).join('');
+ modal('Juntar equipamentos',`<label>Equipamento repetido<select id="mergeFrom">${options(own,own[0].id)}</select></label><label>Juntar em<select id="mergeInto"></select></label><p class="muted" id="mergeNote"></p>`,async()=>{
+  const from=state.catalog.find(c=>c.id===$('mergeFrom').value);
+  const r=await api(`/catalog/${encodeURIComponent(from.id)}/merge`,{method:'POST',body:JSON.stringify({into:$('mergeInto').value})});
+  state.catalog=await api('/catalog');renderCatalog($('category').value===from.id?$('mergeInto').value:undefined);
+  if(state.file)await loadFile();
+  toast(`${r.nome_antigo} juntado em ${r.nome}.${r.repetidos?` ${r.repetidos} ponto(s) repetido(s) saíram da contagem.`:''}`);
+ },'Juntar');
+ const sync=()=>{
+  const from=state.catalog.find(c=>c.id===$('mergeFrom').value),others=state.catalog.filter(c=>c.id!==from.id);
+  const keep=$('mergeInto').value&&$('mergeInto').value!==from.id?$('mergeInto').value:others.find(c=>c.name.toLowerCase().includes(from.name.split(' ')[0].toLowerCase()))?.id;
+  $('mergeInto').innerHTML=options(others,keep);
+  $('mergeNote').textContent=`Os pontos, os desenhos de Meus símbolos e as decisões da legenda de ${from.name} passam para ${state.catalog.find(c=>c.id===$('mergeInto').value).name}, e ${from.name} sai do catálogo. Fica no Histórico.`;
+ };
+ $('mergeFrom').onchange=()=>{$('mergeInto').value='';sync();};$('mergeInto').onchange=sync;sync();
+}
 // New equipment, optionally with its symbol picked on the open plant: the survey then looks for that drawing.
 // Picking closes the dialog; a click on the symbol or a box around it brings the dialog back with the crop.
 let symbolDraft=null;
@@ -47,8 +68,12 @@ function symbolCrop(symbol){
 function newCategory(draft={}){
  const list=disciplines(),pdf=state.file?.kind==='pdf'&&state.file.status==='ready',symbol=draft.symbol;
  const field=`<fieldset class="symbol-field"><legend>Símbolo <span class="muted">(opcional)</span></legend><div class="symbol-pick">${symbol?symbolCrop(symbol):'<span class="symbol-empty" aria-hidden="true"></span>'}<div><p class="muted">${symbol?'O levantamento procura este desenho nas plantas.':pdf?'Escolha o desenho na planta aberta para o levantamento achar os iguais.':'Abra uma planta em PDF para escolher o desenho.'}</p><button type="button" id="newSymbol"${pdf?'':' disabled'}>${symbol?'Escolher outro':'Selecionar na planta'}</button>${symbol?' <button type="button" id="newSymbolClear">Tirar</button>':''}</div></div></fieldset>`;
- modal('Cadastrar equipamento',`${list.length>1?`<label>Disciplina<select id="newDisc">${list.map(d=>`<option${d===draft.discipline?' selected':''}>${esc(d)}</option>`).join('')}</select></label>`:''}<label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável" value="${esc(draft.name||'')}"></label><label>Cor da marcação<input id="newColor" type="color" value="${esc(draft.color||'#195bdb')}"></label>${field}`,async()=>{
-  const r=await api('/catalog',{method:'POST',body:JSON.stringify({discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value,...(symbol?{symbol}:{})})});
+ modal('Cadastrar equipamento',`${list.length>1?`<label>Disciplina<select id="newDisc">${list.map(d=>`<option${d===draft.discipline?' selected':''}>${esc(d)}</option>`).join('')}</select></label>`:''}<label>Nome do equipamento<input id="newName" required maxlength="200" placeholder="Ex.: Módulo monitor endereçável" value="${esc(draft.name||'')}"></label><label>Cor da marcação<input id="newColor" type="color" value="${esc(draft.color||'#195bdb')}"></label>${field}<label class="checkline" id="newAnywayLine" hidden><input id="newAnyway" type="checkbox"> É outro equipamento: cadastrar mesmo assim</label>`,async()=>{
+  // A name like one already in the catalog asks first: the same device twice splits its count.
+  const body={discipline:$('newDisc')?.value,name:$('newName').value,color:$('newColor').value,...(symbol?{symbol}:{}),...($('newAnyway').checked?{parecido_ok:true}:{})};
+  let r;
+  try{r=await api('/catalog',{method:'POST',body:JSON.stringify(body)});}
+  catch(error){if(error.data?.parecido)$('newAnywayLine').hidden=false;throw error;}
   state.catalog=await api('/catalog');renderCatalog(r.id);
   if(r.amostra)toast('Equipamento cadastrado com o símbolo: o próximo levantamento procura os iguais.');
  },'Cadastrar');

@@ -53,6 +53,36 @@ class CadastroTest(Caso):
         r = self.cadastrar('Sem desenho')
         self.assertEqual((r.status_code, r.json['amostra']), (201, False))
 
+    def test_a_similar_name_asks_before_registering(self):
+        self.assertEqual(self.cadastrar('Acionador de emergência PNE').status_code, 201)
+        r = self.cadastrar('ACIONADOR PNE')
+        self.assertEqual((r.status_code, r.json['parecido']), (409, 'Acionador de emergência PNE'))
+        self.assertIn('É outro equipamento', r.json['error'])
+        r = self.post('/catalog', dict(name='Acionador PNE', parecido_ok=True))
+        self.assertEqual(r.status_code, 201, r.json)
+        self.assertEqual(self.cadastrar('Sirene PNE').status_code, 201)
+
+    def test_merging_moves_points_drawings_and_removes_the_repeated_one(self):
+        arquivo = self.importar('TER.pdf', plantas.planta(COM_PONTO))
+        fica = self.cadastrar('Acionador de emergência PNE', arquivo, self.simbolo(arquivo, 450, 300)).json['id']
+        repetido = self.post('/catalog', dict(name='Acionador PNE', parecido_ok=True)).json['id']
+        ponto = lambda x, cat: self.post(f'/files/{arquivo}/marks', dict(page=0, x=x/L, y=500/A, category_id=cat, status='confirmed')).json
+        ponto(900, fica)
+        mesmo_lugar, outro_lugar = ponto(900, repetido), ponto(1000, repetido)
+        # Do catálogo do programa não sai; o que fica precisa existir e ser outro.
+        self.assertEqual(self.post(f'/catalog/SDAI-001/merge', dict(into=fica)).status_code, 400)
+        self.assertEqual(self.post(f'/catalog/{repetido}/merge', dict(into=repetido)).status_code, 400)
+        r = self.post(f'/catalog/{repetido}/merge', dict(into=fica))
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual((r.json['nome_antigo'], r.json['nome'], r.json['repetidos']), ('Acionador PNE', 'Acionador de emergência PNE', 1))
+        self.assertNotIn(repetido, [c['id'] for c in self.get('/catalog').json])
+        marcas = {m['id']: m for m in self.marcas(arquivo)}
+        self.assertEqual((marcas[mesmo_lugar['id']]['category_id'], marcas[mesmo_lugar['id']]['status']), (fica, 'rejected'))
+        self.assertEqual((marcas[outro_lugar['id']]['category_id'], marcas[outro_lugar['id']]['status']), (fica, 'confirmed'))
+        self.assertEqual(sum(m['category_id'] == fica and m['status'] == 'confirmed' for m in marcas.values()), 2)
+        evento = next(e for e in self.get(f'/projects/{self.projeto}/audit').json if e['action'] == 'catalog.merge')
+        self.assertIn('juntado', evento['reason'])
+
 
 if __name__ == '__main__':
     unittest.main()

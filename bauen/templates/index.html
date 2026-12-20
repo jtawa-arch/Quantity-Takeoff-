@@ -68,6 +68,7 @@
   <button id="zonesBtn" title="Legendas, carimbos e detalhes que não entram na contagem">Áreas excluídas</button>
   <p class="menu-label">Biblioteca</p>
   <button id="newCategory">Cadastrar equipamento</button>
+  <button id="mergeCategory">Juntar equipamentos</button>
   <p class="menu-label">Arquivo</p>
   <button id="manageFilesBtn" title="Renomear, remover, arquivar e restaurar">Gerenciar plantas e projetos</button>
   <button id="infoBtn" title="Detalhes e critérios do arquivo">Detalhes do arquivo</button>
@@ -117,10 +118,8 @@
     <input type="file" id="fileInput" accept=".pdf,.dxf,.dwg" hidden>
     <div id="files" class="file-list" role="region" aria-label="Plantas do projeto"></div>
 
-    <div class="side-block">
-      <label for="category">Equipamento ativo <span class="badge">{{ disciplines|join(' · ') }}</span></label>
-      <select id="category"></select>
-    </div>
+    <!-- Equipamento ativo: escolhido na barra de Marcar e em Buscar iguais; este campo só guarda a escolha. -->
+    <select id="category" hidden aria-hidden="true" tabindex="-1"></select>
 
     <div class="side-block"><button id="historyBtn">Histórico</button></div>
     <div id="resizeHandle" role="separator" tabindex="0" aria-label="Redimensionar painel de projetos" aria-orientation="vertical"></div>
