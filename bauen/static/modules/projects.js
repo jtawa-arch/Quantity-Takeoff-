@@ -1,6 +1,6 @@
-import { $, state, esc, icon, disciplines, disciplineName, equipmentName, equipmentOptions, floorName } from './context.js';
+import { $, state, esc, icon, disciplines, disciplineName, equipmentName, equipmentOptions, floorName, floorLabel, floorSpan, floorTimes } from './context.js';
 import {register,useActions} from './registry.js';
-const {askFloor,awaitManualWrites,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "syncManualUI", "toast"]);
+const {askFloor,awaitManualWrites,confirmTipo,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "confirmTipo", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "syncManualUI", "toast"]);
 export function initialize(){
 let loadedViewKey=null;
 let tabProject=null, openTabs=[], tabViews=new Map(), tabPages=new Map();
@@ -103,7 +103,7 @@ function fileDetail(file){
  const pages=file.metadata.pages.length;
  return `${file.kind.toUpperCase()} · ${file.status==='awaiting_conversion'?'aguardando DXF':pages===1?'1 página':pages+' páginas'}`;
 }
-function renderTitle(){const f=state.file;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f)+(f.pavimento?' · '+f.pavimento:''):state.files.length?'Escolha uma planta para continuar':'Importe uma planta para começar';}
+function renderTitle(){const f=state.file;$('fileTitle').textContent=f?.name||'Nenhuma planta aberta';$('fileTitle').title=f?.name||'';$('fileKind').textContent=f?fileDetail(f)+(f.pavimento?' · '+floorLabel(f.pavimento,f.pavimento_repeticoes,f.pavimento_intervalo):''):state.files.length?'Escolha uma planta para continuar':'Importe uma planta para começar';}
 // Plants come from the server in the order of their floors. A folder per discipline holds its floors;
 // each plant can be dragged to another floor or folder.
 function renderFiles(){
@@ -126,7 +126,10 @@ function renderFiles(){
   const active=file.id===activeId;
   return `<div class="plant" data-plant="${esc(file.id)}" draggable="true"><button type="button" class="file${active?' active':''}" data-file="${esc(file.id)}" aria-current="${active}"><span class="file-info">${esc(file.name)}<small>${esc(fileDetail(file))}</small></span></button><button type="button" class="icon-btn" popovertarget="floorMenu" aria-expanded="false" title="Mudar pavimento ou disciplina" aria-label="Mudar o pavimento ou a disciplina de ${esc(file.name)}">${icon('ellipsis')}</button></div>`;
  };
- const floor=discipline=>([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(key(discipline,floor))?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span><small>${files.length}</small></summary>${files.map(plant).join('')}</details>`;
+ // A floor that repeats shows which floors it stands for, so a typical floor is not taken for one floor.
+ const repeats=([file])=>floorTimes(file.pavimento_repeticoes||1,file.pavimento_intervalo);
+ const serves=([file])=>`${file.pavimento_intervalo?`Pavimento tipo: a mesma planta vale do ${floorSpan(file.pavimento_intervalo)} pavimento e`:'Pavimento repetido:'} conta ${file.pavimento_repeticoes} vezes no total`;
+ const floor=discipline=>([floor,files])=>`<details class="floor" data-floor="${esc(floor)}"${folded.has(key(discipline,floor))?'':' open'}><summary>${icon('chevron-right')}<span>${esc(floorName(floor))}</span>${repeats(files)?`<em class="floor-repeat" title="${esc(serves(files))}">${esc(repeats(files))}</em>`:''}<small>${files.length}</small></summary>${files.map(plant).join('')}</details>`;
  fileList.innerHTML=order.map(([discipline,floors])=>`<details class="discipline" data-discipline="${esc(discipline)}"${folded.has(key(discipline))?'':' open'}><summary>${icon('folder')}${icon('folder-open')}<span>${esc(disciplineName(discipline))}</span><small>${[...floors.values()].flat().length}</small></summary>${[...floors].map(floor(discipline)).join('')}</details>`).join('')||'<p class="muted">Nenhuma planta neste projeto.</p>';
  fileList.scrollTop=previousScroll;
  fileList.querySelectorAll('[data-file]').forEach(button=>{
@@ -164,9 +167,11 @@ $('pageSelect').onchange=()=>{rememberView();state.page=Number($('pageSelect').v
 $('drawing').addEventListener('error',()=>toast('Falha ao carregar a planta. Confira o terminal.'));
 function chooseUpload(){if(!state.project){$('newProject').click();return;}$('fileInput').click();}
 $('uploadBtn').onclick=$('emptyImport').onclick=chooseUpload;
-$('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let floor;try{floor=await askFloor(file.name);}catch(error){report(error);}if(!floor)return;run(async()=>{await awaitManualWrites();rememberView();const fd=new FormData();fd.append('file',file);for(const [key,value] of Object.entries(floor))fd.append(key,value);const r=await api(`/projects/${state.project}/files`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===r.id);state.page=0;renderFiles();await loadFile();if(state.file?.status==='ready'&&innerWidth<=1200)setSidebarCollapsed(true);toast(r.status==='awaiting_conversion'?'DWG preservado. Vincule o DXF para continuar.':'Planta importada. Confira as informações do arquivo.');},'Importando e preparando a planta…');};
+// A title that says the plant is a typical floor is confirmed once the plant is open.
+const confirmRead=r=>{if(r?.pavimento_tipo)confirmTipo(r.id,r.pavimento_tipo).catch(report);};
+$('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let floor;try{floor=await askFloor(file.name);}catch(error){report(error);}if(!floor)return;let r;await run(async()=>{await awaitManualWrites();rememberView();const fd=new FormData();fd.append('file',file);for(const [key,value] of Object.entries(floor))fd.append(key,value);r=await api(`/projects/${state.project}/files`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===r.id);state.page=0;renderFiles();await loadFile();if(state.file?.status==='ready'&&innerWidth<=1200)setSidebarCollapsed(true);toast(r.status==='awaiting_conversion'?'DWG preservado. Vincule o DXF para continuar.':'Planta importada. Confira as informações do arquivo.');},'Importando e preparando a planta…');confirmRead(r);};
 $('convertedBtn').onclick=()=>$('convertedInput').click();
-$('convertedInput').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;run(async()=>{const fd=new FormData();fd.append('file',file);await api(`/files/${state.file.id}/converted`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===state.file.id);renderFiles();await loadFile();toast('DXF vinculado. Confira os blocos e a equivalência ao DWG.');},'Validando DXF convertido…');};
+$('convertedInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let r;await run(async()=>{const fd=new FormData();fd.append('file',file);r=await api(`/files/${state.file.id}/converted`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===state.file.id);renderFiles();await loadFile();toast('DXF vinculado. Confira os blocos e a equivalência ao DWG.');},'Validando DXF convertido…');confirmRead(r);};
 function normalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
 function activeCategory(){return state.catalog.find(item=>item.id===$('category').value);}
 function currentSearchRegion(){const v=state.view;const x=Math.max(0,v.x/state.baseW),y=Math.max(0,v.y/state.baseH);const right=Math.min(1,(v.x+v.w)/state.baseW),bottom=Math.min(1,(v.y+v.h)/state.baseH);return {x,y,width:right-x,height:bottom-y};}

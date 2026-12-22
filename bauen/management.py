@@ -10,7 +10,7 @@ import zipfile
 
 from flask import jsonify, request, send_file
 from .db import connect, audit, uid, now
-from . import disciplines, floors, project_package, settings, storage, zones
+from . import disciplines, floors, pavimento_tipo, project_package, settings, storage, zones
 
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
@@ -76,21 +76,34 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
     def list_floors(id):
         """Pavimentos e disciplinas para escolher e, com ?file=, os sugeridos pelo nome do arquivo."""
         with connect(dbpath) as db:
-            project_row(db,id);file=request.args.get('file','')
-            return jsonify(options=floors.options(db,id),in_use=list(floors.in_use(db,id)),suggestion=floors.suggest(file),
+            project_row(db,id);file=request.args.get('file','');suggestion=floors.suggest(file)
+            return jsonify(options=floors.options(db,id,suggestion),in_use=list(floors.in_use(db,id)),suggestion=suggestion,
                            disciplines=disciplines.options(db,id,scope.disciplines),discipline=disciplines.suggest(file,scope.disciplines) if file else '')
 
     @app.patch('/api/v1/projects/<id>/floors')
     def repeat_floor(id):
-        """Quantas vezes um pavimento se repete no prédio. O total do projeto multiplica as quantidades dele."""
+        """Quantas vezes um pavimento se repete no prédio e, no tipo, de qual a qual pavimento ele vale.
+        O total do projeto multiplica as quantidades dele. Com `nome`, o pavimento muda de nome antes, com
+        todas as plantas; a troca toda vale ou nada vale."""
         body=data()
-        if set(body)!={'pavimento','repeticoes'}:raise Problem('Informe o pavimento e quantas vezes ele se repete.')
+        if not {'pavimento','repeticoes'}<=set(body)<={'pavimento','repeticoes','intervalo','nome'}:raise Problem('Informe o pavimento e quantas vezes ele se repete.')
         with connect(dbpath) as db:
-            db.execute('BEGIN IMMEDIATE');project_row(db,id)
-            try:name,before,after=floors.repeat(db,id,body['pavimento'],body['repeticoes'])
+            db.execute('BEGIN IMMEDIATE');project_row(db,id);floor=body['pavimento']
+            try:
+                if 'nome' in body:
+                    old,floor=floors.rename(db,id,floor,body['nome'])
+                    if floor!=old:audit(db,id,'floor.rename',id,{'pavimento':old},{'pavimento':floor})
+                name,before,after=floors.repeat(db,id,floor,body['repeticoes'],body.get('intervalo',floors.KEEP))
             except ValueError as exc:raise Problem(str(exc)) from exc
-            if before!=after:audit(db,id,'floor.repeat',id,{'pavimento':name,'repeticoes':before},{'pavimento':name,'repeticoes':after})
-        return jsonify(pavimento=name,repeticoes=after)
+            if before!=after:audit(db,id,'floor.repeat',id,{'pavimento':name,**before},{'pavimento':name,**after})
+        return jsonify(pavimento=name,**after)
+
+    @app.get('/api/v1/files/<id>/pavimento-tipo')
+    def floor_type(id):
+        """O pavimento tipo escrito no título e no carimbo da planta, lido agora: vale a leitura mais nova,
+        também nas plantas importadas antes dela ou com uma leitura que não achou nada."""
+        with connect(dbpath) as db:row=file_row(db,id)
+        return jsonify(pavimento_tipo=pavimento_tipo.read(row))
 
     @app.get('/api/v1/files/<id>/zones')
     def list_zones(id):

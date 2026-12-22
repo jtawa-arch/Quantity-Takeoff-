@@ -12,7 +12,7 @@ import zipfile
 from functools import wraps
 from pathlib import Path
 from flask import Flask, request, jsonify, send_file, render_template, g
-from . import __version__, cad_search, floors, servidor, settings, storage, zones
+from . import __version__, cad_search, floors, pavimento_tipo, servidor, settings, storage, zones
 from . import disciplines as plant_disciplines
 from .management import register as register_management
 from .cad_review import register as register_cad
@@ -31,7 +31,7 @@ from .labels import reading_score
 from .match_merge import merge_new_matches
 from .text_validation import default_rules, valid_pattern, valid_region, extract_labels, reconcile
 from .graphics import render_detail
-from .exports import payload, workbook
+from .exports import payload, served_floor, workbook
 from .reference_corpus import sheets as reference_sheets, sheet_by_id, source_for, preview_for
 
 class Problem(Exception):
@@ -486,9 +486,12 @@ def create_app(data_dir=None,disciplines=ACTIVE):
 
     @app.get('/api/v1/projects/<id>/files')
     def files(id):
+        """Plantas na ordem dos pavimentos, cada uma com as vezes e o intervalo do pavimento dela."""
         with connect(dbpath) as db:
-            project_row(db,id)
-            return jsonify([parsed_file(r) for r in db.execute('SELECT * FROM files f WHERE project_id=? '+('' if request.args.get('include_removed')=='1' else 'AND removed=0 ')+'ORDER BY '+floors.ORDER,(id,))])
+            project_row(db,id);repeated,spans=floors.repeats(db,id),floors.spans(db,id)
+            rows=[parsed_file(r) for r in db.execute('SELECT * FROM files f WHERE project_id=? '+('' if request.args.get('include_removed')=='1' else 'AND removed=0 ')+'ORDER BY '+floors.ORDER,(id,))]
+        for row in rows:row['pavimento_repeticoes'],row['pavimento_intervalo']=repeated.get(row['pavimento'],1) if row['pavimento'] else 1,floors.interval(spans.get(row['pavimento']))
+        return jsonify(rows)
 
     @app.get('/api/v1/reference-sheets')
     def bundled_reference_sheets():
@@ -542,6 +545,12 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             if isinstance(exc,sqlite3.IntegrityError):raise Problem('Arquivo já importado.',409) from exc
             raise Problem(f'Não foi possível importar a planta: {str(exc)[:200]}') from exc
 
+    def opened(digest,read):
+        """O que se faz com o DXF já aberto: o índice da busca por bloco e o pavimento tipo escrito no título."""
+        def use(doc):
+            cad_search.keep(doc,digest,blocks);read.append(pavimento_tipo.safe(pavimento_tipo.from_dxf,doc))
+        return use
+
     @app.post('/api/v1/projects/<project>/files')
     @serialized
     def upload(project):
@@ -563,24 +572,26 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             with connect(dbpath) as db:
                 existing=db.execute('SELECT id FROM files WHERE project_id=? AND sha256=?',(project,digest)).fetchone()
                 if existing:raise Problem('Este arquivo já está no projeto. Use a que já existe ou restaure em Ferramentas, Gerenciar plantas e projetos.',409)
-            converted=None;status='ready';marks=[]
-            if kind=='pdf':meta,marks=pdf_import(source,folder)
-            elif kind=='dxf':meta,marks=dxf_import(source,folder,lambda doc:cad_search.keep(doc,digest,blocks))
+            converted=None;status='ready';marks=[];read=[]
+            if kind=='pdf':meta,marks=pdf_import(source,folder);read.append(pavimento_tipo.safe(pavimento_tipo.from_pdf,source))
+            elif kind=='dxf':meta,marks=dxf_import(source,folder,opened(digest,read))
             else:
                 if not source.read_bytes()[:6].startswith(b'AC10'):raise Problem('Cabeçalho DWG inválido. Confira o arquivo original.')
                 try:
                     converted=folder/'converted.dxf';provenance=convert_dwg(source,converted)
                     provenance['sha256']=hashlib.sha256(converted.read_bytes()).hexdigest()
-                    meta,marks=dxf_import(converted,folder,lambda doc:cad_search.keep(doc,provenance['sha256'],blocks));meta['conversion']=provenance
+                    meta,marks=dxf_import(converted,folder,opened(provenance['sha256'],read));meta['conversion']=provenance
                 except Exception as e:
                     status='awaiting_conversion';converted=None
                     meta={'pages':[],'layers':[],'warnings':[str(e)],'conversion':{'validated':False}}
+            # O pavimento tipo escrito no título fica com a planta; quem importa confirma ou corrige.
+            meta['pavimento_tipo']=read[0] if read else None
             with connect(dbpath) as db:
                 db.execute('INSERT INTO files(id,project_id,name,kind,sha256,path,converted_path,status,metadata,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(id,project,name,kind,digest,str(source),str(converted) if converted else None,status,json.dumps(meta,ensure_ascii=False),now()))
                 floor=floors.assign(db,{'id':id,'project_id':project},floor,after)
                 db.execute('UPDATE files SET disciplina=? WHERE id=?',(discipline,id))
                 save_marks(db,id,marks);audit(db,project,'file.import',id,after={'name':name,'sha256':digest,'candidates':len(marks),'status':status,'pavimento':floor,'disciplina':discipline})
-            return jsonify(id=id,status=status,candidates=len(marks)),201
+            return jsonify(id=id,status=status,candidates=len(marks),pavimento_tipo=meta['pavimento_tipo']),201
         except Exception as exc:
             shutil.rmtree(folder,ignore_errors=True)
             if isinstance(exc,Problem):raise
@@ -596,10 +607,11 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             row=file_row(db,id)
             if row['kind']!='dwg' or row['status']!='awaiting_conversion':raise Problem('Este arquivo não aguarda conversão.',409)
         folder=root/'files'/id;path=folder/'converted.dxf';upload.save(path)
-        digest=hashlib.sha256(path.read_bytes()).hexdigest()
-        try:meta,marks=dxf_import(path,folder,lambda doc:cad_search.keep(doc,digest,blocks))
+        digest=hashlib.sha256(path.read_bytes()).hexdigest();read=[]
+        try:meta,marks=dxf_import(path,folder,opened(digest,read))
         except Exception as e:
             path.unlink(missing_ok=True);raise Problem(f'DXF inválido: {str(e)[:200]}') from e
+        meta['pavimento_tipo']=read[0] if read else None
         meta['conversion']={'tool':'Conversão externa informada pelo usuário','validated':True,
           'validation_scope':'Leitura e auditoria DXF; equivalência ao DWG deve ser conferida visualmente.',
           'sha256':digest}
@@ -608,7 +620,7 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             if current['status']!='awaiting_conversion':raise Problem('Conversão já vinculada.',409)
             db.execute('UPDATE files SET status=?,metadata=?,converted_path=?,version=version+1 WHERE id=?',('ready',json.dumps(meta,ensure_ascii=False),str(path),id))
             save_marks(db,id,marks);audit(db,row['project_id'],'dwg.attach_conversion',id,after=meta['conversion'])
-        return jsonify(id=id,candidates=len(marks))
+        return jsonify(id=id,candidates=len(marks),pavimento_tipo=meta['pavimento_tipo'])
 
     @app.get('/api/v1/files/<id>/pages/<int:page>/svg')
     def page_svg(id,page):
@@ -993,10 +1005,10 @@ def create_app(data_dir=None,disciplines=ACTIVE):
     def counted(db,project):
         """Contagens de cada equipamento: no projeto e em cada pavimento, na ordem de exibição.
 
-        O pavimento traz o que as plantas dele têm, uma vez, e quantas vezes ele se repete; o total do
-        projeto multiplica cada pavimento pelas suas repetições."""
-        repeated=floors.repeats(db,project);total={}
-        levels={r['pavimento']:dict(r,repeticoes=repeated.get(r['pavimento'],1),items=[]) for r in db.execute(
+        O pavimento traz o que as plantas dele têm, uma vez, quantas vezes ele se repete e, no tipo, de qual
+        a qual pavimento vale; o total do projeto multiplica cada pavimento pelas suas repetições."""
+        repeated=floors.repeats(db,project);spans=floors.spans(db,project);total={}
+        levels={r['pavimento']:dict(r,repeticoes=repeated.get(r['pavimento'],1),intervalo=floors.interval(spans.get(r['pavimento'])),items=[]) for r in db.execute(
             f'SELECT f.pavimento,count(*) files FROM files f WHERE f.project_id=? AND f.removed=0 GROUP BY f.pavimento ORDER BY {floors.ORDER}',(project,))}
         for r in db.execute(f'''SELECT f.pavimento,c.id,c.discipline,c.name,c.color,
           sum(m.status='confirmed') confirmed,sum(m.status='pending') pending,sum(m.status='rejected') rejected
@@ -1033,15 +1045,24 @@ def create_app(data_dir=None,disciplines=ACTIVE):
 
     @app.get('/api/v1/projects/<id>/export.<format>')
     def export(id,format):
-        """Projeto inteiro ou, com ?pavimento=, só as plantas de um pavimento."""
+        """Projeto inteiro ou, com ?pavimento=, só as plantas de um pavimento. Com &andar= também, um dos
+        andares que o pavimento tipo atende (o 8 do tipo do 7º ao 10º), contado uma vez."""
         if format not in ('xlsx','json'):raise Problem('Formato inválido.',404)
-        floor=request.args.get('pavimento');name='BAUEN-quantitativos'
-        if floor is not None:name+='-'+(re.sub('[^a-z0-9]+','-',floors.plain(floor or floors.NONE).lower()).strip('-') or 'pavimento')
+        floor,andar=request.args.get('pavimento'),request.args.get('andar')
+        if andar is not None and (floor is None or not re.fullmatch('[0-9]{1,3}',andar)):raise Problem('Diga o pavimento tipo e o número do andar.',400)
         with connect(dbpath) as db:
-            project=project_row(db,id);content=payload(db,project,scope,floor)
+            project=project_row(db,id)
+            if andar is not None:
+                andar=int(andar)
+                if andar not in floors.serves(db,id,floor):raise Problem('Este pavimento não atende esse andar.',404)
+            content=payload(db,project,scope,floor,andar)
             if floor is not None and not content['files']:raise Problem('Este pavimento não tem plantas no projeto.',404)
             history=[dict(r) for r in db.execute('SELECT * FROM audit WHERE project_id=? ORDER BY id',(id,))]
-            audit(db,id,'project.export',id,after={'format':format,'confirmed':sum(i['quantity'] for i in content['items'])}|({} if floor is None else {'pavimento':floor or floors.NONE}))
+            audit(db,id,'project.export',id,after={'format':format,'confirmed':sum(i['quantity'] for i in content['items'])}|({} if floor is None else {'pavimento':floor or floors.NONE})|({} if andar is None else {'andar':andar}))
+        name='BAUEN-quantitativos'
+        if floor is not None:
+            label=floor or floors.NONE if andar is None else served_floor({'pavimento':floor},andar)
+            name+='-'+(re.sub('[^a-z0-9]+','-',floors.plain(label).lower()).strip('-') or 'pavimento')
         if format=='json':
             response=jsonify(content);response.headers['Content-Disposition']=f'attachment; filename="{name}-v1.json"';return response
         return send_file(workbook(content,history),as_attachment=True,download_name=name+'.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

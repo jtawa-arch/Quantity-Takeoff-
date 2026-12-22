@@ -21,7 +21,7 @@ const quickActions=[
  ['Gerenciar plantas e projetos','Renomear remover arquivar restaurar arquivo','manageFilesBtn'],
  ['Detalhes do arquivo','Informações critérios layers SHA localizar texto','infoBtn'],
  ['Quantidades e ocorrências','Resultados totais revisão',openReview],
- ['Repetições do pavimento','Pavimento tipo repetir multiplicar vezes andares iguais prédio','repeatBtn'],
+ ['Pavimento tipo e repetições','Repetir multiplicar vezes andares iguais prédio intervalo do 1º ao 10º ler planta título','repeatBtn'],
  ['Exportar Excel','Baixar planilha XLSX quantitativo','exportBtn'],
  ['Exportar JSON','Baixar dados','jsonBtn'],
  ['Histórico','Auditoria alterações eventos','historyBtn'],

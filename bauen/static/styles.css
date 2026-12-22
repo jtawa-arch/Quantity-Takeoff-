@@ -114,6 +114,9 @@ td .fold,th .fold{height:auto;padding:0}
 .quantities .level th:first-child{padding-left:12px}
 .quantities .level td:first-child{padding-left:32px}
 .quantities .level tr:first-child>*{background:var(--surface-muted)}
+/* The floors inside a typical floor, one step in, like a folder inside another. */
+.quantities .sub th:first-child{padding-left:32px}
+.quantities .sub td:first-child{padding-left:52px}
 .matrix :is(th,td):first-child{position:sticky;left:0;z-index:1;min-width:132px;background:var(--surface)}
 .matrix thead th{min-width:64px;white-space:normal}
 .matrix :is(thead,tfoot) th:first-child{z-index:2;background:var(--surface-muted)}
@@ -279,6 +282,22 @@ body[data-tool]:not([data-tool=pan]) .viewer-caption{display:block}
 #quantitiesPane,#occurrencesPane{flex:1;display:flex;flex-direction:column;min-height:0}
 #summary,#occurrencesPane{overflow:auto}
 #summary{flex:1;min-height:0}
+/* A repeated floor says what it stands for: the floors it serves and a line on its counts. When they are
+   known one by one, each is a button that shows it alone; the one shown is pressed. Otherwise a chip says
+   the range. */
+.tipo-note{margin:0 12px 12px;padding:8px 12px;border-radius:var(--r-btn);background:var(--primary-soft);color:var(--text);font-size:var(--t13)}
+.tipo-note p{margin:0}
+.tipo-note b{color:var(--heading);font-weight:600}
+.tipo-note .floor-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.floor-chips :is(span,button){display:inline-flex;align-items:center;height:24px;padding:0 8px;border:1px solid var(--primary-selected);border-radius:999px;background:var(--surface);color:var(--primary);font-size:var(--t12);font-weight:600;font-variant-numeric:tabular-nums}
+.floor-chips button{--b-bg:var(--surface);--b-line:var(--primary-selected);--b-bg-hover:var(--primary-selected);--b-line-hover:var(--primary);background:var(--b-bg);border-color:var(--b-line)}
+.floor-chips button[aria-pressed=true]{--b-bg:var(--primary);--b-line:var(--primary);--b-bg-hover:var(--primary-hover);--b-line-hover:var(--primary-hover);color:#fff}
+/* The same floor in two places (its own plant and a typical floor) is pointed out above the list. */
+.scope.warn{margin:0 12px 12px;padding:8px 12px;border-radius:var(--r-btn);background:var(--warning-soft);color:var(--warning)}
+.tipo-span{display:flex;align-items:flex-end;gap:8px;margin:0;padding:8px 12px 12px;border:1px solid var(--border);border-radius:var(--r-btn)}
+.tipo-span legend{padding:0 4px;color:var(--heading);font-weight:600}
+.tipo-span label{flex:1}
+.tipo-span>span{padding-bottom:10px;color:var(--muted)}
 #occurrencesPane{scroll-padding-bottom:56px}
 .floor-bar{display:flex;gap:8px;padding:0 12px 12px}
 .floor-bar select{flex:1}
@@ -347,6 +366,7 @@ body.review-collapsed .drawing-layout{grid-template-columns:minmax(0,1fr) 50px}
 .floor summary .i{width:16px;height:16px}
 .floor summary span{flex:1;min-width:0;overflow-wrap:anywhere}
 .floor summary small{color:var(--muted);font-size:var(--t12);font-variant-numeric:tabular-nums}
+.floor summary .floor-repeat{flex-shrink:0;padding:0 6px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:var(--t12);font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}
 .plant{display:flex;align-items:center;gap:2px;margin-top:2px;padding-right:4px;border-radius:var(--r-btn);transition:background-color .15s}
 :is(.plant,.floor summary):hover{background:var(--surface-muted)}
 .plant .icon-btn{width:32px;height:32px}

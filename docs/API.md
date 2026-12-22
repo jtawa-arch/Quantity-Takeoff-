@@ -7,11 +7,12 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET | `/health` | Versão, modo e estado da configuração ODA |
 | GET / POST | `/projects` | Lista / cria com `{name}` |
 | GET / POST | `/catalog` | Lista / cria com `{name,color,discipline?}`. Só disciplinas em uso; sem `discipline`, usa a primeira (SDAI). Nome já usado na disciplina: 409 |
-| GET | `/projects/:id/files` | Arquivos com pavimento, páginas, layers, avisos e proveniência, na ordem dos pavimentos |
-| POST | `/projects/:id/files` | Multipart `file`, `pavimento?`, `depois_de?`; importa PDF/DXF/DWG. Sem `pavimento`, usa o do código do arquivo |
-| GET | `/projects/:id/floors?file=:nome` | `{options,in_use,suggestion}`: nomes para escolher, os já usados e o lido do nome do arquivo |
-| PATCH | `/projects/:id/floors` | `{pavimento,repeticoes}`: quantas vezes um pavimento do projeto se repete no prédio, de 1 a 999 (1 volta a contar uma vez). Responde `{pavimento,repeticoes}` |
-| POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão |
+| GET | `/projects/:id/files` | Arquivos com pavimento, páginas, layers, avisos e proveniência, na ordem dos pavimentos. Cada um traz `pavimento_repeticoes` e `pavimento_intervalo` do seu pavimento (1 e `null` sem repetição) |
+| POST | `/projects/:id/files` | Multipart `file`, `pavimento?`, `depois_de?`; importa PDF/DXF/DWG. Sem `pavimento`, usa o do código do arquivo. Responde `{id,status,candidates,pavimento_tipo}`; ver [Pavimento tipo](#pavimento-tipo-v019) |
+| GET | `/projects/:id/floors?file=:nome` | `{options,in_use,suggestion}`: nomes para escolher (com o sugerido, mesmo fora dos usuais), os já usados e o lido do nome do arquivo |
+| PATCH | `/projects/:id/floors` | `{pavimento,repeticoes,intervalo?,nome?}`: quantas vezes um pavimento do projeto conta no prédio, de 1 a 999 (1 volta a contar uma vez), de qual a qual pavimento ele vale (`{de,ate}` ou `null`) e, com `nome`, o nome novo do pavimento. Responde `{pavimento,repeticoes,intervalo}` |
+| GET | `/files/:id/pavimento-tipo` | `{pavimento_tipo}`: o pavimento tipo escrito no título da planta ou no carimbo, lido na hora, ou `null` |
+| POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão. Responde `{id,candidates,pavimento_tipo}` |
 | GET | `/files/:id/pages/:index/drawing` | Representação visual otimizada; índice de página inicia em zero |
 | GET / POST | `/files/:id/marks` | Lista / cria ocorrência manual; estado explícito pending ou confirmed |
 | GET | `/files/:id/auto-sources?like=:mark_id` | Agrupa blocos/layers CAD e suas quantidades; com `like`, traz a semelhança (`score`) com o bloco dessa ocorrência |
@@ -32,8 +33,8 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
 | GET | `/projects/:id/quantities` | `{items,floors,out_of_scope}`: as mesmas contagens, as de cada pavimento (uma vez, com `repeticoes`) e quantas marcações de outras disciplinas estão guardadas |
 | GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição. Cada um traz quem fez (`author`), por quê (`reason`) e a execução (`run_id`). De um levantamento vêm só os eventos `survey.*`; as ocorrências dele estão em `/surveys/:id/events` |
-| GET | `/projects/:id/export.xlsx?pavimento=` | Excel com confirmados, seções por pavimento, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
-| GET | `/projects/:id/export.json?pavimento=` | Contrato versionado para integração futura |
+| GET | `/projects/:id/export.xlsx?pavimento=&andar=` | Excel com confirmados, seções por pavimento, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
+| GET | `/projects/:id/export.json?pavimento=&andar=` | Contrato versionado para integração futura |
 
 Criar marcação: `{ "page": 0, "x": 0.25, "y": 0.60, "category_id": "SDAI-001" }`.
 X/Y são relativos à página visual: canto superior esquerdo = (0,0), inferior direito = (1,1). Unidade de quantidade nesta versão é exclusivamente `un`.
@@ -71,26 +72,82 @@ ganha `disciplines` e `out_of_scope_marks`; o restante do contrato não mudou.
 Cada arquivo tem `pavimento` (texto; vazio quando não definido) e `pavimento_ordem`,
 número que define a sequência na tela e na exportação. `PATCH /files/:id` aceita
 `{version,pavimento,depois_de?}`. Nomes conhecidos (Subsolo n, Térreo, Mezanino,
-Pavimento n, Pavimento tipo, Cobertura) têm posição própria. Para um nome novo,
-`depois_de` diz qual pavimento vem antes; vazio coloca no início. A troca entra no
+Pavimento n, Pavimento tipo, Pavimento tipo n, Cobertura) têm posição própria. Para um nome
+novo, `depois_de` diz qual pavimento vem antes; vazio coloca no início. A troca entra no
 histórico como `file.floor`.
 
-`quantities.floors` é uma lista de `{pavimento,repeticoes,files,items}` na ordem de
+`quantities.floors` é uma lista de `{pavimento,repeticoes,intervalo,files,items}` na ordem de
 exibição, com os pavimentos sem nada contado. Os `items` de um pavimento contam as plantas
 dele uma vez; os `items` do projeto (e `/summary`) somam cada pavimento vezes `repeticoes`.
 
-`PATCH /projects/:id/floors` diz quantas vezes um pavimento se repete (o pavimento tipo, 12
-vezes). Vale pelo nome do pavimento, sem diferença de maiúsculas ou acentos, e fica nas
-configurações do projeto (`settings.repeticoes`),
-que o backup e o `.qto` já levam. Pavimento fora do projeto, plantas sem pavimento e número
-fora de 1 a 999 respondem 400. A troca entra no histórico como `floor.repeat`. As ocorrências
-não são copiadas: só os totais multiplicam.
+`PATCH /projects/:id/floors` diz quantas vezes um pavimento conta (o pavimento tipo, 10 vezes)
+e, com `intervalo`, de qual a qual pavimento ele vale (`{"de":1,"ate":10}`). Com intervalo, as
+vezes vão de 2 até os pavimentos dele (menos, se não forem seguidos), e o pavimento passa para
+o lugar do primeiro na sequência do prédio (`pavimento_ordem` do Pavimento `de`); subsolo fica
+onde está. `intervalo: null` tira o intervalo e o nome conhecido volta à sua posição; sem o
+campo, o intervalo fica, e com 1 vez ele sai. Vale pelo nome do pavimento, sem diferença de
+maiúsculas ou acentos, e fica nas configurações do projeto (`settings.repeticoes` e
+`settings.intervalos`, `{pavimento: [de, até]}`), que o backup e o `.qto` já levam. Pavimento
+fora do projeto, plantas sem pavimento, número fora de 1 a 999, intervalo inválido e vezes
+fora de 2 até os pavimentos do intervalo respondem 400. A troca entra no histórico como `floor.repeat`, com antes e depois.
+As ocorrências não são copiadas: só os totais multiplicam.
+
+Com `nome`, o pavimento muda de nome antes, em todas as plantas dele, e as vezes e o intervalo vão
+junto (o título diz `Tipo 1` e o pavimento era `Pavimento tipo`). O nome passa pela mesma grafia
+dos nomes conhecidos (`pavimento tipo 01` vira `Pavimento tipo 1`); o mesmo nome escrito de outro
+jeito não muda nada. Nome vazio ou já usado por outro pavimento responde 400: para juntar dois
+pavimentos, as plantas são movidas uma a uma. A troca toda vale ou nada vale, e entra no
+histórico como `floor.rename`, com o nome de antes e o novo.
 
 Nas exportações, `pavimento` limita tudo às plantas daquele pavimento; `?pavimento=`
 vazio traz as plantas sem pavimento. Nome inexistente responde 404. O JSON acrescenta
-`floor_filter`, `floors` (com `repeticoes`) e `pavimento` em cada arquivo e ocorrência. Com um
-pavimento repetido no que sai, `items` e os pontos RJ45 multiplicam, `quantity_rule` diz isso, e
-a aba Por pavimento do Excel ganha Repetições, Total confirmados e Total pendentes.
+`floor_filter`, `floors` (com `repeticoes` e `intervalo`) e `pavimento` em cada arquivo e
+ocorrência. Com um pavimento repetido no que sai, `items` e os pontos RJ45 multiplicam,
+`quantity_rule` diz isso, e cada pavimento repetido ganha uma aba própria (`Tipo 1 (1º ao
+10º)`, ou `Nome (×N)` sem intervalo) com um pavimento, as repetições e o total. Na aba Por
+pavimento, o repetido cujo intervalo tem tantos pavimentos quanto as vezes sai um por um
+(`Pavimento 7 (Tipo 1)` até `Pavimento 10 (Tipo 1)`, cada um com as quantidades da planta); o
+repetido sem intervalo, ou com menos vezes que pavimentos, fica numa seção só, e a aba ganha
+Repetições, Total confirmados e Total pendentes. O JSON continua com um `floors` por pavimento
+das plantas.
+
+`andar`, junto com `pavimento`, escolhe um dos andares que o pavimento tipo atende quando o
+intervalo tem tantos pavimentos quanto as vezes (`?pavimento=Pavimento tipo 1&andar=8` no tipo
+do 7º ao 10º, ×4). Sai só esse andar, com a planta do tipo contada uma vez: a seção e o total
+se chamam `Pavimento 8 (Tipo 1)`, não há aba do tipo nem multiplicação, e o arquivo se chama
+`BAUEN-quantitativos-pavimento-8-tipo-1`. O JSON traz `floor_number: 8` (`null` sem andar) e,
+no pavimento em `floors`, `andar: 8` com `repeticoes: 1` e o `intervalo` do tipo. `andar` sem
+`pavimento` ou que não seja um número de até três algarismos responde 400; andar que o
+pavimento não atende (fora do intervalo, com menos vezes que andares ou sem intervalo), 404.
+A exportação entra no histórico com o andar.
+
+### Pavimento tipo (v0.19)
+
+Na importação (e ao vincular o DXF de um DWG), o título da planta e o do carimbo são lidos:
+blocos de texto do PDF; TEXT, MTEXT e atributos de bloco do DXF, em todas as folhas. A resposta
+traz `pavimento_tipo`, que fica também em `metadata.pavimento_tipo` do arquivo:
+
+```json
+{"pavimento": "Pavimento tipo 1", "intervalo": {"de": 7, "ate": 10}, "repeticoes": 4,
+ "trecho": "PLANTA BAIXA - TIPO 1 DO 7° PAVIMENTO ATÉ 10° PAVIMENTO", "onde": ["titulo", "carimbo"]}
+```
+
+Valem títulos como `PLANTA DO PAVIMENTO TIPO 1 (1º AO 10º PAVIMENTO)`, `PLANTA BAIXA - TIPO 1 DO
+7° PAVIMENTO ATÉ 10° PAVIMENTO` (com hífen, travessão, dois-pontos ou só espaço, e `ATÉ O`),
+`PAV. TIPO (2º AO 15º)`, `TIPO 2 (11º AO 20º PAV.)` e `PAVIMENTO TIPO - 4 PAVIMENTOS`. `onde` diz
+em que lugar o texto escolhido está: `titulo`, sobre o desenho, e `carimbo`, no canto de baixo à
+direita da folha (da metade da largura em diante e dos 60% da altura para baixo, na folha como
+ela aparece, também girada). No DXF, que não tem folha, o canto é o da área ocupada pelos textos
+de cada layout. Com títulos diferentes, vale o que diz de qual a qual pavimento: o desenho que só
+diz `PAVIMENTO TIPO` e o carimbo com `DO 7° AO 10°` dão o intervalo do carimbo.
+
+`intervalo` e `repeticoes` podem vir nulos (título sem contagem); uma lista de pavimentos não
+seguidos (`2º, 4º e 6º`) traz só `repeticoes`. `7 PAVIMENTO` no singular é o 7º, não sete
+andares. Não é tipo: a projeção do tipo em outra planta, remissões (`ver planta do pavimento
+tipo`), o andar com planta própria (`PLANTA DO 2º PAVIMENTO TIPO BAIXO`) e itens de legenda. A
+leitura é só sugestão: nada é gravado até o usuário confirmar, pelo `PATCH /files/:id` e pelo
+`PATCH /projects/:id/floors`. `GET /files/:id/pavimento-tipo` lê na hora, para valer a leitura
+mais nova também nas plantas importadas antes dela ou com uma leitura que não achou nada.
 
 ## Contrato de exportação 1.0
 

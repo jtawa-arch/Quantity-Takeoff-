@@ -1,6 +1,6 @@
 export const $=id=>document.getElementById(id);
 export const ns='http://www.w3.org/2000/svg';
-export const state={projects:[],catalog:[],files:[],marks:[],zones:[],project:null,file:null,page:0,floor:null,mode:'pan',selected:new Set(),found:null,view:{x:0,y:0,w:1000,h:700},baseW:1000,baseH:700,limit:200,busy:false};
+export const state={projects:[],catalog:[],files:[],marks:[],zones:[],project:null,file:null,page:0,floor:null,andar:null,mode:'pan',selected:new Set(),found:null,view:{x:0,y:0,w:1000,h:700},baseW:1000,baseH:700,limit:200,busy:false};
 export const statusNames={pending:'Pendente',confirmed:'Confirmado',rejected:'Excluído'};
 // Badge colour of each state; excluded items stay neutral.
 export const statusTone={pending:'warning',confirmed:'success',rejected:''};
@@ -11,7 +11,14 @@ export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 export const percent=score=>Math.floor((score||0)*100+1e-6);
 export const count=(n,one,many)=>`${n.toLocaleString('pt-BR')} ${n===1?one:many}`;
 // state.floor: the floor shown in the quantities and exported. null is all of them; '' is the plants without one.
+// state.andar: one of the floors a typical floor serves (8, of the one from the 7th to the 10th), chosen in the
+// filter or in the buttons above the quantities; null when the floor chosen is not such a typical floor.
 export const floorName=name=>name||'Sem pavimento';
+// A floor that repeats says which floors it stands for: '7º ao 10º'. The times show only when the range does
+// not say them, '2º ao 10º ×5' for five of its nine floors, or with no range at all, '×2'.
+export const floorSpan=span=>span?`${span.de}º ao ${span.ate}º`:'';
+export const floorTimes=(times,span)=>times<2?'':span&&times===span.ate-span.de+1?floorSpan(span):`${span?floorSpan(span)+' ':''}×${times.toLocaleString('pt-BR')}`;
+export const floorLabel=(name,times=1,span=null)=>floorName(name)+(times>1?(span?' · ':' ')+floorTimes(times,span):'');
 // The folder of a plant in the panel: the discipline read from its file code.
 export const disciplineName=name=>name||'Sem disciplina';
 // What the automatic survey decided stays with the occurrence. A rejected one is kept only to be checked.

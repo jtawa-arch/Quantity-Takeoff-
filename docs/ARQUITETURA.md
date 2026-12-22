@@ -26,7 +26,8 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/labels.py` | Etiqueta ao lado do símbolo: confirma, desempata ou aponta divergência |
 | `bauen/settings.py` | Sensibilidade, limiar e quem faz cada etapa do levantamento, por projeto |
 | `bauen/survey/` | Levantamento automático em três etapas; ver [a seção dele](#levantamento-automático-v019) |
-| `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes, ordem e repetições |
+| `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes, ordem, repetições e intervalo do pavimento tipo |
+| `bauen/pavimento_tipo.py` | Pavimento tipo escrito no título da planta ou no carimbo (PDF e DXF): nome, intervalo, vezes e onde estava, como sugestão para o usuário confirmar |
 | `bauen/disciplines.py` | Disciplina de cada planta (pasta no painel): leitura do código do arquivo e nomes aceitos |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/project_package.py` | Projeto em arquivo `.qto`: exportar, conferir e importar (novo, cópia ou substituir) |
@@ -47,8 +48,8 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 
 ## Modelo e regras de precisão
 
-- **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`), inclusive quantas vezes cada pavimento se repete (`repeticoes`, `{pavimento: vezes}`).
-- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão, pavimento (`pavimento`) e posição dele (`pavimento_ordem`), e disciplina (`disciplina`, a pasta no painel).
+- **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`), inclusive quantas vezes cada pavimento se repete (`repeticoes`, `{pavimento: vezes}`) e de qual a qual pavimento ele vale (`intervalos`, `{pavimento: [de, até]}`).
+- **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão e do pavimento tipo lido no título (`pavimento_tipo`), pavimento (`pavimento`) e posição dele (`pavimento_ordem`), e disciplina (`disciplina`, a pasta no painel).
 - **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
 - **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
 - **audit**: ação, entidade, antes/depois, data UTC, quem fez (`author`: Usuário, Sistema ou a etapa do levantamento), motivo (`reason`) e execução (`run_id`). Não existe endpoint de edição/exclusão do histórico. Não é um mecanismo de assinatura digital ou identificação de usuários.
@@ -76,13 +77,53 @@ planta e do arraste; `quantities.js`, do filtro, dos grupos e da matriz, que só
 as contagens já recebidas.
 
 Um pavimento pode se repetir no prédio (o pavimento tipo). `floors.repeat` guarda as vezes em
-`settings.repeticoes`, pelo nome do pavimento (comparado por `plain`, como no resto do módulo:
-TIPO A e Tipo A são o mesmo), e `PATCH /projects/<id>/floors` registra a troca
-como `floor.repeat`. `counted` (tela) e `exports.payload` (Excel e JSON) deixam cada pavimento
-com as contagens de uma vez e multiplicam no total do projeto; as ocorrências não são copiadas,
-então revisão, levantamento automático e precisão continuam olhando só a planta única. Na tela,
-o pavimento repetido ganha o selo ×N e a linha com o total dos N; na matriz, a coluna é de um
-pavimento e a coluna Total multiplica.
+`settings.repeticoes` e, se houver, o intervalo em `settings.intervalos`, pelo nome do pavimento
+(comparado por `plain`, como no resto do módulo: TIPO A e Tipo A são o mesmo), e `PATCH
+/projects/<id>/floors` registra a troca como `floor.repeat`. Com intervalo, as plantas do
+pavimento passam para a posição do primeiro pavimento dele (`floors._sequence`: o tipo do 11º ao
+20º fica onde estaria o Pavimento 11), e `floors.place` dá essa posição à planta que entra
+depois; sem intervalo, o nome conhecido volta à sua posição (Pavimento tipo n = 100000+n).
+`counted` (tela) e `exports.payload` (Excel e JSON) deixam cada pavimento com as contagens de uma
+vez e multiplicam no total do projeto; as ocorrências não são copiadas, então revisão,
+levantamento automático e precisão continuam olhando só a planta única. Na tela, o pavimento
+repetido diz sempre quais pavimentos atende, para não ser tomado por um só: o intervalo no
+subtítulo, na lista de plantas e no título da planta aberta, e ×N só quando o intervalo não diz
+as vezes (`context.js`: `floorSpan`, `floorTimes` e `floorLabel`; a lista de plantas traz
+`pavimento_repeticoes` e `pavimento_intervalo` de cada uma). Em `quantities.js`, `numbers` dá os
+pavimentos que o tipo atende um a um quando o intervalo tem tantos pavimentos quanto as vezes (o
+do 7º ao 10º, ×4, atende o 7, o 8, o 9 e o 10), e `building` põe esses pavimentos na sequência
+do prédio, no lugar do tipo, com o nome de pavimento (`Pavimento 8`, ou `Pavimento 1 (Tipo 1)`
+quando outra planta já se chama assim). O filtro lista essa sequência, e `state.andar` guarda o
+pavimento escolhido (no filtro ou nos botões 7º, 8º… que `served` põe acima da tabela, com uma
+frase sobre o que as quantidades são): a planta do tipo uma vez, como `Pavimento 8 (Tipo 1)`.
+Escolhido o tipo, sem andar, vale o primeiro pavimento dele. Na lista de todos os pavimentos,
+`level` faz desse tipo uma pasta: a linha `Tipo 1`, com o total dos N, e dentro uma linha por
+pavimento (`each`: Pavimento 7 a 10, com a mesma planta), fechada até ser aberta; `toggled`
+guarda o que o usuário abriu ou fechou. `twice` avisa quando um deles também tem planta própria
+ou está em outro tipo; sem isso, o repetido fica num bloco com a linha do total dos N. Na matriz
+(`grid`), as colunas são as de `building`: uma por pavimento do tipo, e a dos outros repetidos é
+de um pavimento; a coluna Total vem do servidor, que multiplica. No Excel, `exports.served` faz a mesma separação
+na aba Por pavimento, e `exports.workbook` acrescenta uma aba por pavimento repetido. A
+exportação com `andar` passa por `floors.serves`, que diz os andares de um tipo, e
+`exports.payload` conta esse andar uma vez. `floors.rename` troca o nome de um pavimento em todas as plantas
+dele, com as vezes e o intervalo, e o `PATCH /projects/<id>/floors` com `nome` faz a troca e a
+repetição numa só transação, registrando `floor.rename`.
+
+`pavimento_tipo.py` lê o título na importação: `from_pdf` junta os blocos de texto do PDF, na
+folha como ela aparece (`page.rotation_matrix`), e `from_dxf` os TEXT, MTEXT e atributos de
+bloco de todas as folhas, aproveitando o DXF que `dxf_import` já abriu. `find` procura títulos de
+pavimento tipo depois de `plain` (PLANTA BAIXA - TIPO 1 DO 7° PAVIMENTO ATÉ 10° PAVIMENTO, PAV.
+TIPO (2º AO 15º)…) e descarta menções (projeção, “ver planta”), o andar com planta própria e a
+legenda; a contagem vem do próprio título ou de um texto curto logo abaixo dele. O título do
+carimbo vale como o do desenho: `Item.corner` marca o texto no canto de baixo à direita da folha
+(`CORNER`; no DXF, `_corner` usa a área dos textos de cada layout), e a leitura diz em `onde` se
+achou no título, no carimbo ou nos dois. Com mais de um título, vale o que diz mais. Qualquer
+falha vira “sem sugestão” (`safe`): a leitura nunca impede a importação. O resultado fica em
+`metadata.pavimento_tipo`; `floors.js` (`confirmTipo`) mostra o que foi lido e onde para o
+usuário confirmar ou corrigir, levando a planta para o pavimento que já atende os mesmos andares,
+se houver. **Ler na planta** (`readTipo`) faz o mesmo depois, pelo `GET
+/files/<id>/pavimento-tipo`, que lê na hora, e oferece o nome da planta quando o pavimento tem
+outro (Pavimento tipo passa a Pavimento tipo 1).
 
 Desenho só de traços cinzas numa planta de equipamentos coloridos é arquitetura (pilar, porta):
 `aprender.cinza` recusa ensiná-lo pela marcação à mão ou pelo cadastro, `aprender.perto` prefere o

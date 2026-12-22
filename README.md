@@ -368,7 +368,7 @@ certo. Em `SDAI-EX-1005-TER-R00`, o quarto trecho indica o pavimento:
 | PV1, PAV1, 1º Pavimento | Pavimento 1 |
 | SS1, SUB1 | Subsolo 1 |
 | MEZ | Mezanino |
-| TIP | Pavimento tipo |
+| TIP, TIP1, Tipo 2 | Pavimento tipo, Pavimento tipo 1, Pavimento tipo 2 |
 | COB | Cobertura |
 
 Outros nomes, como Casa de máquinas, entram em **Outro…**, com a posição na ordem.
@@ -383,17 +383,50 @@ Outros nomes, como Casa de máquinas, entram em **Outro…**, com a posição na
   filtro troca a lista por uma matriz: equipamentos nas linhas e pavimentos nas colunas.
 - **Exportar** segue o filtro, e o menu avisa o que vai sair. O Excel traz a aba
   **Por pavimento**, com uma seção para cada um.
-- **Pavimento tipo:** escolha o pavimento no filtro de **Quantidades** e clique no botão
-  **×1**, ao lado, para dizer quantas vezes ele se repete no prédio (por exemplo, 12). A tela
-  do pavimento continua mostrando o que a planta tem, uma vez, e embaixo o total dos 12. O
-  total do projeto, o cabeçalho, a matriz e a exportação multiplicam. No Excel, a aba **Por
-  pavimento** ganha as colunas Repetições, Total confirmados e Total pendentes, e
-  **Critérios e arquivos** lista os pavimentos repetidos. As ocorrências não são copiadas:
-  conferir e corrigir continua sendo na planta única. Use 1 para voltar a contar uma vez.
+- **Pavimento tipo:** ao importar, o sistema lê o título da planta e o do carimbo. Com
+  “PLANTA BAIXA - TIPO 1 DO 7° PAVIMENTO ATÉ 10° PAVIMENTO”, ele pergunta se a planta é o
+  Pavimento tipo 1, do 7º ao 10º pavimento, contando 4 vezes, e diz onde leu (no título, no
+  carimbo ou nos dois). Confirme ou corrija o pavimento, o intervalo e as vezes; **Fechar**
+  deixa a planta como foi importada. Se outro pavimento do projeto já vale para os mesmos
+  andares, a planta é sugerida nele. O intervalo preenche as vezes, que podem ser menos (só
+  os pavimentos ímpares, por exemplo), e põe o tipo na sequência do prédio, no lugar do
+  primeiro pavimento dele: Térreo, Tipo 1 (1º ao 10º), Tipo 2 (11º ao 20º), Cobertura. Ficam
+  de fora a projeção do tipo na planta do térreo, “ver planta do pavimento tipo” e a legenda
+  (“condulete tipo E”).
+- Sem o título, ou numa planta importada antes, escolha o pavimento no filtro de
+  **Quantidades** e clique no botão **×1** ao lado: diga de qual a qual pavimento ele vale e
+  quantas vezes conta, ou use **Ler na planta**. Se a planta chama o pavimento de outro jeito
+  (Pavimento tipo 1, e ele era só Pavimento tipo), **Ler na planta** oferece o nome dela, para
+  todas as plantas do pavimento. Use 1, sem intervalo, para voltar a contar uma vez.
+- O pavimento tipo diz sempre quais pavimentos atende, para não ser confundido com um só: o
+  intervalo (**7º ao 10º**) aparece na lista de plantas e no título da planta aberta. As vezes
+  só aparecem quando o intervalo não as diz (**2º ao 10º ×5**, só os pares, ou **×2**, sem
+  intervalo).
+- No filtro de **Quantidades**, o tipo do 7º ao 10º vira os pavimentos que ele atende:
+  **Pavimento 7**, **Pavimento 8**, **Pavimento 9** e **Pavimento 10**, cada um com o que a
+  planta tem, contado uma vez. Se um deles também tem planta própria, o do tipo diz de qual é
+  (**Pavimento 1 (Tipo 1)**). Acima da tabela, os botões 7º 8º 9º 10º trocam de um pavimento
+  para outro, com uma frase dizendo que a mesma planta vale para todos eles, e o botão ao lado
+  do filtro mostra **×1** (o pavimento conta uma vez) e continua mudando o tipo. A exportação
+  segue a escolha (só o **Pavimento 8 (Tipo 1)**, por exemplo).
+- Em **Todos os pavimentos**, o tipo do 7º ao 10º é uma pasta, como na lista de plantas: a
+  linha **Tipo 1** traz o total dos 4 e, aberta, uma linha para cada pavimento (Pavimento 7,
+  8, 9 e 10), que abre nas quantidades da mesma planta. Na matriz, cada um desses pavimentos
+  tem a sua coluna, e na aba **Por pavimento** do Excel, cada um sai separado
+  (**Pavimento 7 (Tipo 1)**). Se um desses pavimentos também tem planta própria, ou está em dois
+  tipos, um aviso pede para conferir. Com menos vezes que andares (só os pares, por exemplo) ou
+  sem intervalo, não dá para saber quais são: o tipo fica num item só no filtro, num bloco só
+  com o total das repetições e numa coluna só na matriz.
+- O total do projeto, o cabeçalho, a coluna Total da matriz e a exportação contam todos os
+  pavimentos. No Excel, o repetido que
+  fica num bloco só ganha, na aba **Por pavimento**, as colunas Repetições, Total confirmados e
+  Total pendentes; cada pavimento repetido ganha a sua aba (**Tipo 1 (1º ao 10º)**) e
+  **Critérios e arquivos** lista os repetidos. As ocorrências não são copiadas: conferir e
+  corrigir continua sendo na planta única.
 
 O pavimento vale para o arquivo inteiro: em um PDF com vários pavimentos, separe as
-páginas antes de importar. A repetição é do pavimento, pelo nome: uma planta que entra nele
-passa a contar as mesmas vezes.
+páginas antes de importar. A repetição e o intervalo são do pavimento, pelo nome: uma planta
+que entra nele passa a contar as mesmas vezes.
 
 ## Onde estão os recursos
 
@@ -415,7 +448,7 @@ passa a contar as mesmas vezes.
 | Importar planta, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
 | Equipamento da marcação | Barra de Marcar (tecla C) | Vale também para Aplicar equipamento ativo |
 | Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
-| Repetições do pavimento | Quantidades → um pavimento no filtro → botão ×1 | Quantas vezes o pavimento se repete no prédio; o total, a matriz e a exportação multiplicam |
+| Pavimento tipo e repetições | Ao importar, pelo título da planta e pelo carimbo; ou Quantidades → um pavimento no filtro → botão ×1 | De qual a qual pavimento ele vale e quantas vezes conta; **Ler na planta** busca no título e no carimbo e oferece o nome da planta. Os pavimentos atendidos aparecem um a um no filtro e como botões acima da tabela, para ver e exportar um só, numa pasta do tipo em Todos os pavimentos e numa coluna cada na matriz; cada repetido tem sua aba no Excel; o total e a exportação contam todos |
 | Disciplina da planta | Projetos e arquivos → ⋯ da planta, ou arrastar para a pasta | Muda a pasta da planta (SDAI, CFTV…) |
 | Exibir marcações, estilo e tamanho | Barra da planta → Personalizar marcadores | Muda só a aparência |
 | Tamanho do texto, dados e backup | BQ, no cabeçalho | Ver pasta fixa, criar/baixar ZIP e importar base anterior |

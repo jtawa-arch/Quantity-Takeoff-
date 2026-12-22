@@ -200,6 +200,8 @@ Informar quantas vezes o pavimento tipo se repete (ex.: tipo × 12) e multiplica
 
 **Por que ajuda:** Em prédios, o pavimento tipo costuma ser a maior parte do quantitativo; esquecer a multiplicação é um erro caro e fácil de cometer.
 
+**Como ficou:** o botão ×N ao lado do filtro de Quantidades diz de qual a qual pavimento o tipo vale (do 1º ao 10º) e quantas vezes conta. Na importação, o título da planta e o do carimbo (“PLANTA BAIXA - TIPO 1 DO 7° PAVIMENTO ATÉ 10° PAVIMENTO”) são lidos e o usuário confirma ou corrige; **Ler na planta** faz o mesmo nas plantas já importadas e oferece o nome que a planta dá ao pavimento. O tipo entra na sequência do prédio, no lugar do primeiro pavimento dele, e mostra o intervalo na lista de plantas e no título (×N só quando o intervalo não diz as vezes). No filtro de Quantidades, ele vira os pavimentos que atende (Pavimento 7, 8, 9 e 10), e os botões 7º 8º 9º 10º acima da tabela trocam de um para outro; cada um mostra e exporta só aquele pavimento, contado uma vez. Em Todos os pavimentos, o tipo é uma pasta (Tipo 1) com os pavimentos que atende, cada um com as quantidades da mesma planta; na matriz, cada um tem a sua coluna; na aba Por pavimento do Excel, cada um sai separado, e cada pavimento repetido ganha uma aba no Excel.
+
 #### S16 · Relatório em PDF com as plantas marcadas
 
 Nova opção · prioridade alta · esforço médio
