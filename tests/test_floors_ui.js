@@ -115,9 +115,30 @@ for n,name in enumerate(sys.argv[1:]):
  assert.equal(only.floor_filter,'Térreo');assert.deepEqual(only.files.map(f=>f.pavimento),['Térreo']);
  await p.locator('#floorFilter').selectOption('*');const [everything,,project]=await download();assert.match(everything,/todos os pavimentos/);
  assert.deepEqual(project.floors.map(f=>f.pavimento),['Subsolo 1','Casa de bombas','Térreo','Pavimento 1']);
+ // A floor that repeats: the button beside the filter, only for a named floor.
+ assert.equal(await p.locator('#repeatBtn').isDisabled(),true);
+ await p.locator('#floorFilter').selectOption('Pavimento 1');assert.equal(await p.locator('#repeatBtn').isDisabled(),false);assert.equal(await text('repeatBtn'),'×1');
+ await p.locator('#repeatBtn').click();await p.locator('#floorRepeat').waitFor();assert.equal(await text('dialogTitle'),'Repetições do pavimento');
+ await p.locator('#floorRepeat').fill('3');await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>!$('dialog').open&&$('repeatBtn').textContent==='×3');
+ assert.match(await text('toast'),/^Pavimento 1: conta 3 vezes no total\.$/);
+ // The floor as its plant has it, once, and the building below.
+ assert.deepEqual(await table(),[['SDAI','Conf.','Pend.'],['Detector de fumaça','2','1'],['Um pavimento','2','1'],['Total · Pavimento 1 ×3','6','3']]);
+ assert.equal(await text('floorScope'),'Pavimento 1 ×3');assert.deepEqual([await text('confirmedCount'),await text('pendingCount')],['10','4']);
+ // All floors: the repeated one keeps its subtotal and closes with all its copies, also when folded.
+ await p.locator('#floorFilter').selectOption('*');
+ const repeated=[...all.slice(0,8),['Pavimento 1 ×3','2','1'],['Detector de fumaça','2','1'],['Total de 3 pavimentos','6','3'],['Total do projeto','10','4']];
+ assert.deepEqual(await table(),repeated);
+ await p.locator('[data-fold="Pavimento 1"]').click();assert.deepEqual(await table(),repeated.filter((_,i)=>i!==9));await p.locator('[data-fold="Pavimento 1"]').click();
+ // Matrix: the column is one floor; the Total counts it three times.
+ await p.locator('#matrixBtn').click();
+ assert.deepEqual(await table(),[['SDAI','Subsolo\u00a01','Casa de bombas','Térreo','Pavimento\u00a01 ×3','Total'],['Acionador manual','0','0','0+1','0','0+1'],['Central de alarme','0','1','0','0','1'],['Detector de fumaça','0','0','3','2+1','9+3'],['Total','0','1','3+1','2+1','10+4']]);
+ await p.locator('#matrixBtn').click();
+ const [multiplied,,building]=await download();assert.match(multiplied,/Os repetidos saem multiplicados/);
+ assert.deepEqual(building.floors.map(f=>f.repeticoes),[1,1,1,3]);assert.equal(building.items.find(i=>i.external_item_id==='SDAI-001').quantity,9);
  // Everything above was saved.
  await p.reload();await p.waitForFunction(()=>state.files.length===4&&!state.busy);assert.deepEqual((await groups()).map(([name,count])=>[name,count]),[['Subsolo 1',1],['Casa de bombas',1],['Térreo',1],['Pavimento 1',1]]);
+ await p.waitForFunction(()=>$('summary').textContent.includes('Total de 3 pavimentos'));
  assert.deepEqual(errors,[]);
- console.log('PASS: floor suggestion at import, discipline folders, groups, menu, dragging, own floors, subtotals, matrix, filter, filtered export and reload.');
+ console.log('PASS: floor suggestion at import, discipline folders, groups, menu, dragging, own floors, subtotals, matrix, filter, filtered export, repeated floor and reload.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(server&&server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r));}fs.rmSync(tmp,{recursive:true,force:true});});

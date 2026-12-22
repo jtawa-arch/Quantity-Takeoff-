@@ -191,6 +191,102 @@ class FloorsTest(unittest.TestCase):
         self.assertIsNone(self.export('json').json['floor_filter'])
         self.export(status=404, pavimento='Subsolo 9')
 
+    def repeat(self, floor, times, status=200):
+        answer = self.c.patch(f'/api/v1/projects/{self.project}/floors', headers=H, json={'pavimento': floor, 'repeticoes': times})
+        self.assertEqual(answer.status_code, status, answer.json)
+        return answer.json
+
+    def quantities(self):
+        return self.c.get(f'/api/v1/projects/{self.project}/quantities').json
+
+    def test_repeated_floor_counts_once_on_its_own_and_times_in_the_total(self):
+        self.survey()
+        self.assertEqual(self.repeat('pavimento 1', 3), {'pavimento': 'Pavimento 1', 'repeticoes': 3})
+        answer = self.quantities()
+        # O pavimento mostra o que a planta tem, uma vez; o total do projeto multiplica.
+        self.assertEqual([(f['pavimento'], f['repeticoes']) for f in answer['floors']], [('Térreo', 1), ('Pavimento 1', 3), ('Cobertura', 1), ('', 1)])
+        self.assertEqual([(i['id'], i['confirmed'], i['pending']) for i in answer['floors'][1]['items']], [('SDAI-003', 0, 1), ('SDAI-001', 3, 0)])
+        self.assertEqual({i['id']: (i['confirmed'], i['pending']) for i in answer['items']},
+                         {'SDAI-001': (11, 4), 'SDAI-003': (0, 3), 'SDAI-005': (1, 0)})
+        self.assertEqual(self.c.get(f'/api/v1/projects/{self.project}/summary').json, answer['items'])
+        history = [(json.loads(r['before_json']), json.loads(r['after_json']))
+                   for r in self.c.get(f'/api/v1/projects/{self.project}/audit').json if r['action'] == 'floor.repeat']
+        self.assertEqual(history, [({'pavimento': 'Pavimento 1', 'repeticoes': 1}, {'pavimento': 'Pavimento 1', 'repeticoes': 3})])
+        # Só pavimento do projeto, e um número inteiro de 1 a 999.
+        for floor, times in [('Subsolo 9', 2), ('', 2), ('Sem pavimento', 2), (None, 2), ('Térreo', 0), ('Térreo', 1000),
+                             ('Térreo', True), ('Térreo', 2.5), ('Térreo', '2')]:
+            with self.subTest(floor=floor, times=times):
+                self.repeat(floor, times, 400)
+        self.assertEqual(self.c.patch(f'/api/v1/projects/{self.project}/floors', headers=H, json={'pavimento': 'Térreo'}).status_code, 400)
+        # Mudar outro ajuste do projeto não apaga as repetições.
+        self.assertEqual(self.c.patch(f'/api/v1/projects/{self.project}/settings', headers=H, json={'threshold': .95}).status_code, 200)
+        self.assertEqual(self.quantities()['floors'][1]['repeticoes'], 3)
+
+    def test_repetition_belongs_to_the_floor_and_goes_back_to_one(self):
+        self.survey()
+        self.repeat('Pavimento 1', 3)
+        names = {f['name']: f['id'] for f in self.files()}
+        # A planta que entra no pavimento conta as mesmas vezes.
+        self.move(names['geral.pdf'], 'Pavimento 1')
+        self.assertEqual({i['id']: i['confirmed'] for i in self.quantities()['items']}['SDAI-005'], 3)
+        # Vazio por um tempo, o pavimento guarda a repetição.
+        self.move(names['geral.pdf'], '')
+        self.move(names['A-B-C-PV1.pdf'], 'Térreo')
+        self.assertNotIn('Pavimento 1', [f['pavimento'] for f in self.quantities()['floors']])
+        self.move(names['A-B-C-PV1.pdf'], 'Pavimento 1')
+        self.assertEqual(self.quantities()['floors'][1]['repeticoes'], 3)
+        self.assertEqual(self.repeat('Pavimento 1', 1)['repeticoes'], 1)
+        answer = self.quantities()
+        self.assertEqual(answer['floors'][1]['repeticoes'], 1)
+        self.assertEqual({i['id']: (i['confirmed'], i['pending']) for i in answer['items']},
+                         {'SDAI-001': (5, 4), 'SDAI-003': (0, 1), 'SDAI-005': (1, 0)})
+        self.assertEqual([r['action'] for r in self.c.get(f'/api/v1/projects/{self.project}/audit').json].count('floor.repeat'), 2)
+        # Nome livre escrito de outro jeito é o mesmo pavimento, como em todo o sistema.
+        times = lambda: {f['pavimento']: f['repeticoes'] for f in self.quantities()['floors']}
+        self.move(names['geral.pdf'], 'Bloco tipo A')
+        self.assertEqual(self.repeat('bloco tipo a', 4), {'pavimento': 'Bloco tipo A', 'repeticoes': 4})
+        self.move(names['geral.pdf'], '')
+        self.move(names['geral.pdf'], 'BLOCO TIPO A')
+        self.assertEqual(times()['BLOCO TIPO A'], 4)
+        self.assertEqual(self.repeat('Bloco Tipo A', 2), {'pavimento': 'BLOCO TIPO A', 'repeticoes': 2})
+        self.move(names['geral.pdf'], '')
+        self.move(names['geral.pdf'], 'Bloco tipo A')
+        self.assertEqual(times()['Bloco tipo A'], 2)
+        self.repeat('Bloco tipo A', 1)
+        self.assertEqual(times()['Bloco tipo A'], 1)
+
+    def test_export_shows_one_floor_the_repetitions_and_the_total(self):
+        self.survey()
+        self.repeat('Pavimento 1', 3)
+        book, _ = self.export()
+        rows = [[cell.value for cell in row] for row in book['Por pavimento'].iter_rows()]
+        self.assertEqual(rows, [
+            ['Pavimento', 'Código externo', 'Equipamento', 'Unidade', 'Confirmados', 'Pendentes', 'Repetições', 'Total confirmados', 'Total pendentes'],
+            ['Térreo', 'SDAI-001', 'Detector de fumaça', 'un', 2, 4, 1, 2, 4], ['Total · Térreo', None, None, None, 2, 4, 1, 2, 4],
+            ['Pavimento 1', 'SDAI-003', 'Acionador manual', 'un', 0, 1, 3, 0, 3], ['Pavimento 1', 'SDAI-001', 'Detector de fumaça', 'un', 3, 0, 3, 9, 0],
+            ['Total · Pavimento 1', None, None, None, 3, 1, 3, 9, 3], ['Total · Cobertura', None, None, None, 0, 0, 1, 0, 0],
+            ['Sem pavimento', 'SDAI-005', 'Central de alarme', 'un', 1, 0, 1, 1, 0], ['Total · Sem pavimento', None, None, None, 1, 0, 1, 1, 0],
+            ['Total do projeto', None, None, None, None, None, None, 12, 7]])
+        self.assertEqual([[c.value for c in row] for row in book['Quantitativo confirmado'].iter_rows(min_row=2)],
+                         [['SDAI-001', 'SDAI', 'Detector de fumaça', 'un', 11], ['SDAI-005', 'SDAI', 'Central de alarme', 'un', 1]])
+        details = [tuple(c.value for c in row) for row in book['Critérios e arquivos'].iter_rows()]
+        self.assertIn(('Pavimento repetido', 'Pavimento 1: 3 vezes'), details)
+        self.assertIn('multiplicada pelas repetições', dict(details)['Critério'])
+        # As ocorrências continuam uma por linha: a repetição não inventa pontos.
+        self.assertEqual(book['Ocorrências confirmadas'].max_row, 7)
+
+        data = self.export('json').json
+        self.assertEqual([(f['pavimento'], f['repeticoes']) for f in data['floors']], [('Térreo', 1), ('Pavimento 1', 3), ('Cobertura', 1), ('', 1)])
+        self.assertEqual({i['external_item_id']: i['quantity'] for i in data['items']}, {'SDAI-001': 11, 'SDAI-005': 1})
+        self.assertEqual(data['floors'][1]['items'][1]['quantity'], 3)
+        # O filtro de um pavimento repetido sai multiplicado; o de um pavimento comum, como antes.
+        book, _ = self.export(pavimento='Pavimento 1')
+        self.assertEqual([[c.value for c in row] for row in book['Quantitativo confirmado'].iter_rows(min_row=2)], [['SDAI-001', 'SDAI', 'Detector de fumaça', 'un', 9]])
+        self.assertEqual(book['Por pavimento'].max_column, 9)
+        book, _ = self.export(pavimento='Térreo')
+        self.assertEqual(book['Por pavimento'].max_column, 6)
+        self.assertNotIn('multiplicada', self.export('json', pavimento='Térreo').json['quantity_rule'])
+
     def test_project_without_floors_keeps_the_previous_workbook(self):
         self.mark(self.upload('planta.pdf'), 'SDAI-001')
         book, _ = self.export()

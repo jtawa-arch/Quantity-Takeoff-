@@ -991,18 +991,23 @@ def create_app(data_dir=None,disciplines=ACTIVE):
         return send_file(stream,as_attachment=True,download_name='BAUEN-piloto-ia.zip',mimetype='application/zip')
 
     def counted(db,project):
-        """Contagens de cada equipamento: no projeto e em cada pavimento, na ordem de exibição."""
-        total={};levels={r['pavimento']:dict(r,items=[]) for r in db.execute(
+        """Contagens de cada equipamento: no projeto e em cada pavimento, na ordem de exibição.
+
+        O pavimento traz o que as plantas dele têm, uma vez, e quantas vezes ele se repete; o total do
+        projeto multiplica cada pavimento pelas suas repetições."""
+        repeated=floors.repeats(db,project);total={}
+        levels={r['pavimento']:dict(r,repeticoes=repeated.get(r['pavimento'],1),items=[]) for r in db.execute(
             f'SELECT f.pavimento,count(*) files FROM files f WHERE f.project_id=? AND f.removed=0 GROUP BY f.pavimento ORDER BY {floors.ORDER}',(project,))}
         for r in db.execute(f'''SELECT f.pavimento,c.id,c.discipline,c.name,c.color,
           sum(m.status='confirmed') confirmed,sum(m.status='pending') pending,sum(m.status='rejected') rejected
           FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
           WHERE f.project_id=? AND f.removed=0 AND {scope.marks('m.category_id')}
           GROUP BY f.pavimento,c.id ORDER BY c.discipline,c.name''',(project,)):
-            item=dict(r);levels[item.pop('pavimento')]['items'].append(item)
-            if item['id'] not in total:total[item['id']]=dict(item)
+            item=dict(r);level=levels[item.pop('pavimento')];level['items'].append(item)
+            times={key:item[key]*level['repeticoes'] for key in ('confirmed','pending','rejected')}
+            if item['id'] not in total:total[item['id']]=dict(item,**times)
             else:
-                for key in ('confirmed','pending','rejected'):total[item['id']][key]+=item[key]
+                for key,value in times.items():total[item['id']][key]+=value
         return list(total.values()),list(levels.values())
 
     @app.get('/api/v1/projects/<id>/summary')

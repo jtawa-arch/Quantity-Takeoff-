@@ -1,8 +1,12 @@
-"""Pavimento de cada planta: nome, ordem de exibição e sugestão pelo código do arquivo.
+"""Pavimento de cada planta: nome, ordem de exibição, sugestão pelo código do arquivo e repetições.
 
 O nome é livre. Os conhecidos (Subsolo 1, Térreo, Pavimento 3…) têm grafia e ordem próprias, de
 baixo para cima. Um nome novo fica depois do pavimento que o usuário indicar.
+
+Um pavimento pode se repetir no prédio (o pavimento tipo, 12 vezes): as plantas dele contam uma vez
+na tela do pavimento, e o total do projeto multiplica pelas repetições.
 """
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -10,6 +14,8 @@ from pathlib import Path
 NONE = 'Sem pavimento'
 # Ordem das plantas em qualquer lista: pavimento, sem pavimento no fim, e chegada no projeto.
 ORDER = "f.pavimento='',f.pavimento_ordem,f.pavimento,f.created"
+# Repetições ficam nas configurações do projeto, {pavimento: vezes}; o .qto e o backup já as levam.
+REPEATS, MOST = 'repeticoes', 999
 
 # O código do arquivo (PV1) e o nome escrito à mão (1º pavimento) chegam ao mesmo lugar.
 _FORMS = [(re.compile(form), name, order) for form, name, order in (
@@ -112,6 +118,43 @@ def options(db, project):
         return [f'{pattern} {n}' for n in range(1, max([least]+[n+1 for n in numbers])+1)]
     names = dict(known(name) for name in usual('Subsolo', 2)+['Térreo', 'Mezanino']+usual('Pavimento', 5)+['Cobertura']) | used
     return sorted(names, key=names.get)
+
+
+def _saved(db, project):
+    row = db.execute('SELECT settings FROM projects WHERE id=?', (project,)).fetchone()
+    return json.loads(row['settings'] or '{}') if row else {}
+
+
+def repeats(db, project):
+    """{pavimento: vezes} dos pavimentos que se repetem, com o nome escrito como nas plantas.
+
+    Os que não estão aqui contam uma vez. Grafia diferente (TIPO A, Tipo A) é o mesmo pavimento."""
+    saved = _saved(db, project).get(REPEATS)
+    if not saved or not isinstance(saved, dict):
+        return {}
+    used = {plain(name): name for name in in_use(db, project)}
+    return {used.get(plain(name), name): n for name, n in saved.items() if name and type(n) is int and 1 < n <= MOST}
+
+
+def repeat(db, project, name, times):
+    """Quantas vezes um pavimento do projeto se repete; 1 volta a contar uma vez. Devolve (nome, antes, depois).
+
+    Vale pelo nome do pavimento: a planta que entra nele passa a contar as mesmas vezes, e a repetição
+    fica guardada mesmo que o pavimento fique um tempo sem plantas."""
+    if type(times) is not int or not 1 <= times <= MOST:
+        raise ValueError(f'Repetições: use um número inteiro de 1 a {MOST}.')
+    name = ' '.join(name.split()) if isinstance(name, str) else ''
+    same = next((other for other in in_use(db, project) if plain(other) == plain(name)), None) if name else None
+    if not same:
+        raise ValueError('Escolha um pavimento do projeto. Plantas sem pavimento contam uma vez.')
+    before = repeats(db, project).get(same, 1)
+    saved = _saved(db, project)
+    repeated = {other: n for other, n in (saved.get(REPEATS) if isinstance(saved.get(REPEATS), dict) else {}).items()
+                if plain(other) != plain(same)}
+    if times > 1:
+        repeated[same] = times
+    db.execute('UPDATE projects SET settings=? WHERE id=?', (json.dumps(dict(saved, **{REPEATS: repeated})), project))
+    return same, before, times
 
 
 def fill(db):

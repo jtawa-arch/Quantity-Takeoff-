@@ -118,6 +118,11 @@ td .fold,th .fold{height:auto;padding:0}
 .matrix thead th{min-width:64px;white-space:normal}
 .matrix :is(thead,tfoot) th:first-child{z-index:2;background:var(--surface-muted)}
 .matrix td small{display:inline;margin-left:4px;color:var(--warning);font-weight:600}
+/* Pavimento repetido: selo ×N, a linha com todos os pavimentos iguais e o botão ao lado do filtro. */
+.badge.repeat{height:18px;margin-left:6px;padding:0 7px;background:var(--primary-soft);color:var(--primary);vertical-align:middle}
+.quantities .repeat-total td{color:var(--heading);font-weight:600}
+.matrix th small.repeat{display:block;color:var(--primary);font-weight:600}
+.repeat-btn{width:auto;min-width:40px;padding:0 10px}
 .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--border-strong)}
 
 /* Ocorrências: cada item em duas linhas, com o estado ao lado do nome. */

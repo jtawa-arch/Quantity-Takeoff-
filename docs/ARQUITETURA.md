@@ -26,7 +26,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/labels.py` | Etiqueta ao lado do símbolo: confirma, desempata ou aponta divergência |
 | `bauen/settings.py` | Sensibilidade, limiar e quem faz cada etapa do levantamento, por projeto |
 | `bauen/survey/` | Levantamento automático em três etapas; ver [a seção dele](#levantamento-automático-v019) |
-| `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes e ordem |
+| `bauen/floors.py` | Pavimento de cada planta: leitura do código do arquivo, nomes, ordem e repetições |
 | `bauen/disciplines.py` | Disciplina de cada planta (pasta no painel): leitura do código do arquivo e nomes aceitos |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
 | `bauen/project_package.py` | Projeto em arquivo `.qto`: exportar, conferir e importar (novo, cópia ou substituir) |
@@ -47,7 +47,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 
 ## Modelo e regras de precisão
 
-- **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`).
+- **projects**: identificador UUID, nome, data UTC e configurações do projeto em JSON (`settings`), inclusive quantas vezes cada pavimento se repete (`repeticoes`, `{pavimento: vezes}`).
 - **files**: projeto, nome original, tipo, SHA-256 do original, caminhos internos, estado, metadados de páginas/layers/conversão, pavimento (`pavimento`) e posição dele (`pavimento_ordem`), e disciplina (`disciplina`, a pasta no painel).
 - **catalog**: código externo estável, disciplina, descrição e cor. Itens adicionais recebem códigos CUSTOM.
 - **marks**: arquivo, página, coordenadas normalizadas, equipamento, origem, chave determinística CAD ou UUID manual, bloco, layer, atributos, estado, observação e versão.
@@ -61,7 +61,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 
 **Arquivo `.qto`.** ZIP com `projeto.json` (formato `bauen-qto-v1`: linhas de cada tabela do projeto, equipamentos usados e manifesto com tamanho e SHA-256) e `files/<planta>/`. A importação extrai numa pasta temporária e confere tudo antes do banco: caminhos, tamanhos, hashes e o dono de cada linha (um pacote não consegue gravar em outro projeto). A cópia troca cada identificador (32 hexadecimais) por um novo, também dentro de JSON, caminhos e nomes de recortes. Banco e pastas mudam juntos: se algo falhar, a transação volta e as pastas retornam ao lugar.
 
-Estados das ocorrências: `pending`, `confirmed`, `rejected`. Todo achado de uma busca fica pendente; só o levantamento automático grava ocorrências já confirmadas, pela política do projeto. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada. As demais continuam exportadas em abas separadas.
+Estados das ocorrências: `pending`, `confirmed`, `rejected`. Todo achado de uma busca fica pendente; só o levantamento automático grava ocorrências já confirmadas, pela política do projeto. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada, vezes as repetições do pavimento da planta. As demais continuam exportadas em abas separadas.
 
 O banco continua com várias disciplinas em `catalog.discipline`. `scope.py` define as
 que estão em uso (hoje, SDAI) e fornece o filtro aplicado por todas as rotas. As
@@ -74,6 +74,15 @@ pavimento conhecido uma posição fixa e encaixa os nomes novos entre dois exist
 renumerar os demais. Na tela, `floors.js` cuida da pergunta na importação, do menu da
 planta e do arraste; `quantities.js`, do filtro, dos grupos e da matriz, que só redesenham
 as contagens já recebidas.
+
+Um pavimento pode se repetir no prédio (o pavimento tipo). `floors.repeat` guarda as vezes em
+`settings.repeticoes`, pelo nome do pavimento (comparado por `plain`, como no resto do módulo:
+TIPO A e Tipo A são o mesmo), e `PATCH /projects/<id>/floors` registra a troca
+como `floor.repeat`. `counted` (tela) e `exports.payload` (Excel e JSON) deixam cada pavimento
+com as contagens de uma vez e multiplicam no total do projeto; as ocorrências não são copiadas,
+então revisão, levantamento automático e precisão continuam olhando só a planta única. Na tela,
+o pavimento repetido ganha o selo ×N e a linha com o total dos N; na matriz, a coluna é de um
+pavimento e a coluna Total multiplica.
 
 Desenho só de traços cinzas numa planta de equipamentos coloridos é arquitetura (pilar, porta):
 `aprender.cinza` recusa ensiná-lo pela marcação à mão ou pelo cadastro, `aprender.perto` prefere o

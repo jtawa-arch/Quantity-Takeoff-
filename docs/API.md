@@ -10,6 +10,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET | `/projects/:id/files` | Arquivos com pavimento, páginas, layers, avisos e proveniência, na ordem dos pavimentos |
 | POST | `/projects/:id/files` | Multipart `file`, `pavimento?`, `depois_de?`; importa PDF/DXF/DWG. Sem `pavimento`, usa o do código do arquivo |
 | GET | `/projects/:id/floors?file=:nome` | `{options,in_use,suggestion}`: nomes para escolher, os já usados e o lido do nome do arquivo |
+| PATCH | `/projects/:id/floors` | `{pavimento,repeticoes}`: quantas vezes um pavimento do projeto se repete no prédio, de 1 a 999 (1 volta a contar uma vez). Responde `{pavimento,repeticoes}` |
 | POST | `/files/:id/converted` | Multipart `file`; associa DXF a DWG aguardando conversão |
 | GET | `/files/:id/pages/:index/drawing` | Representação visual otimizada; índice de página inicia em zero |
 | GET / POST | `/files/:id/marks` | Lista / cria ocorrência manual; estado explícito pending ou confirmed |
@@ -29,7 +30,7 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | POST | `/files/:id/auto-count-pdf` | Busca os símbolos iguais a uma amostra; todos ficam pendentes |
 | PATCH | `/marks` | Altera lote em transação com controle de versão |
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
-| GET | `/projects/:id/quantities` | `{items,floors,out_of_scope}`: as mesmas contagens, as de cada pavimento e quantas marcações de outras disciplinas estão guardadas |
+| GET | `/projects/:id/quantities` | `{items,floors,out_of_scope}`: as mesmas contagens, as de cada pavimento (uma vez, com `repeticoes`) e quantas marcações de outras disciplinas estão guardadas |
 | GET | `/projects/:id/audit` | Últimos 500 eventos, sem endpoint de edição. Cada um traz quem fez (`author`), por quê (`reason`) e a execução (`run_id`). De um levantamento vêm só os eventos `survey.*`; as ocorrências dele estão em `/surveys/:id/events` |
 | GET | `/projects/:id/export.xlsx?pavimento=` | Excel com confirmados, seções por pavimento, pendências, excluídos, critérios, qualidade e histórico; RJ45 quando aplicável |
 | GET | `/projects/:id/export.json?pavimento=` | Contrato versionado para integração futura |
@@ -74,12 +75,22 @@ Pavimento n, Pavimento tipo, Cobertura) têm posição própria. Para um nome no
 `depois_de` diz qual pavimento vem antes; vazio coloca no início. A troca entra no
 histórico como `file.floor`.
 
-`quantities.floors` é uma lista de `{pavimento,files,items}` na ordem de exibição, com
-os pavimentos sem nada contado. A soma das partes é igual a `items`.
+`quantities.floors` é uma lista de `{pavimento,repeticoes,files,items}` na ordem de
+exibição, com os pavimentos sem nada contado. Os `items` de um pavimento contam as plantas
+dele uma vez; os `items` do projeto (e `/summary`) somam cada pavimento vezes `repeticoes`.
+
+`PATCH /projects/:id/floors` diz quantas vezes um pavimento se repete (o pavimento tipo, 12
+vezes). Vale pelo nome do pavimento, sem diferença de maiúsculas ou acentos, e fica nas
+configurações do projeto (`settings.repeticoes`),
+que o backup e o `.qto` já levam. Pavimento fora do projeto, plantas sem pavimento e número
+fora de 1 a 999 respondem 400. A troca entra no histórico como `floor.repeat`. As ocorrências
+não são copiadas: só os totais multiplicam.
 
 Nas exportações, `pavimento` limita tudo às plantas daquele pavimento; `?pavimento=`
 vazio traz as plantas sem pavimento. Nome inexistente responde 404. O JSON acrescenta
-`floor_filter`, `floors` e `pavimento` em cada arquivo e ocorrência.
+`floor_filter`, `floors` (com `repeticoes`) e `pavimento` em cada arquivo e ocorrência. Com um
+pavimento repetido no que sai, `items` e os pontos RJ45 multiplicam, `quantity_rule` diz isso, e
+a aba Por pavimento do Excel ganha Repetições, Total confirmados e Total pendentes.
 
 ## Contrato de exportação 1.0
 

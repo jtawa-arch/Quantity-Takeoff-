@@ -83,6 +83,15 @@ class QtoTest(Caso):
         self.assertEqual(desfeito.status_code, 200, desfeito.json)
         self.assertEqual(cliente.get(f'/api/v1/files/{self.planta}/marks').json, [])
 
+    def test_repeticoes_do_pavimento_vao_no_arquivo(self):
+        self.assertEqual(self.patch(f'/projects/{self.projeto}/floors', dict(pavimento='Térreo', repeticoes=4)).status_code, 200)
+        self.setUp_qto()
+        cliente = create_app(Path(self.temp.name)/'colega').test_client()
+        _, r = self.conferir(cliente)
+        self.assertEqual(r.status_code, 200, r.json)
+        andares = cliente.get(f'/api/v1/projects/{self.projeto}/quantities').json['floors']
+        self.assertEqual([(f['pavimento'], f['repeticoes']) for f in andares], [('Térreo', 4)])
+
     def test_projeto_que_ja_existe_pergunta_e_a_copia_nao_mexe_no_original(self):
         previa, sem_escolha = self.conferir(self.cliente)
         self.assertTrue(previa['existe'])

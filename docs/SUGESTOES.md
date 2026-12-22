@@ -35,7 +35,7 @@ Prioridade: 14 altas, 25 médias e 11 baixas.
 | S12 | Primeiro uso guiado | Revisão e interface | Nova opção | Média | Pequeno | Pendente |
 | S13 | Aviso de término | Revisão e interface | Nova opção | Baixa | Pequeno | Pendente |
 | S14 | Régua na planta | Revisão e interface | Nova opção | Baixa | Pequeno | Pendente |
-| S15 | Pavimento tipo com repetições | Quantitativos | Melhoria | Alta | Pequeno | Pendente |
+| S15 | Pavimento tipo com repetições | Quantitativos | Melhoria | Alta | Pequeno | Funcional |
 | S16 | Relatório em PDF com as plantas marcadas | Quantitativos | Nova opção | Alta | Médio | Pendente |
 | S17 | Exportar no padrão Bauen Control | Quantitativos | Nova opção | Alta | Médio | Pendente |
 | S18 | Premissas e observações | Quantitativos | Nova opção | Média | Pequeno | Pendente |

@@ -80,6 +80,18 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
             return jsonify(options=floors.options(db,id),in_use=list(floors.in_use(db,id)),suggestion=floors.suggest(file),
                            disciplines=disciplines.options(db,id,scope.disciplines),discipline=disciplines.suggest(file,scope.disciplines) if file else '')
 
+    @app.patch('/api/v1/projects/<id>/floors')
+    def repeat_floor(id):
+        """Quantas vezes um pavimento se repete no prédio. O total do projeto multiplica as quantidades dele."""
+        body=data()
+        if set(body)!={'pavimento','repeticoes'}:raise Problem('Informe o pavimento e quantas vezes ele se repete.')
+        with connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE');project_row(db,id)
+            try:name,before,after=floors.repeat(db,id,body['pavimento'],body['repeticoes'])
+            except ValueError as exc:raise Problem(str(exc)) from exc
+            if before!=after:audit(db,id,'floor.repeat',id,{'pavimento':name,'repeticoes':before},{'pavimento':name,'repeticoes':after})
+        return jsonify(pavimento=name,repeticoes=after)
+
     @app.get('/api/v1/files/<id>/zones')
     def list_zones(id):
         with connect(dbpath) as db:file_row(db,id);return jsonify(zones.load(db,id))

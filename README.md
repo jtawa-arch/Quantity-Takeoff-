@@ -383,10 +383,17 @@ Outros nomes, como Casa de máquinas, entram em **Outro…**, com a posição na
   filtro troca a lista por uma matriz: equipamentos nas linhas e pavimentos nas colunas.
 - **Exportar** segue o filtro, e o menu avisa o que vai sair. O Excel traz a aba
   **Por pavimento**, com uma seção para cada um.
+- **Pavimento tipo:** escolha o pavimento no filtro de **Quantidades** e clique no botão
+  **×1**, ao lado, para dizer quantas vezes ele se repete no prédio (por exemplo, 12). A tela
+  do pavimento continua mostrando o que a planta tem, uma vez, e embaixo o total dos 12. O
+  total do projeto, o cabeçalho, a matriz e a exportação multiplicam. No Excel, a aba **Por
+  pavimento** ganha as colunas Repetições, Total confirmados e Total pendentes, e
+  **Critérios e arquivos** lista os pavimentos repetidos. As ocorrências não são copiadas:
+  conferir e corrigir continua sendo na planta única. Use 1 para voltar a contar uma vez.
 
 O pavimento vale para o arquivo inteiro: em um PDF com vários pavimentos, separe as
-páginas antes de importar. A planta de um **Pavimento tipo** conta uma vez; o sistema
-não multiplica pelo número de repetições.
+páginas antes de importar. A repetição é do pavimento, pelo nome: uma planta que entra nele
+passa a contar as mesmas vezes.
 
 ## Onde estão os recursos
 
@@ -408,6 +415,7 @@ não multiplica pelo número de repetições.
 | Importar planta, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
 | Equipamento da marcação | Barra de Marcar (tecla C) | Vale também para Aplicar equipamento ativo |
 | Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
+| Repetições do pavimento | Quantidades → um pavimento no filtro → botão ×1 | Quantas vezes o pavimento se repete no prédio; o total, a matriz e a exportação multiplicam |
 | Disciplina da planta | Projetos e arquivos → ⋯ da planta, ou arrastar para a pasta | Muda a pasta da planta (SDAI, CFTV…) |
 | Exibir marcações, estilo e tamanho | Barra da planta → Personalizar marcadores | Muda só a aparência |
 | Tamanho do texto, dados e backup | BQ, no cabeçalho | Ver pasta fixa, criar/baixar ZIP e importar base anterior |

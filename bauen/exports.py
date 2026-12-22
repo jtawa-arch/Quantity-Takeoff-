@@ -23,18 +23,26 @@ def bold(sheet):
     for cell in sheet[sheet.max_row]:cell.font=Font(bold=True)
 
 def payload(db,project,scope,floor=None):
-    """Conteúdo das exportações. ``floor`` limita às plantas de um pavimento ('' são as sem pavimento)."""
+    """Conteúdo das exportações. ``floor`` limita às plantas de um pavimento ('' são as sem pavimento).
+
+    Por pavimento, as quantidades de uma vez e as repetições; no total, cada ocorrência vale as repetições
+    do seu pavimento."""
     of_floor,args=('',(project['id'],)) if floor is None else (' AND f.pavimento=?',(project['id'],floor))
     rows=[dict(r) for r in db.execute(f'''SELECT m.*,f.name file_name,f.sha256,f.pavimento,c.name item,c.discipline
       FROM marks m JOIN files f ON f.id=m.file_id LEFT JOIN catalog c ON c.id=m.category_id
       WHERE f.project_id=? AND f.removed=0{of_floor} AND {scope.marks('m.category_id')} ORDER BY {floors.ORDER},m.created''',args)]
     plants=[dict(r) for r in db.execute(f'SELECT * FROM files f WHERE f.project_id=? AND f.removed=0{of_floor} ORDER BY {floors.ORDER}',args)]
     levels={p['pavimento']:{} for p in plants}
+    repeated=floors.repeats(db,project['id']);times=lambda name:repeated.get(name,1)
     for r in rows:
         if r['status']=='rejected':continue
         item=levels[r['pavimento']].setdefault(r['category_id'],{'external_item_id':r['category_id'],'discipline':r['discipline'],'description':r['item'],'unit':'un','quantity':0,'pending':0})
         item['quantity' if r['status']=='confirmed' else 'pending']+=1
-    counts=Counter((r['category_id'],r['discipline'],r['item']) for r in rows if r['status']=='confirmed')
+    counts=Counter()
+    for r in rows:
+        if r['status']=='confirmed':counts[(r['category_id'],r['discipline'],r['item'])]+=times(r['pavimento'])
+    rule='Somente marcações confirmadas de plantas ativas; uma ocorrência = uma unidade.'
+    if any(times(name)>1 for name in levels):rule+=' Em pavimento repetido, a quantidade de um pavimento é multiplicada pelas repetições.'
     by_code={}
     telecom={'confirmed_positions':0,'confirmed_points_rj45':0,
              'pending_positions':0,'pending_points_rj45':0}
@@ -44,19 +52,19 @@ def payload(db,project,scope,floor=None):
         evidence=attrs.get('nomenclature_validation',{})
         if evidence.get('family')!='RJ45':continue
         prefix='confirmed' if mark['status']=='confirmed' else 'pending'
-        code=evidence.get('code','')
+        code=evidence.get('code','');n=times(mark['pavimento'])
         item=by_code.setdefault(code,dict(code=code,confirmed_positions=0,confirmed_points_rj45=0,pending_positions=0,pending_points_rj45=0))
-        item[prefix+'_positions']+=1
-        item[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))
-        telecom[prefix+'_positions']+=1
-        telecom[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))
+        item[prefix+'_positions']+=n
+        item[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))*n
+        telecom[prefix+'_positions']+=n
+        telecom[prefix+'_points_rj45']+=int(evidence.get('points_rj45',0))*n
     return {'schema_version':'1.0','application':'BAUEN Quantitativos','application_version':__version__,
-      'project':settings.public(project),'exported_at':now(),'quantity_rule':'Somente marcações confirmadas de plantas ativas; uma ocorrência = uma unidade.',
+      'project':settings.public(project),'exported_at':now(),'quantity_rule':rule,
       'integration_status':'Arquivo de intercâmbio; sem vínculo com BAUEN Orçamentos.',
       'disciplines':list(scope.disciplines),'out_of_scope_marks':scope.hidden(db,project['id']),
       'telecom_nomenclature':telecom,'telecom_by_code':sorted(by_code.values(),key=lambda v:v['code']),
       'floor_filter':floor,
-      'floors':[{'pavimento':name,'files':[p['name'] for p in plants if p['pavimento']==name],
+      'floors':[{'pavimento':name,'repeticoes':times(name),'files':[p['name'] for p in plants if p['pavimento']==name],
         'items':sorted(items.values(),key=lambda i:(i['discipline'] or '',i['description'] or ''))} for name,items in levels.items()],
       'items':[{'external_item_id':i,'discipline':d,'description':n,'unit':'un','quantity':q} for (i,d,n),q in counts.items()],
       'occurrences':[dict(r,attrs=json.loads(r['attrs'])) for r in rows],
@@ -70,16 +78,23 @@ def workbook(data,history):
     summary.append(['Código externo','Disciplina','Equipamento','Unidade','Quantidade confirmada'])
     for r in data['items']:summary.append([safe(v) for v in [r['external_item_id'],r['discipline'],r['description'],'un',r['quantity']]])
     levels=data.get('floors',[]);split=data.get('floor_filter') is not None or any(level['pavimento'] for level in levels)
+    # Com pavimento repetido, cada linha mostra um pavimento, as repetições e o total multiplicado.
+    repeated=[level for level in levels if level.get('repeticoes',1)>1]
     if split:
         # Uma seção por pavimento, cada uma fechada pelo seu total.
-        sheet=wb.create_sheet('Por pavimento');sheet.append(['Pavimento','Código externo','Equipamento','Unidade','Confirmados','Pendentes'])
+        sheet=wb.create_sheet('Por pavimento')
+        sheet.append(['Pavimento','Código externo','Equipamento','Unidade','Confirmados','Pendentes',*(['Repetições','Total confirmados','Total pendentes'] if repeated else [])])
+        def times(n,values):return [n,*(v*n for v in values)] if repeated else []
         totals=[]
         for level in levels:
-            name=level['pavimento'] or floors.NONE
-            for i in level['items']:sheet.append([safe(v) for v in [name,i['external_item_id'],i['description'] or 'Sem classificação','un',i['quantity'],i['pending']]])
-            totals.append([sum(i[key] for i in level['items']) for key in ('quantity','pending')])
-            sheet.append([safe('Total · '+name),None,None,None,*totals[-1]]);bold(sheet)
-        if len(levels)>1:sheet.append(['Total do projeto',None,None,None,*map(sum,zip(*totals))]);bold(sheet)
+            name=level['pavimento'] or floors.NONE;n=level.get('repeticoes',1)
+            for i in level['items']:sheet.append([safe(v) for v in [name,i['external_item_id'],i['description'] or 'Sem classificação','un',i['quantity'],i['pending'],*times(n,(i['quantity'],i['pending']))]])
+            once=[sum(i[key] for i in level['items']) for key in ('quantity','pending')]
+            totals.append([v*n for v in once])
+            sheet.append([safe('Total · '+name),None,None,None,*once,*times(n,once)]);bold(sheet)
+        if len(levels)>1:
+            # O total do projeto é o do prédio: com repetição, só nas colunas multiplicadas.
+            sheet.append(['Total do projeto',None,None,None,*([None]*3 if repeated else []),*map(sum,zip(*totals))]);bold(sheet)
     for status,title in [('confirmed','Ocorrências confirmadas'),('pending','Pendências'),('rejected','Excluídos')]:
         sheet=wb.create_sheet(title)
         sheet.append(['ID','Arquivo','SHA-256','Página','Disciplina','Equipamento','Origem','Bloco','Layer','X normalizado','Y normalizado','Atributos','Observação','Atualização UTC','Pavimento','Levantamento','Confiança','Motivo'])
@@ -94,6 +109,7 @@ def workbook(data,history):
     info.append(['Versão do aplicativo',data.get('application_version',__version__)])
     if data.get('disciplines'):info.append(['Disciplina',safe(', '.join(data['disciplines']))])
     if split:info.append(['Pavimento','Todos' if data.get('floor_filter') is None else safe('Só '+(data['floor_filter'] or floors.NONE))])
+    for level in repeated:info.append(['Pavimento repetido',safe(f"{level['pavimento']}: {level['repeticoes']} vezes")])
     if data.get('out_of_scope_marks'):info.append(['Fora desta exportação',f"{data['out_of_scope_marks']} marcações de outras disciplinas continuam guardadas no projeto."])
     info.append(['Importante','Pendências e excluídos não entram no total. Não inclui metragem de cabos ou áreas.'])
     for f in data['files']:
