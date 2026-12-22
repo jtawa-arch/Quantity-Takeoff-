@@ -14,7 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from .. import servidor
 from ..tasks import portion, progress
-from . import agent, contracts, validator
+from . import agent, contracts, ia_simulada, validator
 
 NOME, VERSAO = 'agente servidor', 'servidor · validador-2'
 ETAPA, REVISAO = 'validador', 'validador_revisao'
@@ -98,8 +98,8 @@ def _ler(resposta, lote, equipamentos):
     return {marca: saida[n] for n, (marca, *_) in enumerate(lote, 1)}
 
 
-def _consultar(etapa, perguntas, equipamentos, referencias, limites, guardar, aviso):
-    """Manda os lotes, até dois de cada vez. Devolve {marca: parecer}."""
+def _consultar(etapa, perguntas, equipamentos, referencias, limites, guardar, aviso, pedir=_pedir):
+    """Manda os lotes, até dois de cada vez. Devolve {marca: parecer}. ``pedir`` é quem responde: o servidor ou a IA simulada."""
     lotes = [perguntas[n:n+LOTE] for n in range(0, len(perguntas), LOTE)]
     respostas, feitas, andamento, fila = {}, 0, {}, list(lotes)
     texto = 'A IA conferiu' if etapa == ETAPA else 'A IA revisou'
@@ -110,7 +110,7 @@ def _consultar(etapa, perguntas, equipamentos, referencias, limites, guardar, av
             while fila and len(andamento) < EM_PARALELO:
                 limites.confere()
                 lote = fila.pop(0)
-                andamento[pool.submit(_pedir, etapa, equipamentos, referencias, lote, limites.tempo())] = lote
+                andamento[pool.submit(pedir, etapa, equipamentos, referencias, lote, limites.tempo())] = lote
             prontas, _ = wait(andamento, timeout=.3, return_when=FIRST_COMPLETED)
             if not prontas:
                 limites.confere()
@@ -141,9 +141,11 @@ def _descartou_identico(parecer, candidatos):
     return not parecer.get('revisado') and parecer['resultado'] == REJEITADO and any(validator.identico(c) for c in candidatos)
 
 
-def validar(candidatos, contexto, limites):
-    """Mesma entrada e mesma saída do Inspetor por regras, com o olhar da IA no que depende de olhar."""
-    if candidatos and not servidor.ativado():
+def validar(candidatos, contexto, limites, simulada=False):
+    """Mesma entrada e mesma saída do Inspetor por regras, com o olhar da IA no que depende de olhar.
+
+    ``simulada``: a IA simulada responde no lugar do servidor, sem rede e sem ativação (ia_simulada.py)."""
+    if candidatos and not simulada and not servidor.ativado():
         raise Indisponivel(MOTIVOS['nao_ativado'])
     with portion(0, 15):
         regras = {p['candidato']: p for p in validator.validar(candidatos, contexto)}
@@ -152,20 +154,22 @@ def validar(candidatos, contexto, limites):
     guardados, vistos, avisos, revisao = agent._Guardados(contexto['cache']), {}, [], None
     if livres:
         progress(16, 'Preparando os recortes para a IA…')
-        perguntas = agent._perguntas(livres, contexto, (VERSAO, ETAPA))
+        versao = ia_simulada.VERSAO_VALIDADOR if simulada else VERSAO
+        pedir = (lambda etapa, equipamentos, referencias, lote, segundos: ia_simulada.pareceres(lote, regras, equipamentos)) if simulada else _pedir
+        perguntas = agent._perguntas(livres, contexto, (versao, ETAPA))
         prontos = {p[0]: g for p in perguntas if (g := guardados.ler(p[0]))}
         novas = [p for p in perguntas if p[0] not in prontos]
         equipamentos, referencias = _equipamentos(contexto, livres), None
         if novas:
             referencias = _referencias(contexto, livres)
             with portion(20, 80):
-                prontos.update(_consultar(ETAPA, novas, equipamentos, referencias, limites, guardados.gravar, avisos))
+                prontos.update(_consultar(ETAPA, novas, equipamentos, referencias, limites, guardados.gravar, avisos, pedir))
         duvidas = [p for p in perguntas if _duvida(prontos[p[0]]) or _descartou_identico(prontos[p[0]], p[3])]
         if duvidas and limites.tempo() > FOLGA_REVISAO:
             try:
                 with portion(80, 95):
                     revistos = _consultar(REVISAO, duvidas, equipamentos, referencias or _referencias(contexto, livres), limites,
-                                          lambda marca, parecer: guardados.gravar(marca, dict(parecer, revisado=True)), avisos)
+                                          lambda marca, parecer: guardados.gravar(marca, dict(parecer, revisado=True)), avisos, pedir)
                 prontos.update({m: dict(p, revisado=True) for m, p in revistos.items()})
                 revisao = {'pedidos': len(duvidas), 'feitos': len(revistos)}
             except (Indisponivel, contracts.LimiteAtingido, contracts.ForaDoContrato) as erro:
@@ -174,7 +178,7 @@ def validar(candidatos, contexto, limites):
             revisao = {'pedidos': len(duvidas), 'feitos': 0, 'aviso': 'A revisão não foi feita: faltou tempo. Ficou o primeiro parecer.'}
         vistos = {c['id']: prontos[p[0]] for p in perguntas for c in p[3]}
     progress(96, 'Juntando a IA e as regras…')
-    saida = agent._compor(candidatos, contexto, regras, vistos, NOME, VERSAO)
+    saida = agent._compor(candidatos, contexto, regras, vistos, *((ia_simulada.NOME, ia_simulada.VERSAO_VALIDADOR) if simulada else (NOME, VERSAO)))
     saida.relatorio = dict(saida.relatorio, modelos=sorted({v.get('modelo') for v in vistos.values() if v.get('modelo')}),
                            revisao=revisao, avisos=sorted(set(avisos))[:5])
     return saida

@@ -218,7 +218,7 @@ class LeitorTest(Caso):
         self.assertEqual(self.post('/projects', dict(name='Outro')).json['settings']['leitor'], 'servidor')
         self.assertEqual(self.patch(f'/projects/{self.projeto}/settings', dict(leitor='claude')).status_code, 400)
         opcoes = self.get(f'/projects/{self.projeto}/surveys').json['etapas']['leitor']
-        self.assertEqual([o['chave'] for o in opcoes], ['regras', 'servidor'])
+        self.assertEqual([o['chave'] for o in opcoes], ['regras', 'servidor', 'simulada'])
         self.assertEqual(stages.LEITORES['servidor'].versao, legenda_ia.VERSAO)
 
 

@@ -16,7 +16,7 @@ import json
 
 from .. import graphics, servidor
 from ..floors import plain
-from . import agent, contracts, names, servidor_ia
+from . import agent, contracts, ia_simulada, names, servidor_ia
 
 VERSAO = 'servidor · legenda-2'
 LOTE = 30                                      # O servidor aceita até 30 linhas por chamada.
@@ -70,21 +70,21 @@ def _ler(resposta, quantos, lista):
     return saida
 
 
-def ligar(planta, catalogo, limites, cache=None, avisos=None, pular=()):
+def ligar(planta, catalogo, limites, cache=None, avisos=None, pular=(), simulada=False):
     """{índice da linha: proposta} das linhas pendentes de uma planta. Respostas já dadas vêm do cache.
 
-    ``pular``: índices das linhas que o usuário já decidiu."""
+    ``pular``: índices das linhas que o usuário já decidiu. ``simulada``: a IA simulada responde, sem rede."""
     linhas = pendentes(planta, catalogo, pular)
     if not linhas:
         return {}
-    if not servidor.ativado():
+    if not simulada and not servidor.ativado():
         raise Indisponivel(servidor_ia.MOTIVOS['nao_ativado'])
     lista = equipamentos(catalogo)
     catalogo_marca = hashlib.sha256(json.dumps(lista, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     guardados, prontos, novas = agent._Guardados(cache), {}, []
     for (n, item), png in zip(linhas, _recortes(planta, linhas)):
         texto = ' '.join(item['texto'].split())[:MAX_TEXTO]
-        marca = hashlib.sha256('\0'.join([VERSAO, catalogo_marca, texto]).encode()+b'\0'+(png or b'')).hexdigest()
+        marca = hashlib.sha256('\0'.join([ia_simulada.VERSAO_LEGENDA if simulada else VERSAO, catalogo_marca, texto]).encode()+b'\0'+(png or b'')).hexdigest()
         if (guardado := guardados.ler(marca)):
             prontos[n] = guardado
         else:
@@ -93,7 +93,8 @@ def ligar(planta, catalogo, limites, cache=None, avisos=None, pular=()):
         for inicio in range(0, len(novas), LOTE):
             lote = novas[inicio:inicio+LOTE]
             limites.confere()
-            resposta = servidor.ia({'etapa': 'legenda', 'equipamentos': lista, 'itens': [i for *_, i in lote]}, min(150., limites.tempo()))
+            itens = [i for *_, i in lote]
+            resposta = ia_simulada.legenda(itens, lista) if simulada else servidor.ia({'etapa': 'legenda', 'equipamentos': lista, 'itens': itens}, min(150., limites.tempo()))
             limites.registra(float((resposta.get('uso') or {}).get('custo_usd') or 0))
             if resposta.get('aviso') and avisos is not None:
                 avisos.append(str(resposta['aviso'])[:200])

@@ -21,7 +21,7 @@ function visibleMarks(){
  return status==='pending'?rows.sort((a,b)=>sureness(a)-sureness(b)):rows;
 }
 // Who found an occurrence, how sure it is and why the survey did not confirm it.
-const origin=m=>m.source==='manual'?'Manual':m.attrs?.survey?.origem?.startsWith('agente')?'Validado por IA':'Automático';
+const origin=m=>m.source==='manual'?'Manual':m.attrs?.survey?.origem==='agente IA simulada'?'IA simulada':m.attrs?.survey?.origem?.startsWith('agente')?'Validado por IA':'Automático';
 const sure=m=>score(m)&&!refused(m)?`${percent(score(m))}% de ${m.attrs.survey||m.source==='pdf-text'?'confiança':'semelhança'}`:'';
 const reason=m=>m.status!=='confirmed'&&m.attrs?.survey?.motivo||'';
 function evidence(m){
@@ -108,7 +108,7 @@ function renderRows(){
  $('rows').innerHTML=rendered.map(m=>{
   const on=selected.has(m.id),name=[m.attrs?.nomenclature_validation?.code,category(m)?.name||'Classificar equipamento'].filter(Boolean).join(' · ');
   const badges=`${divergent(m)?'<span class="badge danger" title="Símbolo e texto indicam equipamentos diferentes">Divergente</span>':''}<span class="badge ${statusTone[m.status]}">${statusNames[m.status]}</span>`;
-  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}"><span class="badge${origin(m)==='Validado por IA'?' ai':''}">${origin(m)}</span>${esc(details(m))}</td></tr>`;
+  return `<tr id="row-${m.id}" data-row="${m.id}" class="${on?'selected':''}${m.id===current?' current':''}" aria-selected="${on}"><td title="${esc(name)}">${esc(name)}</td><td>${badges}</td><td><button type="button" class="icon-btn" data-focus="${m.id}" tabindex="-1" title="Localizar na planta" aria-label="Localizar na planta">${icon('locate-fixed')}</button></td><td title="${esc([details(m),evidence(m)].filter(Boolean).join('\n'))}"><span class="badge${origin(m)==='Validado por IA'?' ai':origin(m)==='IA simulada'?' warning':''}">${origin(m)}</span>${esc(details(m))}</td></tr>`;
  }).join('');
  const filter=$('statusFilter').value,hidden=filter==='rejected'?0:state.marks.filter(m=>m.page===state.page&&refused(m)).length;
  // In the queue and among the rejected, the whole reason is readable.

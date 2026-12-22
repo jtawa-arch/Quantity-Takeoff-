@@ -50,10 +50,14 @@ async function main(){
  assert.equal(await p.locator('#surveyAgent').isVisible(),false);
  // Only free choices, no money anywhere: the paid agent is not offered and there is no cost field.
  await p.locator('.advanced-settings summary').click();
- assert.deepEqual(await p.locator('[data-stage=validador] option').allTextContents(),['Regras','Agente de IA (servidor)']);
- assert.deepEqual(await p.locator('[data-stage=leitor] option').allTextContents(),['Regras','Agente de IA (servidor)']);assert.equal(await p.locator('[data-stage=leitor]').inputValue(),'servidor');
+ assert.deepEqual(await p.locator('[data-stage=validador] option').allTextContents(),['Regras','Agente de IA (servidor)','IA simulada (teste)']);
+ assert.deepEqual(await p.locator('[data-stage=leitor] option').allTextContents(),['Regras','Agente de IA (servidor)','IA simulada (teste)']);assert.equal(await p.locator('[data-stage=leitor]').inputValue(),'servidor');
  assert.match(await text('surveyAgent'),/servidor BAUEN recebe recortes.*Gemini, do Google, no plano gratuito.*Google pode usar/);
  assert.match(await text('surveyAgent'),/IA não ativada.*botão BQ.*IA e ativação/);
+ // The simulated AI tests the flow offline: it says so and needs no activation.
+ await p.locator('[data-stage=validador]').selectOption('simulada');await p.locator('[data-stage=leitor]').selectOption('simulada');
+ assert.match(await text('surveyAgent'),/IA simulada serve para testar o fluxo: não usa a internet.*não olha o desenho/);assert.doesNotMatch(await text('surveyAgent'),/IA não ativada/);
+ await p.locator('[data-stage=validador]').selectOption('servidor');await p.locator('[data-stage=leitor]').selectOption('servidor');
  assert.doesNotMatch(await text('dialogContent'),/US\$|custo|pago/i);assert.equal(await p.locator('#surveyCost').count(),0);
  // A bad value in the closed section opens it.
  await p.locator('#surveySeconds').fill('5');await p.locator('.advanced-settings summary').click();await p.locator('#dialogSubmit').click();
@@ -106,15 +110,15 @@ async function main(){
 
  // After a reload the page finds the survey again, running or finished. The server answers "running" for a while here.
  const id=await p.evaluate(()=>localStorage.getItem('bauen-q-survey')),real=await call('GET','/surveys/'+id);
- const busy={...real,estado:'running',resumo:null,andamento:{...real.andamento,rotulo:'Conferindo cada achado…',etapa:'validador',etapas:{...real.andamento.etapas,validador:{...real.andamento.etapas.validador,estado:'andamento',progresso:40}}}};
+ const busy={...real,estado:'running',resumo:null,andamento:{...real.andamento,rotulo:'Conferindo cada achado…',etapa:'validador',etapas:{...real.andamento.etapas,validador:{...real.andamento.etapas.validador,estado:'andamento',progresso:40,pedida:'simulada',implementacao:'simulada'}}}};
  let asked=0,cancelled=0;
  await p.route('**/api/v1/projects/*/surveys',route=>route.fulfill({json:{ativo:busy,anteriores:[]}}),{times:1});
  await p.route('**/api/v1/surveys/'+id,route=>{if(route.request().method()==='DELETE'){cancelled++;return route.fulfill({json:busy});}return ++asked<3?route.fulfill({json:busy}):route.continue();});
  await p.reload();await ready();await p.waitForFunction(()=>!$('surveyPanel').hidden);
- assert.equal(await text('surveyTitle'),'Levantamento automático · Projeto inteiro');assert.equal(await text('surveyStage'),'Conferindo cada achado…');
+ assert.equal(await text('surveyTitle'),'Levantamento automático · Projeto inteiro');assert.equal(await text('surveyStage'),'IA simulada Conferindo cada achado…');assert.equal(await p.locator('#surveyStage .badge.warning').count(),1);
  assert.equal(await p.locator('[data-step=validador] progress').getAttribute('value'),'40');
  await p.locator('#surveyCancel').click();await ended();assert.equal(cancelled,1);assert.ok(asked>=3);
- assert.match(await text('surveyTitle'),/^Levantamento concluído/);
+ assert.match(await text('surveyTitle'),/^Levantamento concluído/);assert.equal(await p.locator('#surveyStage .badge').count(),0);   // The real one was by rules.
  await p.unroute('**/api/v1/surveys/'+id);
  // One that stopped halfway offers to go on, until the person closes it.
  const halted={...real,id:'parado',estado:'interrupted',resumo:null};let resumed=0;

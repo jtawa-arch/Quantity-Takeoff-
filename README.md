@@ -270,6 +270,17 @@ melhorar os produtos dele. Os achados duvidosos vão uma segunda vez, para um mo
 forte. Sem conexão, sem ativação, com o computador desativado pelo administrador ou com a IA
 gratuita sobrecarregada, a etapa é feita por regras e o resumo diz o motivo.
 
+### IA simulada (teste, sem internet)
+
+Em **Levantamento automático → Agentes e limites**, o Inspetor e o Leitor de legenda têm a opção
+**IA simulada (teste)**. Ela serve para testar o fluxo da IA (lotes, revisão dos duvidosos,
+propostas da legenda, aprovação e resumo) sem internet, sem ativar o computador e sem gastar
+nada. Ela não olha o desenho: no Inspetor, repete o parecer das regras; no Leitor de legenda,
+sugere o equipamento do catálogo com mais palavras em comum com o texto da linha, e a sugestão
+espera a sua aprovação como qualquer outra. O painel, o resumo e cada ocorrência mostram
+**IA simulada** enquanto ela estiver em uso. Para o trabalho de verdade, volte para
+**Agente de IA (servidor)** ou **Regras**.
+
 ### Agente de IA Claude (pago, fora da tela)
 
 O código ainda tem o Inspetor pelo Claude, com a credencial no próprio computador, mas ele **não aparece
@@ -561,6 +572,9 @@ humanos completos continua disponível em [docs/AVALIACAO.md](docs/AVALIACAO.md)
 Ainda faltam esses gabaritos para medir desempenho em campo. A versão atual não
 faz detecção universal de dispositivos, integração ativa com o Orçamentos ou medição
 de cabos.
+
+As melhorias propostas para as próximas versões, com prioridade, esforço e status, estão em
+[docs/SUGESTOES.md](docs/SUGESTOES.md).
 
 Os guias LEIA_PRIMEIRO foram consolidados no CHANGELOG; os relatórios de versões
 anteriores permanecem como registros históricos. Este README é a referência atual.

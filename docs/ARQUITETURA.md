@@ -40,6 +40,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/servidor.py` | Cliente do servidor no app: ativação, token no Gerenciador de Credenciais do Windows, chamadas à função `ia` e a tela IA e ativação |
 | `bauen/survey/legenda_ia.py` | Leitor de legenda pela IA do servidor: propõe o equipamento das linhas da legenda que as regras não ligaram, uma chamada por planta; a proposta só vale depois de aprovada pelo usuário |
 | `bauen/survey/servidor_ia.py` | Inspetor pela IA do servidor: recortes do `agent.py`, lotes de até 20, revisão dos duvidosos e volta às regras |
+| `bauen/survey/ia_simulada.py` | IA simulada: responde no lugar da função `ia`, no mesmo formato, sem rede, sem ativação e sem custo (Inspetor repete as regras; Leitor sugere pelo nome) |
 | `scripts/admin.py` | Administração do servidor, na máquina do admin: códigos, computadores, uso e limites |
 | `data/` | Gerada em execução; banco, originais e páginas |
 | `logs/` | Diagnósticos da instalação Windows |
@@ -205,7 +206,10 @@ das atualizações. Detalhes de publicação e uso: [supabase/README.md](../supa
   excluídas, com `mark.delete` por ponto e um `plant.clear`; solta o `mark_id` das amostras aprendidas para elas ficarem, e
   recusa com 409 enquanto houver levantamento na fila ou em andamento. `library.DO_USUARIO` faz o Contador usá-las como as de Meus símbolos. Inspetor e Leitor usam o
   servidor por padrão (`settings.DEFAULTS`); o Claude, pago, fica em `stages.OCULTOS`, fora da tela, e as telas não
-  mostram valores. Nos testes, `QTO_COFRE=memoria` impede o uso da ativação real do computador. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
+  mostram valores. A opção `simulada` (`stages.SIMULADA`, `survey/ia_simulada.py`) passa por `servidor_ia.validar` e
+  `legenda_ia.ligar` com `simulada=True`: o mesmo fluxo, com outra versão na marca do cache (respostas simuladas e reais
+  não se misturam), origem `agente IA simulada` e o selo "IA simulada" no painel, no resumo e na ocorrência; não conta
+  como uso do servidor. Nos testes, `QTO_COFRE=memoria` impede o uso da ativação real do computador. O Leitor de legenda (`survey/legenda_ia.py`, ajuste
   `leitor` do projeto) manda à etapa `legenda` só as linhas que `names.da_legenda` não ligou e que o usuário
   ainda não decidiu. As propostas não são usadas: vão para a nota `etapas.leitor.pendentes` do resumo (com o
   arquivo, a página e a caixa do símbolo, para o recorte na tela) e esperam a aprovação em

@@ -5,7 +5,11 @@ const {api,awaitManualWrites,enqueue,historyFor,loadPage,modal,openSheet,pickMar
 // shows its summary, undoes it and walks through what was left for review.
 const STORED='bauen-q-survey',STAGES={contador:'Contador',validador:'Inspetor',confirmador:'Aprovador'};
 const AGENT_NOTES={
- servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram (o que ela propõe espera a sua aprovação), sem o nome do projeto nem o dos arquivos. Ela usa o Gemini, do Google, no plano gratuito: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar ou ficar sem conexão, a etapa é feita por regras.'};
+ servidor:'A IA do servidor BAUEN recebe recortes da planta em volta de cada achado e, no Leitor de legenda, as linhas da legenda que as regras não reconheceram (o que ela propõe espera a sua aprovação), sem o nome do projeto nem o dos arquivos. Ela usa o Gemini, do Google, no plano gratuito: nesse plano, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Se falhar ou ficar sem conexão, a etapa é feita por regras.',
+ simulada:'A IA simulada serve para testar o fluxo: não usa a internet, não precisa de ativação e não gasta nada. Ela não olha o desenho: no Inspetor, repete o parecer das regras; no Leitor de legenda, sugere o equipamento pelas palavras do nome, e a sugestão espera a sua aprovação.'};
+// A survey answered by the simulated AI says so wherever its result shows.
+const FAKE='simulada',simulated=stages=>Object.values(stages||{}).some(s=>s?.pedida===FAKE||s?.implementacao===FAKE);
+const fakeBadge='<span class="badge warning">IA simulada</span>';
 const STATES={queued:'Na fila',running:'Em andamento',completed:'Concluído',cancelled:'Cancelado',failed:'Não concluído',interrupted:'Interrompido',undone:'Desfeito'};
 const RULES={
  'nao-encontrado':'Estava no levantamento anterior e não foi encontrado','excluido-antes':'Ponto que você já tinha excluído',sobreposto:'Em cima de outro equipamento',repetido:'Repetido no mesmo lugar','mesmo-lugar':'Dois equipamentos para o mesmo símbolo','quase-igual':'Desenho completo, com traços a mais em volta',
@@ -57,6 +61,8 @@ function paint(survey){
  $('surveyStage').textContent=running?now.rotulo||'Na fila…':survey.resumo?(survey.resumo.total.revisar?`${count(survey.resumo.total.revisar,'ocorrência espera','ocorrências esperam')} a sua revisão.`:'Nada ficou pendente.')+(waiting&&survey.estado!=='completed'?` A IA propôs ${count(waiting,'linha da legenda','linhas da legenda')}.`:''):survey.estado==='interrupted'?'O programa fechou antes do fim. Nada mudou no levantamento.':now.rotulo||'';
  $('surveySteps').innerHTML=now.etapas?Object.keys(STAGES).map(key=>step(key,now.etapas[key])).join(''):'';
  $('surveySteps').hidden=!now.etapas;
+ // The simulated AI is for tests: its badge stays in front of the sentence while it shows.
+ if(simulated({...now.etapas,...survey.resumo?.etapas}))$('surveyStage').innerHTML=`${fakeBadge} ${esc($('surveyStage').textContent)}`;
  $('surveyCancel').hidden=!running;$('surveyCancel').disabled=now.rotulo==='Cancelando…';
  $('surveyResult').hidden=!survey.resumo;$('surveyClose').hidden=running;
  $('surveyLegend').hidden=!waiting||survey.estado!=='completed';$('surveyLegend').textContent=`Aprovar legenda (${waiting})`;
@@ -276,7 +282,7 @@ async function openSurveySummary(id){
  const blocks=plants.flatMap(p=>(p.sem_equipamento||[]).map(b=>`${from(p)}${b.bloco} (${b.quantidade.toLocaleString('pt-BR')})`));
  const ignored=plants.map(p=>[p,Object.entries(p.ignorados||{})]).filter(([,list])=>list.length).map(([p,list])=>from(p)+list.map(([place,n])=>`${place}, ${n.toLocaleString('pt-BR')}`).join('; '));
  const check=r.etapas.validador,compared=check.comparacao,review=survey.estado==='completed'&&r.total.revisar>0;
- modal('Resumo do levantamento',`<p><b>${esc(scopeName(survey.escopo))}</b> · ${when(survey.criado)} · limiar de ${percent(r.limiar)}%${survey.estado==='undone'?` · <span class="badge">Desfeito em ${when(survey.terminado)}</span>`:''}</p>
+ modal('Resumo do levantamento',`<p><b>${esc(scopeName(survey.escopo))}</b> · ${when(survey.criado)} · limiar de ${percent(r.limiar)}%${simulated(r.etapas)?' · '+fakeBadge:''}${survey.estado==='undone'?` · <span class="badge">Desfeito em ${when(survey.terminado)}</span>`:''}</p>
   ${table(r.pavimentos.map(p=>({...p,name:floorName(p.pavimento)})),r.total)}
   ${many?`<details><summary>Por planta (${plants.length})</summary>${table(plants)}</details>`:''}
   ${list('Avisos',warnings)}

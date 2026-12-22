@@ -5,28 +5,31 @@ entradas das regras, mais os limites de tempo e de custo. Se ele falhar, passar 
 responder fora do contrato, a etapa é refeita por regras e a execução segue.
 """
 from collections import namedtuple
+from functools import partial
 import logging
 import time
 
 from ..tasks import Cancelled
-from . import agent, confirmer, contracts, counter, legenda_ia, servidor_ia, validator
+from . import agent, confirmer, contracts, counter, ia_simulada, legenda_ia, servidor_ia, validator
 
 # ``situacao()`` diz, sem ir à rede, se o agente está pronto neste computador e o que falta.
 Adaptador = namedtuple('Adaptador', 'rotulo funcao versao agente situacao', defaults=(False, None))
 # Nome na tela e no Histórico. As chaves estão nos dados salvos e na API: não mudam com o nome.
 ETAPAS = {'contador': 'Contador', 'validador': 'Inspetor', 'confirmador': 'Aprovador'}
-REGRAS, SERVIDOR = 'regras', 'servidor'
+REGRAS, SERVIDOR, SIMULADA = 'regras', 'servidor', 'simulada'
 # Pago: continua no código e nos testes, mas não aparece para escolher. Ninguém deve gerar custo pela tela.
 OCULTOS = {'claude'}
 ADAPTADORES = {
     'contador': {REGRAS: Adaptador('Regras', counter.contar, counter.VERSAO)},
     'validador': {REGRAS: Adaptador('Regras', validator.validar, validator.VERSAO),
                   'servidor': Adaptador('Agente de IA (servidor)', servidor_ia.validar, servidor_ia.VERSAO, True, servidor_ia.situacao),
+                  SIMULADA: Adaptador('IA simulada (teste)', partial(servidor_ia.validar, simulada=True), ia_simulada.VERSAO_VALIDADOR, True, ia_simulada.situacao),
                   'claude': Adaptador('Agente de IA (Claude)', agent.validar, agent.VERSAO, True, agent.situacao)},
     'confirmador': {REGRAS: Adaptador('Regras', confirmer.confirmar, confirmer.VERSAO)}}
 # Leitor de legenda: as regras sempre leem; a IA só liga ao catálogo o que as regras não ligaram.
 LEITORES = {REGRAS: Adaptador('Regras', None, 'regras'),
-            'servidor': Adaptador('Agente de IA (servidor)', legenda_ia.ligar, legenda_ia.VERSAO, True, servidor_ia.situacao)}
+            'servidor': Adaptador('Agente de IA (servidor)', legenda_ia.ligar, legenda_ia.VERSAO, True, servidor_ia.situacao),
+            SIMULADA: Adaptador('IA simulada (teste)', partial(legenda_ia.ligar, simulada=True), ia_simulada.VERSAO_LEGENDA, True, ia_simulada.situacao)}
 _saidas = {'contador': 'candidato', 'validador': 'parecer', 'confirmador': 'decisao'}
 
 
