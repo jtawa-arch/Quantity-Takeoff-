@@ -113,9 +113,10 @@
     <button id="newProject">Novo projeto</button>
 
     <h3>Plantas <span id="fileCount" class="badge">0</span></h3>
-    <button id="uploadBtn" title="PDF, DXF ou DWG"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar planta</button>
+    <div id="importRow" class="import-row"><button id="uploadBtn" title="PDF, DXF ou DWG: uma planta ou várias de uma vez. Também dá para arrastar as plantas para a janela."><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar plantas</button><button id="folderBtn" title="Importar uma pasta inteira, com as subpastas" aria-label="Importar uma pasta inteira"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg></button></div>
     {% if sheets %}<button id="sheetsBtn" title="{{ sheets }} plantas técnicas de referência instaladas neste computador">Importar do acervo</button>{% endif %}
-    <input type="file" id="fileInput" accept=".pdf,.dxf,.dwg" hidden>
+    <input type="file" id="fileInput" accept=".pdf,.dxf,.dwg" multiple hidden>
+    <input type="file" id="folderInput" webkitdirectory hidden>
     <div id="files" class="file-list" role="region" aria-label="Plantas do projeto"></div>
 
     <!-- Equipamento ativo: escolhido na barra de Marcar e em Buscar iguais; este campo só guarda a escolha. -->
@@ -172,8 +173,8 @@
           <div id="empty" class="notice">
             <h2>Seu levantamento começa aqui</h2>
             <p>Importe uma planta para contar os equipamentos e acompanhar as quantidades ao lado.</p>
-            <button id="emptyImport" class="primary"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar planta</button>
-            <p>PDF, DXF ou DWG convertido para DXF</p>
+            <div class="empty-actions"><button id="emptyImport" class="primary"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar plantas</button><button id="emptyFolder"><svg class="i" aria-hidden="true"><use href="#i-folder-open"/></svg>Importar uma pasta</button></div>
+            <p>PDF, DXF ou DWG convertido para DXF. Escolha várias de uma vez ou arraste as plantas para cá.</p>
           </div>
           <div id="conversion" class="notice" hidden>
             <h2>DWG aguardando conversão</h2>
@@ -239,7 +240,8 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="busy" hidden><b id="busyText">Processando…</b><span>O arquivo permanece neste computador.</span></div>
+<div id="busy" hidden><b id="busyText">Processando…</b><span>O arquivo permanece neste computador.</span><button type="button" id="busyStop" hidden>Parar depois desta planta</button></div>
+<div id="dropZone" class="drop-zone" hidden><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg><b>Solte para importar as plantas</b><span>PDF, DXF ou DWG. Uma pasta traz todas as plantas de dentro.</span></div>
 
 <dialog id="dialog">
   <form id="dialogForm">

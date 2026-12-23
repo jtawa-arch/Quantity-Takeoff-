@@ -76,6 +76,20 @@ renumerar os demais. Na tela, `floors.js` cuida da pergunta na importação, do 
 planta e do arraste; `quantities.js`, do filtro, dos grupos e da matriz, que só redesenham
 as contagens já recebidas.
 
+A importação fica em `importing.js` (`importFiles`). Uma planta pergunta o pavimento
+(`askFloor`, de `floors.js`). Várias, escolhidas juntas, de uma pasta (`webkitdirectory`, com
+as subpastas) ou soltas na janela (pastas lidas por `webkitGetAsEntry`, até 1000 arquivos),
+passam por uma lista única: o `GET /projects/<id>/floors` com vários `file` devolve em `files` o
+pavimento e a disciplina lidos de cada nome (até `management.MANY_FILES`, 100) e as opções já
+com todos os sugeridos. O que não é PDF, DXF ou DWG fica de fora com aviso, e um nome que o
+projeto já tem vem desmarcado. As plantas sobem uma a uma pelo mesmo `POST
+/projects/<id>/files` (o servidor importa uma por vez), com os pavimentos de nome novo por
+último, para que `floors.place` os ponha no fim do prédio. A falha de uma não para as outras e
+vai para o resumo; **Parar** (`#busyStop`, no aviso de ocupado) deixa terminar a que está
+subindo. A confirmação do pavimento tipo (`confirmTipo`) vem depois, uma de cada vez. Quando o
+app ganhar a janela do Tauri, ela precisa deixar o arraste de arquivos chegar à página (no
+Tauri 2, `dragDropEnabled: false`).
+
 Um pavimento pode se repetir no prédio (o pavimento tipo). `floors.repeat` guarda as vezes em
 `settings.repeticoes` e, se houver, o intervalo em `settings.intervalos`, pelo nome do pavimento
 (comparado por `plain`, como no resto do módulo: TIPO A e Tipo A são o mesmo), e `PATCH
@@ -430,7 +444,7 @@ mudança de esquema; os atributos adicionais usam o JSON já existente.
 `static/app.js` é o ponto de inicialização ES. `modules/context.js` guarda estado e
 utilitários compartilhados. `registry.js` conecta ações nomeadas; cada módulo
 registra suas funções e instala seus controles uma vez, sem sobrescrever handlers.
-Os módulos separam projetos, diálogos, busca, revisão, visualizador, espaço de
+Os módulos separam projetos, importação de plantas (`importing.js`), diálogos, busca, revisão, visualizador, espaço de
 trabalho, marcação/histórico, navegação, acervo, nomenclatura, comandos, gestão,
 símbolo + texto, tarefas e levantamento automático (`survey.js`). Os arquivos são servidos localmente, sem bundler ou CDN.
 

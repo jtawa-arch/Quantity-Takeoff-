@@ -33,20 +33,21 @@ with fitz.open() as d:
  const tools=await labels('#toolsMenu>*');
  assert.deepEqual(tools,['Busca','Buscar iguais','Símbolo + texto','Precisão','Áreas excluídas','Biblioteca','Cadastrar equipamento','Juntar equipamentos','Arquivo','Gerenciar plantas e projetos','Detalhes do arquivo']);
 
- // Without a plant, every tool says what is missing and opens the panel. The only import button is in the middle.
+ // Without a plant, every tool says what is missing and opens the panel. The only import buttons, of plants and
+ // of a folder, are in the middle.
  for(const id of ['autoBtn','symbolTextBtn','qualityBtn','zonesBtn','infoBtn']){
   await tool(id);assert.match(await text('toast'),/^Crie um projeto/,id);assert.equal(await seen('sidebar'),true,id);
   await p.keyboard.press('Escape');assert.equal(await seen('sidebar'),false);
  }
  assert.equal(await p.evaluate(()=>document.activeElement.id),'railProject');
  await p.locator('#railProject').click();assert.equal(await p.locator('#railProject').getAttribute('aria-expanded'),'true');
- assert.deepEqual([await seen('emptyImport'),await seen('uploadBtn'),await p.locator('#sheetsBtn').count()],[true,false,0]);
+ assert.deepEqual([await seen('emptyImport'),await seen('emptyFolder'),await seen('uploadBtn'),await seen('folderBtn'),await p.locator('#sheetsBtn').count()],[true,true,false,false,0]);
  await p.locator('#railProject').click();assert.equal(await seen('sidebar'),false);
  await p.locator('#emptyImport').click();await p.locator('#projectName').fill('Menus');await p.locator('#dialogSubmit').click();await p.waitForFunction(()=>state.project&&!state.busy&&!$('dialog').open);
  await support.importPlant(p,plant);await p.waitForFunction(()=>state.file?.status==='ready'&&!state.busy);
- await p.locator('#railProject').click();assert.deepEqual([await seen('emptyImport'),await seen('uploadBtn')],[false,true]);
+ await p.locator('#railProject').click();assert.deepEqual([await seen('emptyImport'),await seen('emptyFolder'),await seen('uploadBtn'),await seen('folderBtn')],[false,false,true,true]);
  await p.locator('.sheet-close').click();await p.waitForFunction(()=>!state.file&&!state.busy);
- assert.deepEqual([await seen('noPlant'),await seen('emptyImport'),await seen('uploadBtn')],[true,false,true]);
+ assert.deepEqual([await seen('noPlant'),await seen('emptyImport'),await seen('emptyFolder'),await seen('uploadBtn'),await seen('folderBtn')],[true,false,false,true,true]);
  await p.locator('#files .file').click();await p.waitForFunction(()=>state.file&&!state.busy);
 
  // Each tool opens its own window, and none of them repeats another one.

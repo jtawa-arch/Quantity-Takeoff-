@@ -357,6 +357,26 @@ item centraliza o ponto na planta e o destaca.
 Para conferir em sequência, filtre por **Pendentes**: depois de C ou Del, o próximo
 item já fica selecionado. Ctrl+Z desfaz.
 
+## Importar várias plantas de uma vez
+
+Em **Importar plantas**, escolha vários arquivos; o botão da pasta, ao lado, traz uma pasta
+inteira, com as subpastas; e dá para arrastar arquivos ou pastas para a janela. Uma planta só
+pergunta o pavimento como sempre. Várias chegam numa lista única, com o pavimento (e a
+disciplina, quando há mais de uma) lido do nome de cada arquivo, como na seção seguinte, para
+corrigir antes de importar:
+
+- Desmarque o que não vai entrar. Uma planta com o mesmo nome de outra do projeto já vem
+  desmarcada, e o que não é PDF, DXF ou DWG fica de fora, com aviso.
+- **Outro…** pede o nome de um pavimento novo, que entra no fim do prédio (mude a posição
+  depois, pelo menu **⋯** da planta).
+- As plantas entram uma depois da outra, com o andamento (“Importando 3 de 12”) e o botão
+  **Parar depois desta planta**. No fim, abre a planta do primeiro pavimento e, numa tela
+  larga, a lista de plantas fica aberta para conferir. Um resumo diz o que não entrou e por
+  quê (arquivo ilegível, já está no projeto…), e cada pavimento tipo lido no título é
+  confirmado em seguida, um de cada vez.
+
+São até 100 plantas por vez.
+
 ## Plantas e quantidades por pavimento
 
 Ao importar, o sistema sugere o pavimento pelo código do arquivo e pergunta se está
@@ -445,7 +465,7 @@ que entra nele passa a contar as mesmas vezes.
 | Gerenciar plantas e projetos | Ferramentas → Arquivo | Renomear, remover, arquivar e restaurar |
 | Detalhes do arquivo | Ferramentas → Arquivo | Critérios da leitura, layers e texto do PDF |
 | Confirmar em lote | Ocorrências → Confirmar todos acima de X% | Confirma os pendentes da página com a semelhança pedida |
-| Importar planta, histórico | Projetos e arquivos, no menu da esquerda | Em projeto vazio, o botão de importar fica no centro da tela |
+| Importar plantas, histórico | Projetos e arquivos, no menu da esquerda, ou arrastar as plantas para a janela | Uma planta, várias de uma vez ou uma pasta inteira (botão ao lado), conferidas numa lista só. Em projeto vazio, os botões de importar ficam no centro da tela |
 | Equipamento da marcação | Barra de Marcar (tecla C) | Vale também para Aplicar equipamento ativo |
 | Pavimento da planta | Projetos e arquivos → ⋯ da planta, ou arrastar | Muda o grupo da planta e os totais de cada pavimento |
 | Pavimento tipo e repetições | Ao importar, pelo título da planta e pelo carimbo; ou Quantidades → um pavimento no filtro → botão ×1 | De qual a qual pavimento ele vale e quantas vezes conta; **Ler na planta** busca no título e no carimbo e oferece o nome da planta. Os pavimentos atendidos aparecem um a um no filtro e como botões acima da tabela, para ver e exportar um só, numa pasta do tipo em Todos os pavimentos e numa coluna cada na matriz; cada repetido tem sua aba no Excel; o total e a exportação contam todos |

@@ -119,6 +119,20 @@ class FloorsTest(unittest.TestCase):
         self.upload('outra.pdf', 400, pavimento='Ático', depois_de='Não existe')
         self.assertEqual(sorted((self.data/'files').iterdir()), before)
 
+    def test_many_plants_are_suggested_at_once(self):
+        # A importação de várias plantas pergunta de uma vez o pavimento e a disciplina de cada arquivo.
+        names = ['SDAI-EX-1005-TER-R00.pdf', 'SDAI-EX-1005-PV12-R00.pdf', 'detalhes.pdf', 'SDAI-EX-1005-TIP1-R00.pdf']
+        answer = self.c.get(f'/api/v1/projects/{self.project}/floors', query_string=[('file', name) for name in names]).json
+        self.assertEqual([(f['name'], f['suggestion'], f['discipline']) for f in answer['files']],
+                         [(names[0], 'Térreo', 'SDAI'), (names[1], 'Pavimento 12', 'SDAI'), (names[2], '', 'SDAI'), (names[3], 'Pavimento tipo 1', 'SDAI')])
+        self.assertEqual((answer['suggestion'], answer['discipline']), ('Térreo', 'SDAI'))
+        # Os sugeridos fora dos usuais entram todos na lista, cada um no seu lugar.
+        self.assertEqual(answer['options'][-3:], ['Pavimento 12', 'Pavimento tipo 1', 'Cobertura'])
+        # Um arquivo só responde como antes, e a lista para no limite de uma importação.
+        self.assertNotIn('files', self.c.get(f'/api/v1/projects/{self.project}/floors?file=x.pdf').json)
+        many = self.c.get(f'/api/v1/projects/{self.project}/floors', query_string=[('file', f'p{n}.pdf') for n in range(150)]).json
+        self.assertEqual(len(many['files']), 100)
+
     def test_move_between_floors_keeps_one_order(self):
         ground, first, extra, other = (self.upload(name) for name in ('A-B-C-TER.pdf', 'A-B-C-PV1.pdf', 'x.pdf', 'y.pdf'))
         self.move(extra, 'Pátio técnico', depois_de='Térreo')

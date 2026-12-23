@@ -12,6 +12,9 @@ from flask import jsonify, request, send_file
 from .db import connect, audit, uid, now
 from . import disciplines, floors, pavimento_tipo, project_package, settings, storage, zones
 
+# Plantas de uma importação de várias de uma vez: a tela não manda mais que isso.
+MANY_FILES = 100
+
 
 def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
     dbpath=app.config['DB_PATH'];scope=app.config['SCOPE'];secret=secrets.token_bytes(32)
@@ -74,11 +77,14 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
 
     @app.get('/api/v1/projects/<id>/floors')
     def list_floors(id):
-        """Pavimentos e disciplinas para escolher e, com ?file=, os sugeridos pelo nome do arquivo."""
+        """Pavimentos e disciplinas para escolher e, com ?file=, os sugeridos pelo nome do arquivo. Com vários
+        ?file= (a importação de várias plantas), ``files`` traz os de cada um, e a lista, todos os sugeridos."""
         with connect(dbpath) as db:
-            project_row(db,id);file=request.args.get('file','');suggestion=floors.suggest(file)
-            return jsonify(options=floors.options(db,id,suggestion),in_use=list(floors.in_use(db,id)),suggestion=suggestion,
-                           disciplines=disciplines.options(db,id,scope.disciplines),discipline=disciplines.suggest(file,scope.disciplines) if file else '')
+            project_row(db,id);names=request.args.getlist('file')[:MANY_FILES]
+            found=[{'name':name,'suggestion':floors.suggest(name),'discipline':disciplines.suggest(name,scope.disciplines) if name else ''} for name in names]
+            first=found[0] if found else {'suggestion':'','discipline':''}
+            return jsonify(options=floors.options(db,id,*(f['suggestion'] for f in found)),in_use=list(floors.in_use(db,id)),suggestion=first['suggestion'],
+                           disciplines=disciplines.options(db,id,scope.disciplines),discipline=first['discipline'],**({'files':found} if len(found)>1 else {}))
 
     @app.patch('/api/v1/projects/<id>/floors')
     def repeat_floor(id):

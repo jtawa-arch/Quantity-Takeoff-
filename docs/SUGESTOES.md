@@ -47,7 +47,7 @@ Prioridade: 14 altas, 25 médias e 11 baixas.
 | S24 | Quantitativo por ambiente | Quantitativos | Nova opção | Baixa | Médio | Pendente |
 | S25 | Exportar marcações para DXF | Quantitativos | Nova opção | Baixa | Médio | Pendente |
 | S26 | Comparar revisões da planta (R00 × R01) | Importação | Nova opção | Alta | Grande | Pendente |
-| S27 | Importar várias plantas de uma vez | Importação | Melhoria | Alta | Pequeno | Pendente |
+| S27 | Importar várias plantas de uma vez | Importação | Melhoria | Alta | Pequeno | Funcional |
 | S28 | Escolher arquivos pela janela do Windows | Importação | Melhoria | Média | Pequeno | Pendente |
 | S29 | Pavimento lido no carimbo | Importação | Melhoria | Média | Pequeno | Pendente |
 | S30 | Vários pavimentos no mesmo PDF | Importação | Melhoria | Média | Médio | Pendente |
@@ -299,6 +299,8 @@ Melhoria · prioridade alta · esforço pequeno
 Aceitar seleção múltipla ou uma pasta inteira, com o pavimento e a disciplina sugeridos para cada arquivo numa lista única para conferir. Hoje a janela de importação aceita um arquivo por vez. Complementa o item 06 (arrastar e soltar).
 
 **Por que ajuda:** Um projeto de 20 ou 30 pranchas entra em um passo, em vez de 20 ou 30.
+
+**Como ficou:** **Importar plantas** aceita vários arquivos; o botão da pasta, ao lado, traz uma pasta inteira com as subpastas; e dá para arrastar arquivos ou pastas para a janela (o arrastar e soltar do item 06). Uma planta só pergunta o pavimento como antes. Várias chegam numa lista única, com o pavimento e, quando há mais de uma disciplina em uso, a disciplina lidos do nome de cada arquivo, para corrigir; **Outro…** cria um pavimento novo. Uma planta com o mesmo nome de outra do projeto vem desmarcada, e o que não é PDF, DXF ou DWG fica de fora com aviso. As plantas entram uma depois da outra (“Importando 3 de 12”), com **Parar depois desta planta**. No fim, abre a planta do primeiro pavimento, a lista de plantas fica aberta numa tela larga, um resumo diz o que não entrou e por quê, e cada pavimento tipo lido no título é confirmado em seguida. Até 100 plantas por vez.
 
 #### S28 · Escolher arquivos pela janela do Windows
 

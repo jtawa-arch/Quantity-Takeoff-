@@ -125,15 +125,15 @@ def assign(db, file, name, after=None):
     return name
 
 
-def options(db, project, suggestion=''):
-    """Pavimentos para escolher: os do projeto e os usuais, até um além do maior já usado, e o sugerido pelo
-    arquivo, mesmo fora dos usuais (Pavimento tipo 1, Pavimento 12)."""
+def options(db, project, *suggestions):
+    """Pavimentos para escolher: os do projeto e os usuais, até um além do maior já usado, e os sugeridos
+    pelos arquivos, mesmo fora dos usuais (Pavimento tipo 1, Pavimento 12)."""
     used = in_use(db, project)
 
     def usual(pattern, least):
         numbers = [int(name.split()[-1]) for name in used if re.fullmatch(pattern+r' \d+', name)]
         return [f'{pattern} {n}' for n in range(1, max([least]+[n+1 for n in numbers])+1)]
-    names = dict(known(name) for name in usual('Subsolo', 2)+['Térreo', 'Mezanino']+usual('Pavimento', 5)+['Cobertura']+[suggestion] if known(name)) | used
+    names = dict(known(name) for name in usual('Subsolo', 2)+['Térreo', 'Mezanino']+usual('Pavimento', 5)+['Cobertura']+list(suggestions) if known(name)) | used
     return sorted(names, key=names.get)
 
 

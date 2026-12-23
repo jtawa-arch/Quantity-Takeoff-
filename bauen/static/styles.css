@@ -449,6 +449,25 @@ dialog .panel-head{padding:8px 8px 8px 20px;border-bottom:1px solid var(--border
 #toast.visible{visibility:visible}
 #busy{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#fbfcfee0;color:var(--heading)}
 #busy span{color:var(--muted);font-size:var(--t13)}
+#busy button{margin-top:12px}
+/* Importar várias plantas: o botão da pasta ao lado do de importar, a lista para conferir antes e o aviso
+   de quando as plantas são arrastadas para a janela. */
+.import-row{display:flex;gap:8px}
+.import-row>#uploadBtn{flex:1;min-width:0}
+.import-row>#folderBtn{flex:none;width:40px;padding:0}
+.empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.import-table{max-height:52dvh;overflow:auto;border:1px solid var(--border);border-radius:var(--r-card)}
+.import-table td{vertical-align:top}
+.import-table .import-pick{width:1%;padding-right:0}
+.import-table .import-pick input{margin-top:8px}
+.import-table thead .import-pick input{margin-top:0}
+.import-table b{color:var(--heading);font-weight:500}
+.import-table select{width:100%;min-width:150px}
+.import-table .import-new{display:block;width:100%;margin-top:6px}
+.import-failed li{overflow-wrap:anywhere}
+.drop-zone{position:fixed;inset:12px;z-index:55;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--primary);border-radius:var(--r-card);background:#f5f8feeb;color:var(--heading);font-size:var(--t14);pointer-events:none}
+.drop-zone .i{width:28px;height:28px;color:var(--primary)}
+.drop-zone span{color:var(--muted);font-size:var(--t13)}
 
 /* ---------- Modo foco e apresentação ---------- */
 body.focus-mode .workspace{padding:12px}

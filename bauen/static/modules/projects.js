@@ -1,6 +1,6 @@
 import { $, state, esc, icon, disciplines, disciplineName, equipmentName, equipmentOptions, floorName, floorLabel, floorSpan, floorTimes } from './context.js';
 import {register,useActions} from './registry.js';
-const {askFloor,awaitManualWrites,confirmTipo,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,setSidebarCollapsed,syncManualUI,toast}=useActions(["askFloor", "awaitManualWrites", "confirmTipo", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "setSidebarCollapsed", "syncManualUI", "toast"]);
+const {awaitManualWrites,confirmTipo,mode,api,applyView,clearDetail,fit,modal,projectOptions,renderMarkers,renderRows,renderSummary,report,run,syncManualUI,toast}=useActions(["awaitManualWrites", "confirmTipo", "mode", "api", "applyView", "clearDetail", "fit", "modal", "projectOptions", "renderMarkers", "renderRows", "renderSummary", "report", "run", "syncManualUI", "toast"]);
 export function initialize(){
 let loadedViewKey=null;
 let tabProject=null, openTabs=[], tabViews=new Map(), tabPages=new Map();
@@ -153,7 +153,7 @@ function renderFile(){
  const f=state.file,ready=f&&f.status==='ready',none=!state.files.length;
  document.body.classList.toggle('has-plant',!!ready);
  // An empty project imports from the middle of the screen; after the first plant, from the panel.
- $('empty').hidden=!none;$('uploadBtn').hidden=none;$('noPlant').hidden=none||!!f;
+ $('empty').hidden=!none;$('importRow').hidden=none;$('noPlant').hidden=none||!!f;
  if(!f)loadedViewKey=null;
  $('conversion').hidden=!f||ready;$('plan').style.visibility=ready?'visible':'hidden';$('viewerCaption').hidden=!ready;renderTitle();
  if(f&&!ready)$('conversionMessage').textContent=f.metadata.warnings.join(' ');
@@ -167,9 +167,9 @@ $('pageSelect').onchange=()=>{rememberView();state.page=Number($('pageSelect').v
 $('drawing').addEventListener('error',()=>toast('Falha ao carregar a planta. Confira o terminal.'));
 function chooseUpload(){if(!state.project){$('newProject').click();return;}$('fileInput').click();}
 $('uploadBtn').onclick=$('emptyImport').onclick=chooseUpload;
-// A title that says the plant is a typical floor is confirmed once the plant is open.
+// The import itself, of one plant or many, is in importing.js. A DXF linked to a DWG has its title read
+// too: a title that says the plant is a typical floor is confirmed once the plant is open.
 const confirmRead=r=>{if(r?.pavimento_tipo)confirmTipo(r.id,r.pavimento_tipo).catch(report);};
-$('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let floor;try{floor=await askFloor(file.name);}catch(error){report(error);}if(!floor)return;let r;await run(async()=>{await awaitManualWrites();rememberView();const fd=new FormData();fd.append('file',file);for(const [key,value] of Object.entries(floor))fd.append(key,value);r=await api(`/projects/${state.project}/files`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===r.id);state.page=0;renderFiles();await loadFile();if(state.file?.status==='ready'&&innerWidth<=1200)setSidebarCollapsed(true);toast(r.status==='awaiting_conversion'?'DWG preservado. Vincule o DXF para continuar.':'Planta importada. Confira as informações do arquivo.');},'Importando e preparando a planta…');confirmRead(r);};
 $('convertedBtn').onclick=()=>$('convertedInput').click();
 $('convertedInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;let r;await run(async()=>{const fd=new FormData();fd.append('file',file);r=await api(`/files/${state.file.id}/converted`,{method:'POST',body:fd});state.files=await api(`/projects/${state.project}/files`);state.file=state.files.find(f=>f.id===state.file.id);renderFiles();await loadFile();toast('DXF vinculado. Confira os blocos e a equivalência ao DWG.');},'Validando DXF convertido…');confirmRead(r);};
 function normalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
