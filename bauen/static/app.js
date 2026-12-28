@@ -20,6 +20,7 @@ import {initialize as tasks} from './modules/tasks.js';
 import {initialize as survey} from './modules/survey.js';
 import {initialize as quality} from './modules/quality.js';
 import {initialize as presentation} from './modules/presentation.js';
+import {initialize as saving} from './modules/saving.js';
 dialogs();
 projects();
 search();
@@ -40,6 +41,7 @@ tasks();
 survey();
 quality();
 presentation();
+saving();
 // Named application API used by local diagnostics and browser integration checks.
 window.Bauen=Object.freeze({state,$,...actions});
 actions.run(actions.init,'Abrindo os levantamentos…');

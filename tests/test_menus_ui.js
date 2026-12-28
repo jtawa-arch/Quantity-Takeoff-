@@ -19,6 +19,8 @@ with fitz.open() as d:
  for(let i=0;i<100;i++){try{if((await fetch(url+'/api/v1/health')).ok)break;}catch{}if(server.exitCode!==null)throw Error(logs);await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox','--disable-dev-shm-usage','--no-zygote','--disable-gpu']}: {})});
  const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];await support(p);
+ // Ctrl+S asks where to save the backup .bak; here the person closes that window (tested in test_backup_ui.js).
+ await p.addInitScript(()=>{window.showSaveFilePicker=async()=>{throw new DOMException('fechou','AbortError');};});
  p.on('pageerror',e=>errors.push(e.message));p.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+': '+r.url());});
  const text=id=>p.locator('#'+id).textContent(),seen=id=>p.locator('#'+id).isVisible(),idle=()=>p.waitForFunction(()=>!state.busy);
  const opened=title=>p.waitForFunction(t=>!state.busy&&$('dialog').open&&$('dialogTitle').textContent===t,title),close=()=>p.evaluate(()=>$('dialog').close());
@@ -86,7 +88,7 @@ with fitz.open() as d:
  for(const name of ['Projetos e arquivos','Novo projeto','Importar planta'])assert.ok(!names.includes(name),name);   // Só no painel lateral.
  for(const name of tools.filter(name=>!['Busca','Biblioteca','Arquivo'].includes(name)))assert.ok(names.includes(name),name);
  await command('projetos gerenciar');await opened('Gerenciar plantas e projetos');await close();
- await command('salvar');assert.match(await text('toast'),/^Projeto salvo às/);
+ await command('salvar projeto');await p.waitForFunction(()=>/^Projeto salvo às/.test($('toast').textContent)&&!state.busy);assert.match(await text('toast'),/O backup \.bak não foi salvo\.$/);
  await command('marcar');assert.equal(await p.evaluate(()=>state.mode),'count');await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>state.mode),'pan');
  await p.keyboard.press('e');assert.equal(await p.evaluate(()=>state.mode),'erase');await p.keyboard.press('Escape');
  await p.locator('#reviewToggle').click();await command('quantidades');assert.equal(await seen('quantitiesPane'),true);

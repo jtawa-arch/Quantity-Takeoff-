@@ -1,6 +1,6 @@
 import { $, state, equipmentOptions, refused } from './context.js';
 import {register,useActions} from './registry.js';
-const {activeCategory,api,category,changeMarks,loadPage,mode,renderMarkers,renderRows,renderSummary,run,toast,visibleMarks,zoom}=useActions(["activeCategory", "api", "category", "changeMarks", "loadPage", "mode", "renderMarkers", "renderRows", "renderSummary", "run", "toast", "visibleMarks", "zoom"]);
+const {activeCategory,api,category,changeMarks,chooseBak,keepFile,loadPage,mode,renderMarkers,renderRows,renderSummary,run,toast,visibleMarks,zoom}=useActions(["activeCategory", "api", "category", "changeMarks", "chooseBak", "keepFile", "loadPage", "mode", "renderMarkers", "renderRows", "renderSummary", "run", "toast", "visibleMarks", "zoom"]);
 export function initialize(){
 register({hasManualWrites,awaitManualWrites,enqueue,historyFor,queueManualPoint,recordEdit,removePoint,replayEdit,saveProject,syncManualUI});
 let queue=Promise.resolve(),pending=0,manualPending=0,manualSaveFailed=false;
@@ -95,17 +95,22 @@ async function replayEdit(direction){
 }
 $('undoManual').onclick=()=>replayEdit('undo');
 $('redoManual').onclick=()=>replayEdit('redo');
+// Ctrl+S: the changes are already saved one by one; it records the moment and saves the backup .bak
+// of the project where the person chooses (item 34). The save window comes first, while the key still counts.
 async function saveProject(){
  if($('dialog').open||$('commandDialog').open){toast('Conclua ou feche o formulário antes de salvar o projeto.');return;}
  if(state.busy){toast('Aguarde a operação atual terminar.');return;}
  if(!state.project){toast('Crie ou abra um projeto primeiro.');return;}
+ const choice=await chooseBak().catch(error=>{toast(error.message);return false;});
  await run(async()=>{
   await queue;
   if(manualSaveFailed)throw Error('Houve ponto não salvo. Confira a planta antes de continuar.');
   const saved=await api(`/projects/${state.project}/save`,{method:'POST'});
   const time=new Date(saved.saved_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  $('saveStatus').textContent='Salvo às '+time;toast('Projeto salvo às '+time+'.');
- },'Salvando projeto…');
+  $('saveStatus').textContent='Salvo às '+time;
+  if(!choice){toast(`Projeto salvo às ${time}. O backup .bak não foi salvo.`);return;}
+  toast(`Projeto salvo às ${time}. Backup salvo: ${await keepFile(choice)}.`);
+ },choice?'Salvando projeto e backup…':'Salvando projeto…');
 }
 
 function hasManualWrites(){return pending>0;}

@@ -162,6 +162,37 @@ class QtoTest(Caso):
         self.assertEqual(_linhas(self.pasta, 'SELECT count(*) FROM marks'), antes)
         self.assertEqual([p.name for p in (self.pasta/'files').iterdir() if p.name.startswith('.')], [])
 
+    def test_backup_bak_do_ctrl_s_reabre_como_o_qto(self):
+        """Item 34: o .bak é o mesmo pacote, com a hora no nome; reabre pelo Importar projeto."""
+        with self.cliente.get(f'/api/v1/projects/{self.projeto}/export?como=bak') as r:
+            self.assertEqual(r.status_code, 200)
+            self.assertRegex(r.headers['Content-Disposition'], r'Levantamento \d{4}-\d{2}-\d{2} \d{2}h\d{2}\.bak')
+            bak = Path(self.temp.name)/'Levantamento.bak'
+            bak.write_bytes(r.data)
+        self.qto = bak
+        previa, r = self.conferir(create_app(Path(self.temp.name)/'outro').test_client())
+        self.assertEqual((previa['nome'], previa['marcacoes'], r.status_code), ('Levantamento', 7, 200))
+        outro = Path(self.temp.name)/'Levantamento.zip'
+        outro.write_bytes(bak.read_bytes())
+        self.qto = outro
+        r = self.cliente.post('/api/v1/projects/import-preview', json=dict(source=str(outro)), headers=H)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('.bak', r.json['error'])
+
+    def test_finalizar_conta_pendentes_e_fica_no_historico(self):
+        previa = self.get(f'/projects/{self.projeto}/finalize').json
+        confirmadas = sum(m['status'] == 'confirmed' for m in self.marcas(self.planta))
+        self.assertEqual((previa['nome'], previa['plantas'], previa['confirmadas'], previa['pendentes']), ('Levantamento', 1, confirmadas, 7-confirmadas))
+        self.assertRegex(previa['arquivo'], r'^Levantamento \d{4}-\d{2}-\d{2} \d{2}h\d{2}$')
+        marca = self.marcas(self.planta)[0]
+        self.patch('/marks', dict(changes=[dict(id=marca['id'], version=marca['version'])], updates=dict(status='pending')))
+        r = self.post(f'/projects/{self.projeto}/finalize')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json['pendentes'], previa['pendentes']+(marca['status'] == 'confirmed'))
+        registro = _linhas(self.pasta, "SELECT after_json FROM audit WHERE project_id=? AND action='project.finalize'", self.projeto)
+        self.assertEqual(len(registro), 1)
+        self.assertEqual(json.loads(registro[0][0])['pendentes'], r.json['pendentes'])
+
     def setUp_qto(self):
         with self.cliente.get(f'/api/v1/projects/{self.projeto}/export') as r:
             self.assertEqual(r.status_code, 200)

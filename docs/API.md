@@ -28,6 +28,8 @@ Base local: `http://127.0.0.1:8765/api/v1`. Servidor restrito a loopback. Não h
 | GET / POST | `/projects/:id/nomenclature-rules` | Regras de nomenclatura do projeto |
 | POST | `/files/:id/restore-marks` | Desfazer/refazer com controle de versão |
 | POST | `/projects/:id/save` | Registra salvamento explícito após a fila de edições |
+| GET | `/projects/:id/finalize` | Antes de Finalizar: `{nome,arquivo,plantas,confirmadas,pendentes}`; `arquivo` é o nome comum da planilha e do `.bak` |
+| POST | `/projects/:id/finalize` | Registra `project.finalize` no Histórico com os totais do momento |
 | POST | `/files/:id/auto-count-pdf` | Busca os símbolos iguais a uma amostra; todos ficam pendentes |
 | PATCH | `/marks` | Altera lote em transação com controle de versão |
 | GET | `/projects/:id/summary` | Contagens por categoria e estado |
@@ -182,8 +184,8 @@ Não é enviado ao Orçamentos automaticamente. Uma integração posterior deve 
 | GET | `/backups/:name` | Download de backup existente |
 | POST | `/data/import-preview` | `{source}`: caminho local da pasta anterior ou ZIP de backup |
 | POST | `/data/import` | `{source,preview_token}`; destino obrigatoriamente vazio |
-| GET | `/projects/:id/export` | Download do projeto em `.qto` (ZIP com `projeto.json` e `files/`) |
-| POST | `/projects/import-preview` | `{source}`: caminho local do `.qto`; devolve nome, contagens, `existe` e `preview_token` |
+| GET | `/projects/:id/export?como=bak` | Download do projeto em `.qto` (ZIP com `projeto.json` e `files/`); com `como=bak`, o mesmo pacote como backup `.bak`, com data e hora no nome |
+| POST | `/projects/import-preview` | `{source}`: caminho local do `.qto` ou do `.bak`; devolve nome, contagens, `existe` e `preview_token` |
 | POST | `/projects/import` | `{source,preview_token,modo}`; `modo` = `copia` ou `substituir` quando o projeto já existe (substituir cria backup completo antes) |
 
 `box` usa `{x,y,width,height}` normalizados, e `page` começa em zero. Salvar ou

@@ -477,8 +477,27 @@ Na planta, a roda do mouse amplia e reduz, e dois cliques com o botão do meio
 encaixam a planta inteira na tela.
 
 Ctrl+K encontra essas ações pelos mesmos nomes. Algumas têm só atalho: **Ctrl+S** registra
-o projeto como salvo (tudo já é gravado na hora), **E** exclui pontos clicando na planta e
-**Del** exclui os selecionados na lista.
+o projeto como salvo (tudo já é gravado na hora) e salva o backup `.bak`, **E** exclui pontos
+clicando na planta e **Del** exclui os selecionados na lista.
+
+## Backup do levantamento (.bak)
+
+O `.bak` guarda o levantamento inteiro do projeto, com as plantas, num arquivo que você salva
+onde quiser no seu computador.
+
+- **Ctrl+S:** pergunta onde salvar o `.bak`, com o nome do projeto, a data e a hora
+  (`Obra 2026-12-28 14h30.bak`). Fechar a janela não perde nada: o projeto continua salvo,
+  só o backup fica sem gravar.
+- **Exportar → Finalizar:** salva a planilha e o `.bak` juntos, com o mesmo nome, na pasta que
+  você escolher. Se ainda houver pontos para revisar, avisa antes (a planilha traz só os
+  confirmados). A finalização fica no Histórico com os totais do momento.
+- **Reabrir:** Gerenciar plantas e projetos → aba Projetos → **Importar projeto (.qto ou .bak)**.
+  Se o projeto ainda existe, escolha entre criar uma cópia ou substituir o atual (com backup
+  completo antes).
+
+Num navegador sem a janela de salvar do Chrome e do Edge, os arquivos vão para a pasta Downloads.
+O Chrome não deixa salvar direto em algumas pastas do sistema, como a Área de Trabalho inteira:
+escolha uma subpasta.
 
 ## Compartilhar um projeto com um colega
 
@@ -496,7 +515,7 @@ Os dados ficam em cada computador; para passar um projeto adiante, use um arquiv
   - **Substituir**: o projeto atual passa a ser o do arquivo. Antes, um backup completo é criado.
     Não substitui enquanto houver levantamento automático rodando nesse projeto.
 
-O `.qto` tem plantas de cliente: envie só por canais da empresa. Ele está no `.gitignore`.
+O `.qto` e o `.bak` têm plantas de cliente: envie só por canais da empresa. Os dois estão no `.gitignore`.
 
 ## Áreas de exclusão
 
@@ -575,7 +594,7 @@ incluindo os SHA-256 dos originais.
 A chave da Anthropic e a `service_role` do Supabase nunca entram no repositório nem no
 instalador. A chave da Anthropic fica só nos secrets do Supabase; a `service_role`, só no `.env`
 do computador do admin (modelo em [.env.example](.env.example)). O `.gitignore` já cobre `.env`,
-`supabase/.env*`, chaves (`*.key`, `*.pem`, `*.pfx`) e projetos exportados (`*.qto`).
+`supabase/.env*`, chaves (`*.key`, `*.pem`, `*.pfx`), projetos exportados (`*.qto`) e backups do levantamento (`*.bak`).
 
 ```sh
 python scripts/verificar_segredos.py               # repositório: reprova valores de chave

@@ -12,7 +12,7 @@ import zipfile
 from functools import wraps
 from pathlib import Path
 from flask import Flask, request, jsonify, send_file, render_template, g
-from . import __version__, cad_search, floors, pavimento_tipo, servidor, settings, storage, zones
+from . import __version__, cad_search, floors, pavimento_tipo, project_package, servidor, settings, storage, zones
 from . import disciplines as plant_disciplines
 from .management import register as register_management
 from .cad_review import register as register_cad
@@ -955,6 +955,29 @@ def create_app(data_dir=None,disciplines=ACTIVE):
             count=db.execute(f"SELECT COUNT(*) FROM marks m JOIN files f ON f.id=m.file_id WHERE f.project_id=? AND {scope.marks('m.category_id')}",(project,)).fetchone()[0]
             audit(db,project,'project.save',project,after={'saved_at':saved_at,'marks':count})
         return jsonify(saved_at=saved_at,marks=count)
+
+    def finish_totals(db,project):
+        """O que entra na planilha (confirmados) e o que ainda espera revisão, nas plantas em uso."""
+        row=db.execute(f"""SELECT count(DISTINCT f.id) plantas,sum(m.status='confirmed') confirmadas,sum(m.status='pending') pendentes
+                           FROM files f LEFT JOIN marks m ON m.file_id=f.id AND {scope.marks('m.category_id')}
+                           WHERE f.project_id=? AND f.removed=0""",(project,)).fetchone()
+        return {'plantas':row['plantas'],'confirmadas':row['confirmadas'] or 0,'pendentes':row['pendentes'] or 0}
+
+    @app.get('/api/v1/projects/<project>/finalize')
+    def finish_preview(project):
+        """Antes de Finalizar: os totais e o nome comum da planilha e do backup .bak."""
+        with connect(dbpath) as db:
+            row=project_row(db,project)
+            return jsonify(nome=row['name'],arquivo=project_package.nome_do_arquivo(row['name'],'',hora=True),**finish_totals(db,project))
+
+    @app.post('/api/v1/projects/<project>/finalize')
+    def finish_project(project):
+        """Levantamento finalizado: fica no Histórico, com os totais do momento."""
+        with connect(dbpath) as db:
+            project_row(db,project)
+            totals=finish_totals(db,project)
+            audit(db,project,'project.finalize',project,after=dict(totals,finalized_at=now()))
+        return jsonify(**totals)
 
     @app.post('/api/v1/files/<id>/pilot-labels')
     @serialized

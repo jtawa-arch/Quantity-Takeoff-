@@ -18,8 +18,9 @@ supabase/.branches/
 *.p12
 .tauri/
 
-# Projetos exportados (.qto) têm plantas de cliente.
+# Projetos exportados (.qto) e backups do levantamento (.bak) têm plantas de cliente.
 *.qto
+*.bak
 
 # Build do instalador.
 node_modules/

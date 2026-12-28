@@ -221,15 +221,16 @@ def register(app,root,Problem,data,text,file_row,project_row,parsed_file):
         except (ValueError,OSError,KeyError,TypeError,sqlite3.DatabaseError,zipfile.BadZipFile) as exc:raise Problem(str(exc)) from exc
         return jsonify(imported=details)
 
-    # ---- Projeto em arquivo .qto, para compartilhar com um colega ----
+    # ---- Projeto em arquivo .qto, para compartilhar com um colega; com ?como=bak, o backup .bak ----
     @app.get('/api/v1/projects/<id>/export')
     def project_export(id):
         with connect(dbpath) as db:row=project_row(db,id,allow_archived=True)
         folder=root/'cache'/'qto';folder.mkdir(parents=True,exist_ok=True)
-        for old in folder.glob('*.qto'):
+        for old in [*folder.glob('*.qto'),*folder.glob('*.bak')]:
             try:old.unlink()                    # Só o último: os anteriores já foram baixados.
             except OSError:pass                 # Ainda sendo baixado (Windows trava o arquivo): fica para a próxima.
-        name=project_package.nome_do_arquivo(row['name'])
+        bak=request.args.get('como')=='bak'
+        name=project_package.nome_do_arquivo(row['name'],'.bak' if bak else '.qto',hora=bak)
         try:project_package.exportar(dbpath,root,id,folder/name)
         except (ValueError,OSError,sqlite3.DatabaseError) as exc:raise Problem(str(exc)) from exc
         return send_file(folder/name,as_attachment=True,download_name=name,mimetype='application/zip')

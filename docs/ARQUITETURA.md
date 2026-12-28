@@ -30,7 +30,7 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 | `bauen/pavimento_tipo.py` | Pavimento tipo escrito no título da planta ou no carimbo (PDF e DXF): nome, intervalo, vezes e onde estava, como sugestão para o usuário confirmar |
 | `bauen/disciplines.py` | Disciplina de cada planta (pasta no painel): leitura do código do arquivo e nomes aceitos |
 | `bauen/exports.py` | Resumo confirmado, Excel e contrato JSON |
-| `bauen/project_package.py` | Projeto em arquivo `.qto`: exportar, conferir e importar (novo, cópia ou substituir) |
+| `bauen/project_package.py` | Projeto em arquivo `.qto` (ou backup `.bak`, o mesmo pacote): exportar, conferir e importar (novo, cópia ou substituir) |
 | `bauen/templates/index.html` | Estrutura da aplicação |
 | `bauen/static/styles.css` | Único arquivo de estilo: tokens visuais, componentes e responsividade |
 | `bauen/static/app.js` | Entrada ES e inicialização dos módulos da interface |
@@ -61,6 +61,8 @@ A primeira versão é um piloto local. Não se disponibiliza o servidor na rede 
 **Backup ao abrir.** `storage.auto_backup` copia o banco (API de backup do SQLite, com `quick_check`) para `backups/auto` e mantém as 5 últimas cópias. Só o banco; os originais são imutáveis e conferidos por SHA-256.
 
 **Arquivo `.qto`.** ZIP com `projeto.json` (formato `bauen-qto-v1`: linhas de cada tabela do projeto, equipamentos usados e manifesto com tamanho e SHA-256) e `files/<planta>/`. A importação extrai numa pasta temporária e confere tudo antes do banco: caminhos, tamanhos, hashes e o dono de cada linha (um pacote não consegue gravar em outro projeto). A cópia troca cada identificador (32 hexadecimais) por um novo, também dentro de JSON, caminhos e nomes de recortes. Banco e pastas mudam juntos: se algo falhar, a transação volta e as pastas retornam ao lugar.
+
+**Backup `.bak`.** É o `.qto` com outra extensão e a hora no nome (`GET /projects/:id/export?como=bak`). Na tela, `saving.js` cuida de salvar onde a pessoa escolhe: no Ctrl+S, `showSaveFilePicker` abre antes de qualquer espera, porque o navegador só aceita a janela logo depois da tecla; no Finalizar, `showDirectoryPicker` recebe a planilha e o `.bak` com o mesmo nome, e só então `POST /projects/:id/finalize` grava no Histórico. Sem essas janelas (outro navegador), os arquivos vão para Downloads.
 
 Estados das ocorrências: `pending`, `confirmed`, `rejected`. Todo achado de uma busca fica pendente; só o levantamento automático grava ocorrências já confirmadas, pela política do projeto. Para confirmar é obrigatória uma categoria válida. O total não é editável diretamente: corresponde à soma de uma unidade por ocorrência confirmada, vezes as repetições do pavimento da planta. As demais continuam exportadas em abas separadas.
 
@@ -444,7 +446,7 @@ mudança de esquema; os atributos adicionais usam o JSON já existente.
 `static/app.js` é o ponto de inicialização ES. `modules/context.js` guarda estado e
 utilitários compartilhados. `registry.js` conecta ações nomeadas; cada módulo
 registra suas funções e instala seus controles uma vez, sem sobrescrever handlers.
-Os módulos separam projetos, importação de plantas (`importing.js`), diálogos, busca, revisão, visualizador, espaço de
+Os módulos separam projetos, importação de plantas (`importing.js`), backup `.bak` e Finalizar (`saving.js`), diálogos, busca, revisão, visualizador, espaço de
 trabalho, marcação/histórico, navegação, acervo, nomenclatura, comandos, gestão,
 símbolo + texto, tarefas e levantamento automático (`survey.js`). Os arquivos são servidos localmente, sem bundler ou CDN.
 

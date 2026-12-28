@@ -1,5 +1,7 @@
 """Um projeto em um arquivo .qto: exportar para um colega e importar o que ele mandou.
 
+O backup .bak, salvo pelo Ctrl+S e pelo Finalizar, é o mesmo pacote com outra extensão: reabre do mesmo jeito.
+
 O .qto é um ZIP com ``projeto.json`` (as linhas do projeto em cada tabela, o manifesto dos arquivos
 e os equipamentos cadastrados que ele usa) e as pastas ``files/<planta>/`` com os originais, os DXF
 convertidos e os recortes. Nada sai do computador: o arquivo vai por e-mail, pasta de rede ou pendrive.
@@ -25,6 +27,7 @@ from .db import audit, juntar, now, uid
 
 FORMATO, MANIFESTO = 'bauen-qto-v1', 'projeto.json'
 NOVO, SUBSTITUIR, COPIA = 'novo', 'substituir', 'copia'
+EXTENSOES = ('.qto', '.bak')            # Projeto para um colega; backup do levantamento.
 MAX_MANIFESTO, MAX_TOTAL, MAX_ENTRADAS = 1024**3, 50*1024**3, 200_000
 ID = re.compile(r'[0-9a-f]{32}')
 # Um identificador dentro de textos e JSON: 32 hexadecimais que não fazem parte de um SHA-256.
@@ -76,10 +79,12 @@ def _pastas(root, arquivos):
                 yield item, item.relative_to(root).as_posix()
 
 
-def nome_do_arquivo(nome):
-    """Nome do .qto a partir do nome do projeto, sem caracteres que o Windows recusa."""
+def nome_do_arquivo(nome, extensao='.qto', hora=False):
+    """Nome do arquivo a partir do nome do projeto, sem caracteres que o Windows recusa.
+
+    Com ``hora``, os backups do mesmo dia não se sobrescrevem: "Projeto 2026-12-28 14h30.bak"."""
     limpo = re.sub(r'[^\w\- ]+', '', nome, flags=re.UNICODE).strip()[:80] or 'projeto'
-    return f"{limpo} {datetime.now().strftime('%Y-%m-%d')}.qto"
+    return f"{limpo} {datetime.now().strftime('%Y-%m-%d %Hh%M' if hora else '%Y-%m-%d')}{extensao}"
 
 
 def exportar(dbpath, root, projeto, destino):
@@ -161,8 +166,8 @@ def _caminho_seguro(nome, arquivos):
 def abrir(fonte):
     """Extrai e confere um .qto numa pasta temporária. Entrega (pasta, manifesto)."""
     fonte = Path(fonte).expanduser().resolve()
-    if not fonte.is_file() or fonte.suffix.lower() != '.qto':
-        raise PacoteInvalido('Informe o caminho de um arquivo .qto.')
+    if not fonte.is_file() or fonte.suffix.lower() not in EXTENSOES:
+        raise PacoteInvalido('Informe o caminho de um arquivo .qto ou de um backup .bak.')
     with tempfile.TemporaryDirectory(prefix='bauen-qto-') as tmp:
         pasta = Path(tmp)
         try:
