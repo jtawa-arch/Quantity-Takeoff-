@@ -86,8 +86,7 @@
 </div>
 
 <div id="exportMenu" class="quick-menu" popover="auto">
-  <button id="finishBtn" title="Salva a planilha e o backup .bak do levantamento, juntos, na pasta que você escolher">Finalizar</button>
-  <hr class="menu-rule">
+  <p class="menu-label">Outras exportações</p>
   <button id="exportBtn">Exportar Excel</button>
   <button id="jsonBtn">Exportar JSON</button>
   <p id="exportScope" class="menu-note" hidden></p>
@@ -135,7 +134,10 @@
         <p><span id="fileKind">Levantamento</span> · Confirmados no projeto: <b id="confirmedCount">0</b> · Pendentes: <b id="pendingCount">0</b> · <span id="saveStatus" aria-live="polite">Tudo salvo</span></p>
       </div>
       <select id="pageSelect" title="Página da planta" aria-label="Página"></select>
-      <button id="exportMenuBtn" class="primary" popovertarget="exportMenu" aria-expanded="false" aria-controls="exportMenu"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Exportar<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <div class="finish-group">
+        <button id="finishBtn" class="primary" title="Salva a planilha e o backup .bak do levantamento, com o mesmo nome, onde você escolher"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Finalizar</button>
+        <button id="exportMenuBtn" class="primary" popovertarget="exportMenu" aria-expanded="false" aria-controls="exportMenu" title="Outras exportações: só o Excel do pavimento escolhido, ou JSON" aria-label="Outras exportações"><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      </div>
     </div>
 
     <div id="sheetTabs" class="tabs sheet-tabs" aria-label="Plantas abertas"></div>

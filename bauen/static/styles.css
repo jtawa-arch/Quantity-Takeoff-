@@ -384,7 +384,9 @@ body.review-collapsed .drawing-layout{grid-template-columns:minmax(0,1fr) 50px}
 .quick-menu{position:fixed;inset:auto;width:264px;max-width:calc(100vw - 16px);margin:0;padding:8px;overflow-y:auto;border:1px solid var(--border-strong);border-radius:var(--r-card);background:var(--surface);color:var(--text)}
 .quick-menu>button{display:flex;justify-content:flex-start;width:100%;height:36px;padding:0 8px;font-weight:500}
 .quick-menu .badge{margin-left:auto}
-.menu-rule{margin:6px 0;border:0;border-top:1px solid var(--border)}
+.finish-group{display:flex;gap:1px}
+.finish-group #finishBtn{border-top-right-radius:0;border-bottom-right-radius:0}
+.finish-group #exportMenuBtn{width:32px;padding:0;justify-content:center;border-top-left-radius:0;border-bottom-left-radius:0}
 .finish-files{display:flex;flex-direction:column;gap:4px}
 .finish-files code{overflow-wrap:anywhere}
 .quick-menu>[aria-pressed=true]{--b-bg:var(--primary-soft);--b-bg-hover:var(--primary-soft);color:var(--primary)}

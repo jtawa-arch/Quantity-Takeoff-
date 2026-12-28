@@ -401,7 +401,7 @@ Outros nomes, como Casa de máquinas, entram em **Outro…**, com a posição na
 - Em **Quantidades**, o filtro mostra todos os pavimentos ou um só. Com todos, cada
   pavimento tem seu subtotal, e o total do projeto fica no fim. O botão ao lado do
   filtro troca a lista por uma matriz: equipamentos nas linhas e pavimentos nas colunas.
-- **Exportar** segue o filtro, e o menu avisa o que vai sair. O Excel traz a aba
+- **A seta ao lado de Finalizar** exporta seguindo o filtro, e o menu avisa o que vai sair. O Excel traz a aba
   **Por pavimento**, com uma seção para cada um.
 - **Pavimento tipo:** ao importar, o sistema lê o título da planta e o do carimbo. Com
   “PLANTA BAIXA - TIPO 1 DO 7° PAVIMENTO ATÉ 10° PAVIMENTO”, ele pergunta se a planta é o
@@ -488,16 +488,19 @@ onde quiser no seu computador.
 - **Ctrl+S:** pergunta onde salvar o `.bak`, com o nome do projeto, a data e a hora
   (`Obra 2026-12-28 14h30.bak`). Fechar a janela não perde nada: o projeto continua salvo,
   só o backup fica sem gravar.
-- **Exportar → Finalizar:** salva a planilha e o `.bak` juntos, com o mesmo nome, na pasta que
-  você escolher. Se ainda houver pontos para revisar, avisa antes (a planilha traz só os
-  confirmados). A finalização fica no Histórico com os totais do momento.
+- **Finalizar** (botão principal da barra da planta) → **Salvar**: a janela Salvar como do Windows
+  abre para a planilha e, em seguida, na mesma pasta, para o `.bak`, os dois com o mesmo nome.
+  Vale qualquer lugar, até a Área de Trabalho. Se o navegador pedir um clique a mais para a
+  segunda janela, aparece o botão **Salvar backup**. Se ainda houver pontos para revisar, avisa
+  antes (a planilha traz só os confirmados). A finalização fica no Histórico com os totais do momento.
 - **Reabrir:** Gerenciar plantas e projetos → aba Projetos → **Importar projeto (.qto ou .bak)**.
   Se o projeto ainda existe, escolha entre criar uma cópia ou substituir o atual (com backup
   completo antes).
 
+A seta ao lado de Finalizar tem as outras exportações: só o Excel do pavimento escolhido em
+Quantidades, ou JSON.
+
 Num navegador sem a janela de salvar do Chrome e do Edge, os arquivos vão para a pasta Downloads.
-O Chrome não deixa salvar direto em algumas pastas do sistema, como a Área de Trabalho inteira:
-escolha uma subpasta.
 
 ## Compartilhar um projeto com um colega
 
